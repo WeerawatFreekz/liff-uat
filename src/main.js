@@ -1,0 +1,117 @@
+import liff from '@line/liff';
+import './style.css';
+
+const LIFF_ID = import.meta.env.VITE_LIFF_ID;
+
+const $ = (id) => document.getElementById(id);
+const show = (id, visible = true) => ($(id).hidden = !visible);
+
+function setStatus(text) {
+  $('status').textContent = text;
+}
+
+function showError(message) {
+  $('error').textContent = message;
+  show('error');
+  setStatus('ผิดพลาด');
+}
+
+function renderEnv() {
+  const rows = {
+    'LIFF ID': LIFF_ID,
+    'SDK version': liff.getVersion(),
+    'In LINE client': liff.isInClient() ? 'yes' : 'no',
+    OS: liff.getOS(),
+    Language: liff.getLanguage(),
+    'LINE version': liff.getLineVersion() ?? '-',
+    Context: liff.getContext()?.type ?? '-',
+    'Logged in': liff.isLoggedIn() ? 'yes' : 'no',
+  };
+  $('env').innerHTML = Object.entries(rows)
+    .map(([k, v]) => `<dt>${k}</dt><dd>${String(v)}</dd>`)
+    .join('');
+}
+
+async function renderProfile() {
+  const profile = await liff.getProfile();
+  $('avatar').src = profile.pictureUrl ?? '';
+  $('displayName').textContent = profile.displayName;
+  $('userId').textContent = profile.userId;
+  $('statusMessage').textContent = profile.statusMessage ?? '';
+  show('profile');
+}
+
+function bindActions() {
+  const loggedIn = liff.isLoggedIn();
+  const inClient = liff.isInClient();
+
+  show('btnLogin', !loggedIn);
+  show('btnLogout', loggedIn && !inClient);
+  show('btnSend', loggedIn && inClient);
+  show('btnShare', loggedIn && liff.isApiAvailable('shareTargetPicker'));
+  show('btnScan', loggedIn && liff.isApiAvailable('scanCodeV2'));
+  show('btnClose', inClient);
+
+  $('btnLogin').onclick = () => liff.login({ redirectUri: location.href });
+  $('btnLogout').onclick = () => {
+    liff.logout();
+    location.reload();
+  };
+  $('btnSend').onclick = async () => {
+    try {
+      await liff.sendMessages([{ type: 'text', text: 'ทดสอบจาก LIFF UAT' }]);
+      alert('ส่งข้อความแล้ว');
+    } catch (e) {
+      alert(`ส่งไม่สำเร็จ: ${e.message}`);
+    }
+  };
+  $('btnShare').onclick = async () => {
+    try {
+      const res = await liff.shareTargetPicker([
+        { type: 'text', text: `ลองเปิด LIFF UAT: https://liff.line.me/${LIFF_ID}` },
+      ]);
+      if (res) alert(`แชร์แล้ว (${res.status})`);
+    } catch (e) {
+      alert(`แชร์ไม่สำเร็จ: ${e.message}`);
+    }
+  };
+  $('btnScan').onclick = async () => {
+    try {
+      const { value } = await liff.scanCodeV2();
+      alert(`ผลสแกน: ${value ?? '-'}`);
+    } catch (e) {
+      alert(`สแกนไม่สำเร็จ: ${e.message}`);
+    }
+  };
+  $('btnClose').onclick = () => liff.closeWindow();
+}
+
+async function main() {
+  if (!LIFF_ID) {
+    showError('ไม่พบ VITE_LIFF_ID — คัดลอก .env.example เป็น .env แล้วใส่ LIFF ID');
+    return;
+  }
+
+  try {
+    await liff.init({ liffId: LIFF_ID });
+  } catch (e) {
+    showError(`liff.init ล้มเหลว: ${e.message}`);
+    return;
+  }
+
+  renderEnv();
+  bindActions();
+
+  if (liff.isLoggedIn()) {
+    setStatus('พร้อมใช้งาน');
+    try {
+      await renderProfile();
+    } catch (e) {
+      showError(`ดึงโปรไฟล์ไม่สำเร็จ: ${e.message}`);
+    }
+  } else {
+    setStatus('ยังไม่ได้ login');
+  }
+}
+
+main();

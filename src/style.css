@@ -1,0 +1,85 @@
+:root {
+  --green: #06c755;
+  --bg: #f5f6f7;
+  --card: #fff;
+  --text: #1f2328;
+  --muted: #6b7280;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+
+.badge {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e8f9ef;
+  color: #057a35;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+.card.error { background: #fdecec; color: #a11; }
+
+#profile:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+#avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ddd;
+}
+.name { font-weight: 600; }
+.muted { color: var(--muted); font-size: 13px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; word-break: break-all; }
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+dt { color: var(--muted); }
+dd { margin: 0; word-break: break-all; }
+
+.actions { display: grid; gap: 8px; }
+button {
+  font: inherit;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:active { opacity: 0.85; }
+#btnLogout, #btnClose { background: #e5e7eb; color: var(--text); }

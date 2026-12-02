@@ -1,0 +1,48 @@
+# Edge proxy: terminates HTTPS (automatic Let's Encrypt certificates for real
+# domains, a local CA for *.localhost) and routes each host to its container.
+# Web hosts also forward /v1/* to the API, so browsers call the API on the
+# same origin and no CORS setup is needed.
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), geolocation=(), microphone=()"
+		-Server
+	}
+	encode zstd gzip
+}
+
+{$API_DOMAIN} {
+	import security_headers
+	header X-Frame-Options "DENY"
+	reverse_proxy api:8080
+}
+
+{$ADMIN_DOMAIN} {
+	import security_headers
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy admin:8080
+	}
+}
+
+# LIFF pages run inside LINE's in-app browser and call LINE's APIs.
+# Test the CSP in the LINE app before going live; loosen only what breaks.
+{$LIFF_DOMAIN} {
+	import security_headers
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: https://*.line-scdn.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.line.me https://*.line-scdn.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy liff:8080
+	}
+}

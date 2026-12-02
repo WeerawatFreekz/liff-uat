@@ -27,9 +27,15 @@ function renderEnv() {
     Context: liff.getContext()?.type ?? '-',
     'Logged in': liff.isLoggedIn() ? 'yes' : 'no',
   };
-  $('env').innerHTML = Object.entries(rows)
-    .map(([k, v]) => `<dt>${k}</dt><dd>${String(v)}</dd>`)
-    .join('');
+  // Build with textContent (not innerHTML) so values can never inject markup.
+  const items = Object.entries(rows).flatMap(([k, v]) => {
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = String(v);
+    return [dt, dd];
+  });
+  $('env').replaceChildren(...items);
 }
 
 async function renderProfile() {

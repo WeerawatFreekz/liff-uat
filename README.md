@@ -1,58 +1,57 @@
 # liff-uat
 
-LIFF app สำหรับทดสอบ (UAT) สร้างด้วย [Vite](https://vite.dev) + [LINE LIFF SDK](https://developers.line.biz/en/docs/liff/)
-
-หน้าเว็บแสดงข้อมูลโปรไฟล์ผู้ใช้, ข้อมูล environment ของ LIFF และปุ่มทดสอบ API หลัก ๆ
-(login/logout, sendMessages, shareTargetPicker, scanCodeV2, closeWindow)
-
-## เริ่มต้น
-
-1. สร้าง LIFF app ใน [LINE Developers Console](https://developers.line.biz/console/)
-   (Provider → LINE Login channel → แท็บ LIFF → Add)
-   - Endpoint URL: URL ที่ deploy ไว้ (ต้องเป็น HTTPS)
-   - Scopes: `profile`, `openid` (และ `chat_message.write` ถ้าจะทดสอบ sendMessages)
-2. ตั้งค่า LIFF ID
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-   แล้วแก้ `VITE_LIFF_ID` ใน `.env`
-3. ติดตั้งและรัน
-
-   ```powershell
-   npm install
-   ```
-
-   ```powershell
-   npm run dev
-   ```
-
-## ทดสอบในแอป LINE
-
-LIFF ต้องเปิดผ่าน HTTPS ถ้าจะทดสอบจากเครื่องตัวเอง ใช้ tunnel เช่น ngrok:
-
-```powershell
-ngrok http 5173
-```
-
-แล้วตั้ง Endpoint URL ของ LIFF app เป็น URL ของ ngrok จากนั้นเปิด `https://liff.line.me/<LIFF_ID>` ในแชท LINE
-
-## Build / Deploy
-
-```powershell
-npm run build
-```
-
-ผลลัพธ์อยู่ในโฟลเดอร์ `dist/` นำไป deploy บน static hosting ที่เป็น HTTPS (Netlify, Vercel, Firebase Hosting, GitHub Pages ฯลฯ)
-โดยตั้ง environment variable `VITE_LIFF_ID` ตอน build
+Platform แบบ subscription: ลูกค้าแต่ละร้านมีพื้นที่ (workspace) ของตัวเอง
+ใช้งานผ่านแอปมือถือของ platform, หน้าเว็บ Admin และ LIFF ใน LINE OA ของร้าน
 
 ## โครงสร้าง
 
 ```
-index.html        หน้าหลัก
-src/main.js       logic ของ LIFF (init, profile, actions)
-src/style.css     สไตล์
-vite.config.js    ตั้งค่า dev server
-.env.example      ตัวอย่างตัวแปร environment
+apps/
+  api/        Go: API (cmd/api) + background worker (cmd/worker)
+  admin/      React + TypeScript: หน้าจัดการสำหรับลูกค้า
+  liff/       Vite: หน้า LIFF ที่เปิดใน LINE
+  mobile/     (ยังไม่สร้าง) Flutter app
+infra/
+  caddy/      Reverse proxy + HTTPS
+  postgres/   Schema เริ่มต้น + role ที่ใช้ Row-Level Security
+  web/        Dockerfile + nginx สำหรับ admin และ liff
+compose.yaml  รันทุก container บนเครื่องเดียว
+docs/         คู่มือ deploy
 ```
+
+## รันบนเครื่องตัวเอง (Docker)
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```powershell
+docker compose up -d --build
+```
+
+แล้วเปิด https://admin.localhost และ https://liff.localhost (Caddy ใช้ certificate ภายในเครื่อง
+browser จะเตือนครั้งแรก) API อยู่ที่ https://api.localhost/readyz
+
+## รันแยกตอนพัฒนา (ไม่ใช้ Docker)
+
+```powershell
+cd apps/liff; npm install; npm run dev
+```
+
+```powershell
+cd apps/admin; npm install; npm run dev
+```
+
+API ต้องมี Postgres และ Redis: ใช้ `docker compose up -d postgres pgbouncer redis` แล้วรัน `go run ./cmd/api` ใน `apps/api`
+โดยตั้ง `DATABASE_URL` และ `REDIS_ADDR` ให้ชี้มาที่เครื่องตัวเอง
+
+## Deploy
+
+ดู [docs/deploy-vps.md](docs/deploy-vps.md)
+
+## LIFF
+
+1. สร้าง LIFF app ใน [LINE Developers Console](https://developers.line.biz/console/)
+   (scopes: `profile`, `openid` และ `chat_message.write` ถ้าทดสอบ sendMessages)
+2. ใส่ LIFF ID ใน `VITE_LIFF_ID` ของ `.env` (root) หรือ `apps/liff/.env` ตอนรันแยก
+3. ตั้ง Endpoint URL เป็น `https://<LIFF_DOMAIN>`

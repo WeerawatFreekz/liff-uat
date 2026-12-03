@@ -43,9 +43,13 @@ func TestThaiBulkOTP(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&got)
 		switch r.URL.Path {
 		case "/request":
-			json.NewEncoder(w).Encode(map[string]string{"status": "success", "token": "tok-1"})
+			json.NewEncoder(w).Encode(map[string]string{"status": "success", "token": "tok-1", "refno": "AB12"})
 		case "/verify":
-			if got["pin"] == "1234" {
+			switch got["pin"] {
+			case "1234":
+				json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "Code is correct."})
+				return
+			case "5678":
 				json.NewEncoder(w).Encode(map[string]string{"status": "verified"})
 				return
 			}
@@ -57,9 +61,9 @@ func TestThaiBulkOTP(t *testing.T) {
 
 	c := ThaiBulkOTP{Key: "k", Secret: "s", Base: srv.URL}
 	ctx := context.Background()
-	tok, err := c.Request(ctx, "+66812345678")
-	if err != nil || tok != "tok-1" {
-		t.Fatalf("request: %q %v", tok, err)
+	tok, ref, err := c.Request(ctx, "+66812345678")
+	if err != nil || tok != "tok-1" || ref != "AB12" {
+		t.Fatalf("request: %q %q %v", tok, ref, err)
 	}
 	if got["key"] != "k" || got["secret"] != "s" || got["msisdn"] != "+66812345678" {
 		t.Fatalf("request body: %v", got)
@@ -67,7 +71,9 @@ func TestThaiBulkOTP(t *testing.T) {
 	if err := c.Verify(ctx, tok, "0000"); !errors.Is(err, ErrWrongCode) {
 		t.Fatalf("wrong pin: %v", err)
 	}
-	if err := c.Verify(ctx, tok, "1234"); err != nil {
-		t.Fatalf("right pin: %v", err)
+	for _, pin := range []string{"1234", "5678"} {
+		if err := c.Verify(ctx, tok, pin); err != nil {
+			t.Fatalf("right pin %s: %v", pin, err)
+		}
 	}
 }

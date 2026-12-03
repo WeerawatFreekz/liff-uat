@@ -262,7 +262,9 @@ function otpView(phoneInput, r) {
   });
   const err = h('p', { class: 'err' });
   const btn = h('button', { class: 'btn', type: 'submit' }, 'ยืนยัน');
-  const sentTo = h('p', { class: 'muted' }, r.sentTo ? `ส่งรหัสไปที่ ${r.sentTo} แล้ว` : 'กรอกรหัสที่ได้รับทาง SMS');
+  const sentText = (x, again) =>
+    `ส่งรหัส${again ? 'ใหม่' : ''}ไปที่ ${x.sentTo} แล้ว` + (x.ref ? ` (Ref: ${x.ref})` : '');
+  const sentTo = h('p', { class: 'muted' }, r.sentTo ? sentText(r) : 'กรอกรหัสล่าสุดที่ได้รับทาง SMS');
   const resend = h('button', { class: 'link', type: 'button', disabled: true });
 
   let left = r.resendIn ?? 60;
@@ -282,7 +284,8 @@ function otpView(phoneInput, r) {
     err.textContent = '';
     try {
       const r2 = await api('/phone/otp', { method: 'POST', body: { phone: phoneInput, consent: true } });
-      sentTo.textContent = `ส่งรหัสใหม่ไปที่ ${r2.sentTo} แล้ว`;
+      sentTo.textContent = sentText(r2, true);
+      input.value = '';
       left = r2.resendIn;
     } catch (x) {
       err.textContent = x.message;

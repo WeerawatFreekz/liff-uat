@@ -27,7 +27,9 @@ var ErrWrongCode = errors.New("wrong otp code")
 
 // Remote is an OTP service that creates and checks the code itself.
 type Remote interface {
-	Request(ctx context.Context, e164 string) (token string, err error)
+	// ref is the short reference printed in the SMS (shown in the app so the
+	// user can match the message); it may be empty.
+	Request(ctx context.Context, e164 string) (token, ref string, err error)
 	Verify(ctx context.Context, token, code string) error // ErrWrongCode when it does not match
 }
 
@@ -69,28 +71,40 @@ func (t ThaiBulkOTP) post(ctx context.Context, path string, body map[string]stri
 	return resp.StatusCode, out, nil
 }
 
-func (t ThaiBulkOTP) Request(ctx context.Context, e164 string) (string, error) {
+func (t ThaiBulkOTP) Request(ctx context.Context, e164 string) (string, string, error) {
 	code, out, err := t.post(ctx, "/request", map[string]string{"msisdn": e164})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	token, _ := out["token"].(string)
-	if code != http.StatusOK || token == "" {
-		return "", fmt.Errorf("thaibulksms otp request: HTTP %d %s", code, summarize(out))
+	if code/100 != 2 || token == "" {
+		return "", "", fmt.Errorf("thaibulksms otp request: HTTP %d %s", code, summarize(out))
 	}
-	return token, nil
+	var ref string
+	for _, k := range []string{"refno", "ref_no", "ref"} {
+		if v, ok := out[k].(string); ok && v != "" {
+			ref = v
+			break
+		}
+	}
+	return token, ref, nil
 }
 
+// Verify accepts the PIN when ThaiBulkSMS answers 2xx with a success status.
+// Their docs and their own client disagree on the word ("success" vs
+// "verified"), so both count. Anything else is a wrong code, and the error
+// carries the provider's answer (never the PIN or token) for the log.
 func (t ThaiBulkOTP) Verify(ctx context.Context, token, pin string) error {
 	code, out, err := t.post(ctx, "/verify", map[string]string{"token": token, "pin": pin})
 	if err != nil {
 		return err
 	}
-	if st, _ := out["status"].(string); code == http.StatusOK && strings.EqualFold(st, "verified") {
+	st, _ := out["status"].(string)
+	if code/100 == 2 && (strings.EqualFold(st, "success") || strings.EqualFold(st, "verified")) {
 		return nil
 	}
-	if code == http.StatusBadRequest || code == http.StatusOK {
-		return ErrWrongCode
+	if code/100 == 2 || code/100 == 4 {
+		return fmt.Errorf("%w: HTTP %d %s", ErrWrongCode, code, summarize(out))
 	}
 	return fmt.Errorf("thaibulksms otp verify: HTTP %d %s", code, summarize(out))
 }
@@ -126,7 +140,7 @@ func (t ThaiBulkSMS) Send(ctx context.Context, e164, message string) error {
 // that could be a token.
 func summarize(m map[string]any) string {
 	var parts []string
-	for _, k := range []string{"code", "error", "message", "errors"} {
+	for _, k := range []string{"status", "code", "error", "message", "errors"} {
 		if v, ok := m[k]; ok {
 			parts = append(parts, fmt.Sprintf("%s=%v", k, v))
 		}

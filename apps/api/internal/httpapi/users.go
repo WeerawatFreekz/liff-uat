@@ -157,8 +157,10 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 	// Either ThaiBulkSMS OTP Manager makes and checks the PIN (we keep its
 	// token), or we make the code, keep only its hash and send it by SMS.
 	fields := []any{"phone", e164, "tries", 0}
+	var ref string
 	if s.OTP.Remote != nil {
-		token, err := s.OTP.Remote.Request(ctx, e164)
+		token, r, err := s.OTP.Remote.Request(ctx, e164)
+		ref = r
 		if err != nil {
 			s.Redis.Del(ctx, cdKey)
 			s.Log.Error("request otp", "err", err, "to", phone.Mask(e164))
@@ -195,6 +197,7 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 		"sentTo":    phone.Mask(e164),
 		"expiresIn": int(otpTTL.Seconds()),
 		"resendIn":  int(otpCooldown.Seconds()),
+		"ref":       ref,
 	})
 }
 
@@ -228,7 +231,9 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) {
 	var match bool
 	if token := data["token"]; token != "" && s.OTP.Remote != nil {
 		err := s.OTP.Remote.Verify(ctx, token, in.Code)
-		if err != nil && !errors.Is(err, phone.ErrWrongCode) {
+		if errors.Is(err, phone.ErrWrongCode) {
+			s.Log.Info("otp rejected by provider", "detail", err.Error(), "codeLen", len(in.Code))
+		} else if err != nil {
 			s.Log.Error("verify otp", "err", err)
 			writeErr(w, http.StatusBadGateway, "sms_failed", "ตรวจรหัสไม่สำเร็จชั่วคราว ลองใหม่อีกครั้ง")
 			return

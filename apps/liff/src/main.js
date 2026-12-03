@@ -16,7 +16,16 @@ function showError(message) {
   setStatus('ผิดพลาด');
 }
 
-function renderEnv() {
+async function permissionState(scope) {
+  try {
+    return (await liff.permission.query(scope)).state; // granted | prompt | unavailable
+  } catch (e) {
+    return `error: ${e.message}`;
+  }
+}
+
+async function renderEnv() {
+  const ctx = liff.getContext();
   const rows = {
     'LIFF ID': LIFF_ID,
     'SDK version': liff.getVersion(),
@@ -24,8 +33,12 @@ function renderEnv() {
     OS: liff.getOS(),
     Language: liff.getLanguage(),
     'LINE version': liff.getLineVersion() ?? '-',
-    Context: liff.getContext()?.type ?? '-',
+    Context: ctx?.type ?? '-',
     'Logged in': liff.isLoggedIn() ? 'yes' : 'no',
+    // Scopes this LIFF app is configured with in the console (for this stage).
+    'App scopes': ctx?.scope?.join(', ') || '-',
+    // Whether this user has agreed to the scope.
+    'chat_message.write': liff.isLoggedIn() ? await permissionState('chat_message.write') : '-',
   };
   // Build with textContent (not innerHTML) so values can never inject markup.
   const items = Object.entries(rows).flatMap(([k, v]) => {
@@ -66,7 +79,17 @@ async function ensurePermission(scope) {
   try {
     await liff.permission.requestAll();
   } catch (e) {
-    alert(`ขอสิทธิ์ไม่สำเร็จ: ${e.message}\nลองยกเลิกการเชื่อมต่อแอปใน LINE (ตั้งค่า > บัญชี > แอปที่เชื่อมต่อ) แล้วเปิดใหม่`);
+    if (String(e.message).includes('skipChannelVerificationScreen')) {
+      alert(
+        'LINE ไม่ได้ขอสิทธิ์ส่งข้อความตอนเปิดแอป และ channel นี้ขอสิทธิ์เพิ่มทีหลังไม่ได้\n\n' +
+          'ตรวจใน LINE Developers Console:\n' +
+          '1) Scope "chat_message.write" เปิดในส่วนที่ตรงกับลิงก์ที่ใช้ (Developing)\n' +
+          '2) เปิด "Channel consent simplification"\n\n' +
+          'ดูแถว "App scopes" ในกรอบ Environment ว่ามี chat_message.write หรือยัง',
+      );
+    } else {
+      alert(`ขอสิทธิ์ไม่สำเร็จ: ${e.message}`);
+    }
     return false;
   }
   return (await liff.permission.query(scope)).state === 'granted';
@@ -131,7 +154,7 @@ async function main() {
     return;
   }
 
-  renderEnv();
+  await renderEnv();
   bindActions();
 
   if (liff.isLoggedIn()) {

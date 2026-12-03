@@ -11,12 +11,25 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 )
 
 type Server struct {
 	DB    *pgxpool.Pool
 	Redis *redis.Client
 	Log   *slog.Logger
+
+	Line     *auth.LineVerifier
+	Sessions *auth.Sessions
+	Phone    *phone.Crypto
+	OTP      phone.Provider
+	Queue    *queue.Queue
+
+	OTPFixedCode string
+	AdminToken   string
 }
 
 func (s *Server) Routes() http.Handler {
@@ -24,6 +37,18 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /v1/ping", s.ping)
+
+	mux.HandleFunc("POST /v1/auth/line", s.authLine)
+	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
+	mux.HandleFunc("POST /v1/phone/otp", s.requireUser(s.requestOTP))
+	mux.HandleFunc("POST /v1/phone/verify", s.requireUser(s.verifyOTP))
+
+	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
+	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
+	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
+	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
+
+	mux.HandleFunc("POST /v1/admin/campaigns", s.requireAdmin(s.adminCreateCampaign))
 	return s.logRequests(mux)
 }
 

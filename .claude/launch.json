@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "liff-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/liff", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}

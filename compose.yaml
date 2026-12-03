@@ -47,12 +47,23 @@ services:
       DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD}@pgbouncer:5432/${POSTGRES_DB}?sslmode=disable
       REDIS_ADDR: redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}
+      LINE_CHANNEL_IDS: ${LINE_CHANNEL_IDS:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      OTP_PROVIDER: ${OTP_PROVIDER:-console}
+      THAIBULKSMS_KEY: ${THAIBULKSMS_KEY:-}
+      THAIBULKSMS_SECRET: ${THAIBULKSMS_SECRET:-}
+      THAIBULKSMS_SENDER: ${THAIBULKSMS_SENDER:-}
+      OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
+      AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-}
     healthcheck:
       test: ["CMD", "/app/api", "-healthcheck"]
       interval: 15s
       timeout: 3s
       retries: 3
     depends_on:
+      migrate: { condition: service_completed_successfully }
       pgbouncer: { condition: service_started }
       redis: { condition: service_healthy }
     networks: [edge, backend]
@@ -67,11 +78,26 @@ services:
     entrypoint: ["/app/worker"]
     environment: *app_env
     depends_on:
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }
       redis: { condition: service_healthy }
     networks: [edge, backend]
     deploy:
       resources:
         limits: { cpus: "1.0", memory: 512M }
+
+  # Applies database migrations as the owner role, then exits.
+  # api and worker start only after it succeeds.
+  migrate:
+    build: ./apps/api
+    image: platform/api:latest
+    entrypoint: ["/app/api", "-migrate"]
+    environment:
+      MIGRATE_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+    restart: "no"
 
   admin:
     <<: *restart

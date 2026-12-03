@@ -11,19 +11,38 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/httpapi"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/migrate"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 )
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe /healthz on localhost and exit (for Docker HEALTHCHECK)")
+	runMigrate := flag.Bool("migrate", false, "apply database migrations (MIGRATE_DATABASE_URL, owner role) and exit")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
 	}
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if *runMigrate {
+		url := os.Getenv("MIGRATE_DATABASE_URL")
+		if url == "" {
+			log.Error("MIGRATE_DATABASE_URL is not set")
+			os.Exit(1)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := migrate.Run(ctx, url, log); err != nil {
+			log.Error("migrate failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("api stopped", "err", err)
 		os.Exit(1)
@@ -48,9 +67,36 @@ func run(log *slog.Logger) error {
 	rdb := platform.OpenRedis(cfg.RedisAddr, cfg.RedisPass)
 	defer rdb.Close()
 
+	crypto, err := phone.NewCrypto(cfg.DataKey)
+	if err != nil {
+		return err
+	}
+	otp, err := phone.NewProvider(cfg.OTPProvider, cfg.SMSKey, cfg.SMSSecret, cfg.SMSSender, log)
+	if err != nil {
+		return err
+	}
+	log.Info("otp provider", "provider", cfg.OTPProvider)
+	if cfg.AuthDevBypass || cfg.OTPFixedCode != "" {
+		log.Warn("TEST MODE: dev login and/or fixed OTP enabled; never use in production")
+	}
+	api := &httpapi.Server{
+		DB: db, Redis: rdb, Log: log,
+		Line: &auth.LineVerifier{
+			ChannelIDs: cfg.LineChannelIDs,
+			DevBypass:  cfg.AuthDevBypass,
+			Client:     &http.Client{Timeout: 5 * time.Second},
+		},
+		Sessions:     &auth.Sessions{Secret: cfg.SessionSecret, TTL: 12 * time.Hour},
+		Phone:        crypto,
+		OTP:          otp,
+		Queue:        &queue.Queue{R: rdb},
+		OTPFixedCode: cfg.OTPFixedCode,
+		AdminToken:   cfg.AdminToken,
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           (&httpapi.Server{DB: db, Redis: rdb, Log: log}).Routes(),
+		Handler:           api.Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

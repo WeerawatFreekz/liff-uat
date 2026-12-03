@@ -25,6 +25,9 @@ docs/         คู่มือ deploy
 Copy-Item .env.example .env
 ```
 
+ใน `.env` ใส่ `SESSION_SECRET`, `DATA_KEY`, `ADMIN_TOKEN` (คำสั่งสร้างอยู่ใน `.env.example`)
+และสำหรับทดสอบบนเครื่อง: `APP_ENV=development`, `AUTH_DEV_BYPASS=true`, `OTP_FIXED_CODE=123456`
+
 ```powershell
 docker compose up -d --build
 ```
@@ -38,6 +41,9 @@ browser จะเตือนครั้งแรก) API อยู่ที่
 cd apps/liff; npm install; npm run dev
 ```
 
+หน้า LIFF ที่ http://localhost:5173 ส่ง `/v1` ไป API ใน Docker ให้เอง เมื่อไม่มี `VITE_LIFF_ID`
+จะ login แบบทดสอบ (`?dev=<ชื่อ>`) และเปิดแคมเปญด้วย `?c=<campaignId>`
+
 ```powershell
 cd apps/admin; npm install; npm run dev
 ```
@@ -49,9 +55,14 @@ API ต้องมี Postgres และ Redis: ใช้ `docker compose up -d
 
 ดู [docs/deploy-vps.md](docs/deploy-vps.md)
 
+## ยืนยันเบอร์ + แคมเปญรับสิทธิ์
+
+ดู [docs/campaigns.md](docs/campaigns.md) (ตั้ง ThaiBulkSMS, สร้างแคมเปญ, load test)
+
 ## LIFF
 
 1. สร้าง LIFF app ใน [LINE Developers Console](https://developers.line.biz/console/)
-   (scopes: `profile`, `openid` และ `chat_message.write` ถ้าทดสอบ sendMessages)
+   (scopes: `profile`, `openid`)
 2. ใส่ LIFF ID ใน `VITE_LIFF_ID` ของ `.env` (root) หรือ `apps/liff/.env` ตอนรันแยก
 3. ตั้ง Endpoint URL เป็น `https://<LIFF_DOMAIN>`
+4. ใส่ Channel ID ทุก stage ใน `LINE_CHANNEL_IDS` (API ใช้ตรวจ ID token)

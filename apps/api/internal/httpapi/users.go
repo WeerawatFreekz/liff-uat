@@ -1,0 +1,283 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/hmac"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
+)
+
+type userView struct {
+	Name          string `json:"name"`
+	Picture       string `json:"picture"`
+	PhoneVerified bool   `json:"phoneVerified"`
+}
+
+type sessionView struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	User      userView  `json:"user"`
+}
+
+// POST /v1/auth/line {idToken} -> session. Creates the user on first visit.
+func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDToken string `json:"idToken"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	id, err := s.Line.Verify(ctx, in.IDToken)
+	if errors.Is(err, auth.ErrInvalidToken) {
+		writeErr(w, http.StatusUnauthorized, "invalid_id_token", "ยืนยันตัวตนกับ LINE ไม่สำเร็จ กรุณาเปิดลิงก์ใหม่")
+		return
+	}
+	if err != nil {
+		s.Log.Error("line verify", "err", err)
+		writeErr(w, http.StatusBadGateway, "line_unavailable", "เชื่อมต่อ LINE ไม่ได้ชั่วคราว ลองใหม่อีกครั้ง")
+		return
+	}
+
+	var u userView
+	var userID string
+	err = s.DB.QueryRow(ctx, `
+		INSERT INTO users (line_user_id, display_name, picture_url)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (line_user_id) DO UPDATE
+		  SET display_name = EXCLUDED.display_name, picture_url = EXCLUDED.picture_url
+		RETURNING id::text, display_name, picture_url, phone_verified_at IS NOT NULL`,
+		id.UserID, id.Name, id.Picture,
+	).Scan(&userID, &u.Name, &u.Picture, &u.PhoneVerified)
+	if err != nil {
+		s.Log.Error("upsert user", "err", err)
+		writeErr(w, http.StatusInternalServerError, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
+		return
+	}
+	token, exp := s.Sessions.Issue(userID, u.PhoneVerified)
+	writeJSON(w, http.StatusOK, sessionView{Token: token, ExpiresAt: exp, User: u})
+}
+
+// GET /v1/me
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	var u userView
+	err := s.DB.QueryRow(r.Context(),
+		`SELECT display_name, picture_url, phone_verified_at IS NOT NULL FROM users WHERE id = $1`,
+		sess.UserID).Scan(&u.Name, &u.Picture, &u.PhoneVerified)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบใหม่")
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+const (
+	otpTTL        = 5 * time.Minute
+	otpCooldown   = 60 * time.Second
+	otpMaxTries   = 5
+	otpDailyLimit = 5 // per user and per phone number
+)
+
+// POST /v1/phone/otp {phone, consent}
+func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	var in struct {
+		Phone   string `json:"phone"`
+		Consent bool   `json:"consent"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if !in.Consent {
+		writeErr(w, http.StatusBadRequest, "consent_required", "กรุณายอมรับการเก็บข้อมูลเบอร์โทรศัพท์")
+		return
+	}
+	e164, err := phone.Normalize(in.Phone)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_phone", "กรุณากรอกเบอร์มือถือไทย 10 หลัก เช่น 0812345678")
+		return
+	}
+	ctx := r.Context()
+	hash := s.Phone.Hash(e164)
+
+	// Refuse before spending an SMS if another account owns this number.
+	var taken bool
+	if err := s.DB.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2)`, hash, sess.UserID,
+	).Scan(&taken); err != nil {
+		s.internal(w, "check phone", err)
+		return
+	}
+	if taken {
+		writeErr(w, http.StatusConflict, "phone_taken", "เบอร์นี้ถูกใช้ยืนยันกับบัญชี LINE อื่นแล้ว")
+		return
+	}
+
+	// Abuse limits: one SMS per minute, a few per day per user and per number.
+	cdKey := "otp:cd:" + sess.UserID
+	ok, err := s.Redis.SetNX(ctx, cdKey, "1", otpCooldown).Result()
+	if err != nil {
+		s.internal(w, "otp cooldown", err)
+		return
+	}
+	if !ok {
+		ttl, _ := s.Redis.TTL(ctx, cdKey).Result()
+		writeJSON(w, http.StatusTooManyRequests, apiError{
+			Error: "otp_cooldown", Message: "กรุณารอสักครู่ก่อนขอรหัสใหม่",
+			Extra: map[string]int{"retryAfter": int(ttl.Seconds())},
+		})
+		return
+	}
+	for _, key := range []string{"otp:day:u:" + sess.UserID, fmt.Sprintf("otp:day:p:%x", hash)} {
+		n, err := s.Redis.Incr(ctx, key).Result()
+		if err != nil {
+			s.internal(w, "otp daily", err)
+			return
+		}
+		if n == 1 {
+			s.Redis.Expire(ctx, key, 24*time.Hour)
+		}
+		if n > otpDailyLimit {
+			writeErr(w, http.StatusTooManyRequests, "otp_daily_limit", "ขอรหัสเกินจำนวนที่กำหนดวันนี้ ลองใหม่พรุ่งนี้")
+			return
+		}
+	}
+
+	// Either ThaiBulkSMS OTP Manager makes and checks the PIN (we keep its
+	// token), or we make the code, keep only its hash and send it by SMS.
+	fields := []any{"phone", e164, "tries", 0}
+	if s.OTP.Remote != nil {
+		token, err := s.OTP.Remote.Request(ctx, e164)
+		if err != nil {
+			s.Redis.Del(ctx, cdKey)
+			s.Log.Error("request otp", "err", err, "to", phone.Mask(e164))
+			writeErr(w, http.StatusBadGateway, "sms_failed", "ส่ง SMS ไม่สำเร็จ ลองใหม่อีกครั้ง")
+			return
+		}
+		fields = append(fields, "token", token)
+	} else {
+		code, err := phone.NewCode(s.OTPFixedCode)
+		if err != nil {
+			s.internal(w, "otp code", err)
+			return
+		}
+		msg := fmt.Sprintf("รหัส OTP ของคุณคือ %s (หมดอายุใน 5 นาที) ห้ามบอกรหัสนี้กับผู้อื่น", code)
+		if err := s.OTP.SMS.Send(ctx, e164, msg); err != nil {
+			s.Redis.Del(ctx, cdKey)
+			s.Log.Error("send sms", "err", err, "to", phone.Mask(e164))
+			writeErr(w, http.StatusBadGateway, "sms_failed", "ส่ง SMS ไม่สำเร็จ ลองใหม่อีกครั้ง")
+			return
+		}
+		fields = append(fields, "h", s.Phone.HashCode(sess.UserID, code))
+	}
+
+	otpKey := "otp:" + sess.UserID
+	pipe := s.Redis.TxPipeline()
+	pipe.Del(ctx, otpKey)
+	pipe.HSet(ctx, otpKey, fields...)
+	pipe.Expire(ctx, otpKey, otpTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
+		s.internal(w, "otp store", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sentTo":    phone.Mask(e164),
+		"expiresIn": int(otpTTL.Seconds()),
+		"resendIn":  int(otpCooldown.Seconds()),
+	})
+}
+
+// POST /v1/phone/verify {code} -> new session with phoneVerified=true
+func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	otpKey := "otp:" + sess.UserID
+
+	data, err := s.Redis.HGetAll(ctx, otpKey).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		s.internal(w, "otp load", err)
+		return
+	}
+	if len(data) == 0 {
+		writeErr(w, http.StatusBadRequest, "otp_expired", "รหัสหมดอายุ กรุณาขอรหัสใหม่")
+		return
+	}
+	tries, _ := s.Redis.HIncrBy(ctx, otpKey, "tries", 1).Result()
+	if tries > otpMaxTries {
+		s.Redis.Del(ctx, otpKey)
+		writeErr(w, http.StatusTooManyRequests, "otp_too_many_tries", "กรอกผิดหลายครั้งเกินไป กรุณาขอรหัสใหม่")
+		return
+	}
+	var match bool
+	if token := data["token"]; token != "" && s.OTP.Remote != nil {
+		err := s.OTP.Remote.Verify(ctx, token, in.Code)
+		if err != nil && !errors.Is(err, phone.ErrWrongCode) {
+			s.Log.Error("verify otp", "err", err)
+			writeErr(w, http.StatusBadGateway, "sms_failed", "ตรวจรหัสไม่สำเร็จชั่วคราว ลองใหม่อีกครั้ง")
+			return
+		}
+		match = err == nil
+	} else {
+		match = data["h"] != "" && hmac.Equal([]byte(data["h"]), []byte(s.Phone.HashCode(sess.UserID, in.Code)))
+	}
+	if !match {
+		writeJSON(w, http.StatusBadRequest, apiError{
+			Error: "otp_wrong", Message: "รหัสไม่ถูกต้อง",
+			Extra: map[string]int64{"triesLeft": otpMaxTries - tries},
+		})
+		return
+	}
+
+	e164 := data["phone"]
+	enc, err := s.Phone.Encrypt(e164)
+	if err != nil {
+		s.internal(w, "encrypt phone", err)
+		return
+	}
+	var u userView
+	err = s.DB.QueryRow(ctx, `
+		UPDATE users SET phone_hash = $2, phone_enc = $3,
+		       phone_verified_at = now(), pdpa_consent_at = COALESCE(pdpa_consent_at, now())
+		WHERE id = $1
+		RETURNING display_name, picture_url`, sess.UserID, s.Phone.Hash(e164), enc,
+	).Scan(&u.Name, &u.Picture)
+	if isUniqueViolation(err) {
+		writeErr(w, http.StatusConflict, "phone_taken", "เบอร์นี้ถูกใช้ยืนยันกับบัญชี LINE อื่นแล้ว")
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบใหม่")
+		return
+	}
+	if err != nil {
+		s.internal(w, "save phone", err)
+		return
+	}
+	s.Redis.Del(ctx, otpKey)
+
+	u.PhoneVerified = true
+	token, exp := s.Sessions.Issue(sess.UserID, true)
+	writeJSON(w, http.StatusOK, sessionView{Token: token, ExpiresAt: exp, User: u})
+}
+
+func (s *Server) internal(w http.ResponseWriter, what string, err error) {
+	s.Log.Error(what, "err", err)
+	writeErr(w, http.StatusInternalServerError, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
+}

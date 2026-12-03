@@ -1,0 +1,241 @@
+package queue
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+// Processor turns queued requests into results, in queue order.
+type Processor struct {
+	Q     *Queue
+	DB    *pgxpool.Pool
+	Log   *slog.Logger
+	Owner string // unique per worker process, for the per-campaign lock
+
+	BatchSize int
+}
+
+// Run loops until ctx is cancelled. Several worker containers may run it:
+// a per-campaign lock keeps exactly one of them working on each campaign,
+// so order is kept while different campaigns proceed in parallel.
+func (p *Processor) Run(ctx context.Context) {
+	if p.BatchSize == 0 {
+		p.BatchSize = 200
+	}
+	for ctx.Err() == nil {
+		cids, err := p.Q.R.SMembers(ctx, activeSet).Result()
+		if err != nil {
+			p.Log.Error("list active campaigns", "err", err)
+			sleep(ctx, time.Second)
+			continue
+		}
+		worked := false
+		for _, cid := range cids {
+			n, err := p.processCampaign(ctx, cid)
+			if err != nil {
+				p.Log.Error("process campaign", "campaign", cid, "err", err)
+			}
+			worked = worked || n > 0
+		}
+		if !worked {
+			sleep(ctx, 200*time.Millisecond)
+		}
+	}
+}
+
+// processCampaign handles everything currently waiting for one campaign.
+func (p *Processor) processCampaign(ctx context.Context, cid string) (int, error) {
+	ok, err := p.Q.tryLock(ctx, cid, p.Owner, 30*time.Second)
+	if err != nil || !ok {
+		return 0, err
+	}
+	defer p.Q.unlock(ctx, cid, p.Owner)
+
+	if err := p.Q.ensureGroup(ctx, cid); err != nil {
+		return 0, err
+	}
+
+	total := 0
+	for ctx.Err() == nil {
+		// First re-deliver anything a crashed run left un-acked ("0"),
+		// then new entries (">").
+		msgs, err := p.read(ctx, cid, "0")
+		if err == nil && len(msgs) == 0 {
+			msgs, err = p.read(ctx, cid, ">")
+		}
+		if err != nil {
+			return total, err
+		}
+		if len(msgs) == 0 {
+			return total, p.maybeDeactivate(ctx, cid)
+		}
+		if err := p.decide(ctx, cid, msgs); err != nil {
+			return total, err // not acked: retried on the next pass
+		}
+		total += len(msgs)
+		// Renew the lock between batches on long queues.
+		p.Q.R.PExpire(ctx, keys{cid}.lock(), 30*time.Second)
+	}
+	return total, nil
+}
+
+func (p *Processor) read(ctx context.Context, cid, from string) ([]redis.XMessage, error) {
+	res, err := p.Q.R.XReadGroup(ctx, &redis.XReadGroupArgs{
+		Group:    group,
+		Consumer: consumer,
+		Streams:  []string{keys{cid}.stream(), from},
+		Count:    int64(p.BatchSize),
+		Block:    -1, // don't block: the outer loop polls
+	}).Result()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil || len(res) == 0 {
+		return nil, err
+	}
+	return res[0].Messages, nil
+}
+
+type request struct {
+	id      string
+	userID  string
+	queueNo int64
+}
+
+// decide grants seats in queue order inside one transaction that locks the
+// campaign row, then publishes the results to Redis and acks the batch.
+func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessage) error {
+	reqs := make([]request, 0, len(msgs))
+	for _, m := range msgs {
+		u, _ := m.Values["u"].(string)
+		qs, _ := m.Values["q"].(string)
+		n, _ := strconv.ParseInt(qs, 10, 64)
+		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n})
+	}
+
+	results := make(map[string]string, len(reqs)) // userID -> status
+	var granted, capacity int
+	var maxQ int64
+
+	err := pgx.BeginFunc(ctx, p.DB, func(tx pgx.Tx) error {
+		var workspaceID string
+		if err := tx.QueryRow(ctx,
+			`SELECT workspace_id::text FROM campaigns WHERE id = $1`, cid,
+		).Scan(&workspaceID); err != nil {
+			return fmt.Errorf("load campaign: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.workspace_id', $1, true)", workspaceID); err != nil {
+			return err
+		}
+		// FOR UPDATE: even a second worker could never double-grant a seat.
+		if err := tx.QueryRow(ctx,
+			`SELECT capacity, granted_count FROM campaigns WHERE id = $1 FOR UPDATE`, cid,
+		).Scan(&capacity, &granted); err != nil {
+			return err
+		}
+
+		// Results already stored by an earlier, interrupted run are reused.
+		userIDs := make([]string, 0, len(reqs))
+		for _, r := range reqs {
+			userIDs = append(userIDs, r.userID)
+		}
+		rows, err := tx.Query(ctx,
+			`SELECT user_id::text, status FROM claims WHERE campaign_id = $1 AND user_id = ANY($2::uuid[])`,
+			cid, userIDs)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var u, st string
+			if err := rows.Scan(&u, &st); err != nil {
+				rows.Close()
+				return err
+			}
+			results[u] = st
+		}
+		rows.Close()
+
+		batch := &pgx.Batch{}
+		for _, r := range reqs {
+			if r.queueNo > maxQ {
+				maxQ = r.queueNo
+			}
+			if _, seen := results[r.userID]; seen {
+				continue
+			}
+			st := StatusFull
+			if granted < capacity {
+				st = StatusGranted
+				granted++
+			}
+			results[r.userID] = st
+			batch.Queue(
+				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status)
+				 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
+				cid, workspaceID, r.userID, r.queueNo, st)
+		}
+		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
+		return tx.SendBatch(ctx, batch).Close()
+	})
+	if err != nil {
+		return err
+	}
+
+	// Publish results, then ack. If we crash between commit and ack, the
+	// re-run finds the stored rows above and republishes the same results.
+	k := keys{cid}
+	pipe := p.Q.R.TxPipeline()
+	for u, st := range results {
+		pipe.HSet(ctx, k.status(), u, st)
+	}
+	if granted >= capacity {
+		pipe.Set(ctx, k.full(), "1", 0)
+	}
+	pipe.Eval(ctx, `local c = tonumber(redis.call('GET', KEYS[1]) or '0')
+		if tonumber(ARGV[1]) > c then redis.call('SET', KEYS[1], ARGV[1]) end
+		return 1`, // a script with no return value replies nil, which fails Exec
+		[]string{k.done()}, maxQ)
+	ids := make([]string, len(reqs))
+	for i, r := range reqs {
+		ids[i] = r.id
+	}
+	pipe.XAck(ctx, k.stream(), group, ids...)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return fmt.Errorf("publish results: %w", err)
+	}
+	p.Log.Info("batch decided", "campaign", cid, "requests", len(reqs), "granted_total", granted, "capacity", capacity)
+	return nil
+}
+
+// maybeDeactivate drops a campaign from the active set once it is full and
+// fully processed, so idle campaigns cost nothing.
+func (p *Processor) maybeDeactivate(ctx context.Context, cid string) error {
+	k := keys{cid}
+	full, err := p.Q.R.Exists(ctx, k.full()).Result()
+	if err != nil || full == 0 {
+		return err
+	}
+	pending, err := p.Q.R.XPending(ctx, k.stream(), group).Result()
+	if err != nil {
+		return err
+	}
+	if pending.Count == 0 {
+		return p.Q.R.SRem(ctx, activeSet, cid).Err()
+	}
+	return nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}

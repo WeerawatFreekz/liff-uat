@@ -1,27 +1,20 @@
-// Command worker processes background jobs from a Redis Stream.
-// Slow or bursty work (LINE webhooks, push messages, reports) goes here so
-// the API can answer quickly. Run more worker containers to process faster.
+// Command worker processes campaign claim queues in order (see internal/queue).
+// Run more worker containers for more campaigns in parallel; each campaign is
+// still handled by one worker at a time, so its queue order is kept.
 package main
 
 import (
 	"context"
-	"errors"
+	"crypto/rand"
+	"encoding/hex"
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
-	"time"
-
-	"github.com/redis/go-redis/v9"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
-)
-
-const (
-	stream = "jobs"
-	group  = "workers"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 )
 
 func main() {
@@ -37,50 +30,24 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
 	rdb := platform.OpenRedis(cfg.RedisAddr, cfg.RedisPass)
 	defer rdb.Close()
 
-	// Create the consumer group once; "BUSYGROUP" means it already exists.
-	err = rdb.XGroupCreateMkStream(ctx, stream, group, "0").Err()
-	if err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
-		return err
-	}
+	host, _ := os.Hostname()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	owner := host + "-" + hex.EncodeToString(b)
 
-	consumer, _ := os.Hostname()
-	log.Info("worker started", "stream", stream, "consumer", consumer)
-
-	for ctx.Err() == nil {
-		res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
-			Group:    group,
-			Consumer: consumer,
-			Streams:  []string{stream, ">"},
-			Count:    50,
-			Block:    5 * time.Second,
-		}).Result()
-		if errors.Is(err, redis.Nil) || errors.Is(err, context.Canceled) {
-			continue
-		}
-		if err != nil {
-			log.Error("read jobs", "err", err)
-			time.Sleep(time.Second)
-			continue
-		}
-		for _, s := range res {
-			for _, msg := range s.Messages {
-				handle(log, msg)
-				rdb.XAck(ctx, stream, group, msg.ID)
-			}
-		}
-	}
+	log.Info("worker started", "owner", owner)
+	(&queue.Processor{Q: &queue.Queue{R: rdb}, DB: db, Log: log, Owner: owner}).Run(ctx)
 	log.Info("worker shutting down")
 	return nil
-}
-
-func handle(log *slog.Logger, msg redis.XMessage) {
-	// Job types are added here as features are built.
-	log.Info("job", "id", msg.ID, "type", msg.Values["type"])
 }

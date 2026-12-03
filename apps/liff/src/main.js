@@ -1,172 +1,550 @@
+// LIFF flow: LINE login -> verify phone (OTP) -> campaign -> queue -> result -> my rights.
+//
+// The browser is never trusted with identity: it sends LINE's ID token to the
+// API, which verifies it with LINE and returns the platform's own session.
+// Every screen is built with DOM nodes and textContent (no innerHTML), so
+// campaign text can never inject markup.
 import liff from '@line/liff';
 import './style.css';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
+const app = document.getElementById('app');
 
-const $ = (id) => document.getElementById(id);
-const show = (id, visible = true) => ($(id).hidden = !visible);
+const state = {
+  token: null,
+  user: null, // { name, picture, phoneVerified }
+  campaignId: null,
+  clockOffset: 0, // server time - phone time, so countdowns match the server
+};
 
-function setStatus(text) {
-  $('status').textContent = text;
-}
+// ---------------------------------------------------------------------------
+// tiny view helpers
 
-function showError(message) {
-  $('error').textContent = message;
-  show('error');
-  setStatus('ผิดพลาด');
-}
-
-async function permissionState(scope) {
-  try {
-    return (await liff.permission.query(scope)).state; // granted | prompt | unavailable
-  } catch (e) {
-    return `error: ${e.message}`;
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
   }
+  for (const kid of kids.flat()) {
+    if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  }
+  return el;
 }
 
-async function renderEnv() {
-  const ctx = liff.getContext();
-  const rows = {
-    'LIFF ID': LIFF_ID,
-    'SDK version': liff.getVersion(),
-    'In LINE client': liff.isInClient() ? 'yes' : 'no',
-    OS: liff.getOS(),
-    Language: liff.getLanguage(),
-    'LINE version': liff.getLineVersion() ?? '-',
-    Context: ctx?.type ?? '-',
-    'Logged in': liff.isLoggedIn() ? 'yes' : 'no',
-    // Scopes this LIFF app is configured with in the console (for this stage).
-    'App scopes': ctx?.scope?.join(', ') || '-',
-    // Whether this user has agreed to the scope.
-    'chat_message.write': liff.isLoggedIn() ? await permissionState('chat_message.write') : '-',
-  };
-  // Build with textContent (not innerHTML) so values can never inject markup.
-  const items = Object.entries(rows).flatMap(([k, v]) => {
-    const dt = document.createElement('dt');
-    const dd = document.createElement('dd');
-    dt.textContent = k;
-    dd.textContent = String(v);
-    return [dt, dd];
-  });
-  $('env').replaceChildren(...items);
+let viewSeq = 0;
+let timers = [];
+
+// render replaces the screen and stops the previous screen's timers. It
+// returns a check that tells async work whether its screen is still shown.
+function render(...nodes) {
+  timers.forEach((t) => clearTimeout(t));
+  timers = [];
+  const seq = ++viewSeq;
+  app.replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
+  window.scrollTo(0, 0);
+  return () => seq === viewSeq;
+}
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+const every = (ms, fn) => timers.push(setInterval(fn, ms));
+
+function busy(btn, on, label) {
+  if (on) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label ?? 'กรุณารอสักครู่…';
+  } else if (btn.dataset.label) {
+    btn.textContent = btn.dataset.label;
+  }
+  btn.disabled = on;
 }
 
-async function renderProfile() {
-  const profile = await liff.getProfile();
-  $('avatar').src = profile.pictureUrl ?? '';
-  $('displayName').textContent = profile.displayName;
-  $('userId').textContent = profile.userId;
-  $('statusMessage').textContent = profile.statusMessage ?? '';
-  show('profile');
+const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner', role: 'status' }));
+const fmtDate = (s) =>
+  new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s));
+const fmtNum = (n) => Number(n).toLocaleString('th-TH');
+const serverNow = () => Date.now() + state.clockOffset;
+
+function fmtCountdown(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(s / 86400);
+  const pad = (n) => String(n).padStart(2, '0');
+  const hms = `${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  return d > 0 ? `${d} วัน ${hms}` : hms;
 }
 
-// A scope turned on in the console later is not granted automatically:
-// the user has to agree to it. Check first and, if needed, show LINE's
-// consent screen instead of failing with "permission not granted".
-async function ensurePermission(scope) {
-  let state;
+function safeImage(url) {
   try {
-    ({ state } = await liff.permission.query(scope));
+    return new URL(url).protocol === 'https:' ? url : null;
   } catch {
-    return true; // query not supported here: let the API call itself decide
+    return null;
   }
-  if (state === 'granted') return true;
-  if (state === 'unavailable') {
-    alert(`ยังไม่ได้เปิด scope "${scope}" ใน LINE Developers Console`);
-    return false;
-  }
-  // state === 'prompt'
-  try {
-    await liff.permission.requestAll();
-  } catch (e) {
-    if (String(e.message).includes('skipChannelVerificationScreen')) {
-      alert(
-        'LINE ไม่ได้ขอสิทธิ์ส่งข้อความตอนเปิดแอป และ channel นี้ขอสิทธิ์เพิ่มทีหลังไม่ได้\n\n' +
-          'ตรวจใน LINE Developers Console:\n' +
-          '1) Scope "chat_message.write" เปิดในส่วนที่ตรงกับลิงก์ที่ใช้ (Developing)\n' +
-          '2) เปิด "Channel consent simplification"\n\n' +
-          'ดูแถว "App scopes" ในกรอบ Environment ว่ามี chat_message.write หรือยัง',
-      );
-    } else {
-      alert(`ขอสิทธิ์ไม่สำเร็จ: ${e.message}`);
-    }
-    return false;
-  }
-  return (await liff.permission.query(scope)).state === 'granted';
 }
 
-function bindActions() {
-  const loggedIn = liff.isLoggedIn();
-  const inClient = liff.isInClient();
+// ---------------------------------------------------------------------------
+// API
 
-  show('btnLogin', !loggedIn);
-  show('btnLogout', loggedIn && !inClient);
-  show('btnSend', loggedIn && inClient);
-  show('btnShare', loggedIn && liff.isApiAvailable('shareTargetPicker'));
-  show('btnScan', loggedIn && liff.isApiAvailable('scanCodeV2'));
-  show('btnClose', inClient);
-
-  $('btnLogin').onclick = () => liff.login({ redirectUri: location.href });
-  $('btnLogout').onclick = () => {
-    liff.logout();
-    location.reload();
-  };
-  $('btnSend').onclick = async () => {
-    if (!(await ensurePermission('chat_message.write'))) return;
-    try {
-      await liff.sendMessages([{ type: 'text', text: 'ทดสอบจาก LIFF UAT' }]);
-      alert('ส่งข้อความแล้ว');
-    } catch (e) {
-      alert(`ส่งไม่สำเร็จ: ${e.message}`);
-    }
-  };
-  $('btnShare').onclick = async () => {
-    try {
-      const res = await liff.shareTargetPicker([
-        { type: 'text', text: `ลองเปิด LIFF UAT: https://liff.line.me/${LIFF_ID}` },
-      ]);
-      if (res) alert(`แชร์แล้ว (${res.status})`);
-    } catch (e) {
-      alert(`แชร์ไม่สำเร็จ: ${e.message}`);
-    }
-  };
-  $('btnScan').onclick = async () => {
-    try {
-      const { value } = await liff.scanCodeV2();
-      alert(`ผลสแกน: ${value ?? '-'}`);
-    } catch (e) {
-      alert(`สแกนไม่สำเร็จ: ${e.message}`);
-    }
-  };
-  $('btnClose').onclick = () => liff.closeWindow();
+class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.message || 'ระบบขัดข้อง ลองใหม่อีกครั้ง');
+    this.status = status;
+    this.code = body?.error;
+    this.extra = body?.extra;
+  }
 }
 
-async function main() {
-  if (!LIFF_ID) {
-    showError('ไม่พบ VITE_LIFF_ID — คัดลอก .env.example เป็น .env แล้วใส่ LIFF ID');
-    return;
-  }
-
+async function api(path, { method = 'GET', body, retry = true } = {}) {
+  const headers = {};
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (body) headers['Content-Type'] = 'application/json';
+  let res;
   try {
-    await liff.init({ liffId: LIFF_ID });
-  } catch (e) {
-    showError(`liff.init ล้มเหลว: ${e.message}`);
-    return;
+    res = await fetch(`/v1${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new ApiError(0, { error: 'network', message: 'เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' });
   }
+  const data = await res.json().catch(() => null);
+  if (res.status === 401 && retry && path !== '/auth/line') {
+    await login(); // session expired: sign in again once, then retry
+    return api(path, { method, body, retry: false });
+  }
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
 
-  await renderEnv();
-  bindActions();
+function setSession(s) {
+  state.token = s.token;
+  state.user = s.user;
+}
 
-  if (liff.isLoggedIn()) {
-    setStatus('พร้อมใช้งาน');
-    try {
-      await renderProfile();
-    } catch (e) {
-      showError(`ดึงโปรไฟล์ไม่สำเร็จ: ${e.message}`);
+function devIdToken() {
+  // Local testing without LINE (the API accepts this only with AUTH_DEV_BYPASS).
+  const params = new URLSearchParams(location.search);
+  let id = params.get('dev') || localStorage.getItem('devUser');
+  if (!id) id = `U${crypto.randomUUID().replaceAll('-', '')}`;
+  localStorage.setItem('devUser', id);
+  return `dev:${id}`;
+}
+
+async function login() {
+  let idToken;
+  if (LIFF_ID) {
+    idToken = liff.getIDToken();
+    if (!idToken) {
+      liff.login({ redirectUri: location.href });
+      return new Promise(() => {}); // page is navigating away
     }
   } else {
-    setStatus('ยังไม่ได้ login');
+    idToken = devIdToken();
+  }
+  try {
+    setSession(await api('/auth/line', { method: 'POST', body: { idToken }, retry: false }));
+  } catch (e) {
+    // An old ID token outside LINE: sign in again to get a fresh one.
+    if (e.code === 'invalid_id_token' && LIFF_ID && !liff.isInClient()) {
+      liff.logout();
+      liff.login({ redirectUri: location.href });
+      return new Promise(() => {});
+    }
+    throw e;
   }
 }
 
-main();
+// ---------------------------------------------------------------------------
+// screens
+
+function topbar(action) {
+  const u = state.user ?? {};
+  const pic = safeImage(u.picture);
+  return h(
+    'header',
+    { class: 'topbar' },
+    h(
+      'div',
+      { class: 'who' },
+      pic ? h('img', { class: 'avatar', src: pic, alt: '' }) : h('div', { class: 'avatar' }),
+      h('span', { class: 'name' }, u.name || ''),
+    ),
+    action ? h('button', { class: 'link', type: 'button', onclick: action.fn }, action.label) : null,
+  );
+}
+
+const walletLink = () => ({ label: 'สิทธิ์ของฉัน', fn: walletView });
+const campaignLink = () => (state.campaignId ? { label: '‹ กลับ', fn: campaignView } : null);
+
+function errorView(e) {
+  render(
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'stack' },
+        h('div', { class: 'icon no' }, '!'),
+        h('h2', null, 'เกิดข้อผิดพลาด'),
+        h('p', { class: 'muted' }, e?.message || String(e)),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => location.reload() }, 'ลองใหม่'),
+      ),
+    ),
+  );
+}
+
+function phoneView(prefill = '') {
+  const input = h('input', {
+    type: 'tel',
+    inputmode: 'numeric',
+    autocomplete: 'tel-national',
+    placeholder: '08X-XXX-XXXX',
+    maxLength: 13,
+    value: prefill,
+    required: true,
+  });
+  const consent = h('input', { type: 'checkbox' });
+  const err = h('p', { class: 'err' });
+  const btn = h('button', { class: 'btn', type: 'submit' }, 'ขอรหัส OTP');
+
+  async function submit(e) {
+    e.preventDefault();
+    err.textContent = '';
+    if (!consent.checked) {
+      err.textContent = 'กรุณายอมรับเงื่อนไขการใช้เบอร์โทรศัพท์ก่อน';
+      return;
+    }
+    busy(btn, true, 'กำลังส่งรหัส…');
+    try {
+      const r = await api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } });
+      otpView(input.value, r);
+    } catch (x) {
+      busy(btn, false);
+      if (x.code === 'otp_cooldown') {
+        // A code was sent less than a minute ago: go enter it.
+        return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 });
+      }
+      err.textContent = x.message;
+    }
+  }
+
+  render(
+    topbar(null),
+    h(
+      'div',
+      { class: 'card stack' },
+      h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกแคมเปญ และป้องกันการรับสิทธิ์ซ้ำ')),
+      h(
+        'form',
+        { class: 'stack', onsubmit: submit, novalidate: true },
+        h('label', { class: 'field' }, 'เบอร์มือถือ', input),
+        h(
+          'label',
+          { class: 'check' },
+          consent,
+          h('span', null, 'ยินยอมให้เก็บและใช้เบอร์โทรศัพท์เพื่อยืนยันตัวตนและป้องกันการรับสิทธิ์ซ้ำ ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล'),
+        ),
+        err,
+        btn,
+      ),
+    ),
+  );
+  input.focus();
+}
+
+function otpView(phoneInput, r) {
+  const input = h('input', {
+    type: 'text',
+    class: 'code',
+    inputmode: 'numeric',
+    autocomplete: 'one-time-code',
+    pattern: '[0-9]*',
+    maxLength: 8,
+    required: true,
+  });
+  const err = h('p', { class: 'err' });
+  const btn = h('button', { class: 'btn', type: 'submit' }, 'ยืนยัน');
+  const sentTo = h('p', { class: 'muted' }, r.sentTo ? `ส่งรหัสไปที่ ${r.sentTo} แล้ว` : 'กรอกรหัสที่ได้รับทาง SMS');
+  const resend = h('button', { class: 'link', type: 'button', disabled: true });
+
+  let left = r.resendIn ?? 60;
+  const tick = () => {
+    if (left > 0) {
+      resend.disabled = true;
+      resend.textContent = `ขอรหัสใหม่ได้ใน ${left} วินาที`;
+      left -= 1;
+    } else {
+      resend.disabled = false;
+      resend.textContent = 'ขอรหัสใหม่';
+    }
+  };
+
+  resend.onclick = async () => {
+    resend.disabled = true;
+    err.textContent = '';
+    try {
+      const r2 = await api('/phone/otp', { method: 'POST', body: { phone: phoneInput, consent: true } });
+      sentTo.textContent = `ส่งรหัสใหม่ไปที่ ${r2.sentTo} แล้ว`;
+      left = r2.resendIn;
+    } catch (x) {
+      err.textContent = x.message;
+      if (x.extra?.retryAfter) left = x.extra.retryAfter;
+    }
+    tick();
+  };
+
+  async function submit(e) {
+    e.preventDefault();
+    const code = input.value.replace(/\D/g, '');
+    if (!code) return;
+    err.textContent = '';
+    busy(btn, true, 'กำลังตรวจสอบ…');
+    try {
+      setSession(await api('/phone/verify', { method: 'POST', body: { code } }));
+      route();
+    } catch (x) {
+      busy(btn, false);
+      err.textContent =
+        x.code === 'otp_wrong' && x.extra?.triesLeft != null
+          ? `${x.message} (เหลือ ${x.extra.triesLeft} ครั้ง)`
+          : x.message;
+      input.select();
+    }
+  }
+
+  render(
+    topbar({ label: 'เปลี่ยนเบอร์', fn: () => phoneView(phoneInput) }),
+    h(
+      'form',
+      { class: 'card stack', onsubmit: submit, novalidate: true },
+      h('div', null, h('h1', null, 'กรอกรหัส OTP'), sentTo),
+      input,
+      err,
+      btn,
+      h('div', { class: 'center' }, resend),
+    ),
+  );
+  tick();
+  every(1000, tick);
+  input.focus();
+}
+
+async function campaignView() {
+  const alive = render(topbar(walletLink()), spinner());
+  let c;
+  try {
+    c = await api(`/campaigns/${encodeURIComponent(state.campaignId)}`);
+  } catch (x) {
+    return alive() && errorView(x);
+  }
+  if (!alive()) return;
+  state.clockOffset = Date.parse(c.now) - Date.now();
+
+  if (c.me?.status === 'queued') return queueView(c, c.me);
+  if (c.me?.status) return resultView(c, c.me);
+
+  const taken = c.capacity - c.remaining;
+  const pct = c.capacity ? Math.min(100, (taken / c.capacity) * 100) : 0;
+  const img = safeImage(c.imageUrl);
+  const btn = h('button', { class: 'btn big', type: 'button', disabled: c.phase !== 'open' });
+  const err = h('p', { class: 'err' });
+  const countdown = h('div', { class: 'countdown' });
+
+  const pills = {
+    upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
+    open: h('span', { class: 'pill' }, 'เปิดรับสิทธิ์'),
+    full: h('span', { class: 'pill off' }, 'เต็มแล้ว'),
+    closed: h('span', { class: 'pill off' }, 'ปิดแล้ว'),
+  };
+  btn.textContent = {
+    upcoming: 'ยังไม่เปิดรับสิทธิ์',
+    open: 'รับสิทธิ์',
+    full: 'สิทธิ์เต็มแล้ว',
+    closed: 'ปิดรับสิทธิ์แล้ว',
+  }[c.phase];
+
+  btn.onclick = async () => {
+    err.textContent = '';
+    busy(btn, true, 'กำลังเข้าคิว…');
+    try {
+      const st = await api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' });
+      if (st.status === 'queued') queueView(c, st);
+      else resultView(c, st);
+    } catch (x) {
+      if (x.code === 'phone_required') return phoneView();
+      busy(btn, false);
+      err.textContent = x.message;
+    }
+  };
+
+  const opensAt = Date.parse(c.opensAt);
+  const opening =
+    c.phase === 'upcoming'
+      ? h('div', { class: 'stack' }, h('p', { class: 'muted', style: 'text-align:center' }, 'เปิดรับสิทธิ์ใน'), countdown)
+      : null;
+  const tick = () => {
+    const ms = opensAt - serverNow();
+    if (ms > 0) return void (countdown.textContent = fmtCountdown(ms));
+    opening.replaceChildren(h('p', { class: 'muted', style: 'text-align:center' }, 'เปิดรับสิทธิ์แล้ว'));
+    btn.disabled = false;
+    btn.textContent = 'รับสิทธิ์';
+    timers.forEach((t) => clearTimeout(t));
+  };
+
+  render(
+    topbar(walletLink()),
+    img ? h('img', { class: 'hero', src: img, alt: '' }) : null,
+    h(
+      'section',
+      { class: 'card stack' },
+      h('div', null, pills[c.phase], h('h1', { style: 'margin-top:8px' }, c.title)),
+      c.description ? h('p', { class: 'desc muted' }, c.description) : null,
+      h(
+        'div',
+        { class: 'stack', style: 'gap:6px' },
+        h('div', { class: 'row' }, h('strong', null, `เหลือ ${fmtNum(c.remaining)} สิทธิ์`), h('span', { class: 'muted small' }, `จาก ${fmtNum(c.capacity)}`)),
+        h('div', { class: 'meter' }, h('span', { style: `width:${pct}%` })),
+      ),
+      h('p', { class: 'muted small' }, `เปิด ${fmtDate(c.opensAt)} · ปิด ${fmtDate(c.closesAt)}`),
+    ),
+    opening,
+    btn,
+    err,
+    h('p', { class: 'muted small', style: 'text-align:center' }, 'ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์'),
+  );
+  if (opening) {
+    tick();
+    every(1000, tick);
+  }
+}
+
+function queueView(c, st) {
+  const ahead = h('p', { class: 'muted' });
+  const bar = h('span', { style: 'width:0%' });
+  const update = (s) => {
+    const before = Math.max(s.queueNo - s.processed - 1, 0);
+    ahead.textContent =
+      before > 0 ? `มีคิวก่อนหน้าคุณอีก ${fmtNum(before)} คิว` : 'ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…';
+    bar.style.width = `${Math.min(100, (s.processed / Math.max(s.queueNo, 1)) * 100)}%`;
+  };
+
+  const alive = render(
+    topbar(null),
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'card stack', style: 'width:100%' },
+        h('p', { class: 'muted' }, c.title),
+        h('p', null, 'คิวของคุณ'),
+        h('div', { class: 'big-number' }, fmtNum(st.queueNo)),
+        h('div', { class: 'meter' }, bar),
+        ahead,
+        h('p', { class: 'small muted pulse' }, 'กรุณาอย่าปิดหน้านี้ ระบบกำลังจัดสรรสิทธิ์ตามลำดับคิว'),
+      ),
+    ),
+  );
+  update(st);
+
+  const poll = async () => {
+    try {
+      const s = await api(`/campaigns/${encodeURIComponent(c.id)}/status`);
+      if (!alive()) return;
+      if (s.status && s.status !== 'queued') return resultView(c, s);
+      if (s.queueNo) update(s);
+    } catch {
+      // keep polling through brief network trouble
+    }
+    if (alive()) later(1200 + Math.random() * 800, poll); // jitter spreads the load
+  };
+  later(800, poll);
+}
+
+function resultView(c, st) {
+  const granted = st.status === 'granted';
+  const close = LIFF_ID && liff.isInClient()
+    ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, 'ปิดหน้านี้')
+    : null;
+  render(
+    topbar(null),
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'card stack', style: 'width:100%' },
+        h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, granted ? '✓' : '✕'),
+        h('h1', null, granted ? 'รับสิทธิ์สำเร็จ' : st.status === 'full' ? 'สิทธิ์เต็มแล้ว' : 'ไม่สามารถรับสิทธิ์ได้'),
+        h('p', { class: 'muted' }, c.title),
+        granted && st.queueNo ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
+        granted
+          ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้ได้ในแอปเมื่อแอปเปิดให้บริการ')
+          : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามแคมเปญถัดไปได้เร็วๆ นี้'),
+        h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, 'ดูสิทธิ์ของฉัน'),
+        close,
+      ),
+    ),
+  );
+}
+
+async function walletView() {
+  const alive = render(topbar(campaignLink()), spinner());
+  let items;
+  try {
+    items = await api('/me/claims');
+  } catch (x) {
+    return alive() && errorView(x);
+  }
+  if (!alive()) return;
+
+  const list = items.length
+    ? items.map((it) => {
+        const img = safeImage(it.imageUrl);
+        return h(
+          'div',
+          { class: 'ticket' },
+          img ? h('img', { src: img, alt: '' }) : h('div', { class: 'ph' }, '🎟'),
+          h(
+            'div',
+            { class: 'body' },
+            h('div', { class: 'title' }, it.title),
+            h('div', { class: 'muted small' }, `คิวที่ ${fmtNum(it.queueNo)} · รับเมื่อ ${fmtDate(it.claimedAt)}`),
+          ),
+          h('span', { class: 'pill' }, 'พร้อมใช้'),
+        );
+      })
+    : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
+
+  render(
+    topbar(campaignLink()),
+    h('h1', null, 'สิทธิ์ของฉัน'),
+    ...list,
+    items.length ? h('button', { class: 'btn secondary', type: 'button', disabled: true }, 'เปิดในแอป (เร็วๆ นี้)') : null,
+  );
+}
+
+function route() {
+  if (!state.user.phoneVerified) return phoneView();
+  if (state.campaignId) return campaignView();
+  return walletView();
+}
+
+// ---------------------------------------------------------------------------
+
+async function boot() {
+  try {
+    if (LIFF_ID) {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) {
+        liff.login({ redirectUri: location.href });
+        return;
+      }
+    }
+    state.campaignId = new URLSearchParams(location.search).get('c');
+    await login();
+    route();
+  } catch (e) {
+    errorView(e);
+  }
+}
+
+boot();

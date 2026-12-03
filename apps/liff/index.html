@@ -2,41 +2,14 @@
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LIFF UAT</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>รับสิทธิ์</title>
   </head>
   <body>
-    <main class="app">
-      <header>
-        <h1>LIFF UAT</h1>
-        <span id="status" class="badge">กำลังเริ่มต้น…</span>
-      </header>
-
-      <section id="error" class="card error" hidden></section>
-
-      <section id="profile" class="card" hidden>
-        <img id="avatar" alt="" />
-        <div>
-          <div id="displayName" class="name"></div>
-          <div id="userId" class="muted mono"></div>
-          <div id="statusMessage" class="muted"></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Environment</h2>
-        <dl id="env"></dl>
-      </section>
-
-      <section class="actions">
-        <button id="btnLogin" hidden>Login</button>
-        <button id="btnLogout" hidden>Logout</button>
-        <button id="btnSend" hidden>ส่งข้อความทดสอบ</button>
-        <button id="btnShare" hidden>Share Target Picker</button>
-        <button id="btnScan" hidden>Scan QR</button>
-        <button id="btnClose" hidden>ปิดหน้าต่าง</button>
-      </section>
-    </main>
+    <div id="app" class="app" aria-live="polite">
+      <div class="center"><div class="spinner" role="status" aria-label="กำลังโหลด"></div></div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

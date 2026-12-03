@@ -143,6 +143,9 @@ docker compose up -d --build
 docker image prune -f
 ```
 
+`migrate` รันก่อน api/worker ทุกครั้ง (ใช้ superuser แล้วจบ) ดูผลได้ที่ `docker compose logs migrate`.
+ถ้าเวอร์ชันใหม่ต้องใช้ค่าใหม่ใน `.env` compose จะแจ้งชื่อค่าที่ขาดและไม่ยอมรัน
+
 ## Backup ฐานข้อมูล
 
 ตั้ง cron ทุกคืน (เก็บไว้นอกเครื่องด้วย เช่น S3 / R2 / Backblaze)

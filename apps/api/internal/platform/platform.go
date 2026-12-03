@@ -50,3 +50,14 @@ func WithWorkspace(ctx context.Context, db *pgxpool.Pool, workspaceID string, fn
 		return fn(tx)
 	})
 }
+
+// WithUser runs fn in a transaction where RLS lets the user read their own
+// claims across every workspace.
+func WithUser(ctx context.Context, db *pgxpool.Pool, userID string, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID); err != nil {
+			return fmt.Errorf("set user: %w", err)
+		}
+		return fn(tx)
+	})
+}

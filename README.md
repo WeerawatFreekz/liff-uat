@@ -59,6 +59,10 @@ API ต้องมี Postgres และ Redis: ใช้ `docker compose up -d
 
 ดู [docs/campaigns.md](docs/campaigns.md) (ตั้ง ThaiBulkSMS, สร้างแคมเปญ, load test)
 
+## งานที่เหลือ
+
+ดู [docs/checklist.md](docs/checklist.md)
+
 ## LIFF
 
 1. สร้าง LIFF app ใน [LINE Developers Console](https://developers.line.biz/console/)

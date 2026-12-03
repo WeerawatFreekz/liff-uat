@@ -47,6 +47,31 @@ async function renderProfile() {
   show('profile');
 }
 
+// A scope turned on in the console later is not granted automatically:
+// the user has to agree to it. Check first and, if needed, show LINE's
+// consent screen instead of failing with "permission not granted".
+async function ensurePermission(scope) {
+  let state;
+  try {
+    ({ state } = await liff.permission.query(scope));
+  } catch {
+    return true; // query not supported here: let the API call itself decide
+  }
+  if (state === 'granted') return true;
+  if (state === 'unavailable') {
+    alert(`ยังไม่ได้เปิด scope "${scope}" ใน LINE Developers Console`);
+    return false;
+  }
+  // state === 'prompt'
+  try {
+    await liff.permission.requestAll();
+  } catch (e) {
+    alert(`ขอสิทธิ์ไม่สำเร็จ: ${e.message}\nลองยกเลิกการเชื่อมต่อแอปใน LINE (ตั้งค่า > บัญชี > แอปที่เชื่อมต่อ) แล้วเปิดใหม่`);
+    return false;
+  }
+  return (await liff.permission.query(scope)).state === 'granted';
+}
+
 function bindActions() {
   const loggedIn = liff.isLoggedIn();
   const inClient = liff.isInClient();
@@ -64,6 +89,7 @@ function bindActions() {
     location.reload();
   };
   $('btnSend').onclick = async () => {
+    if (!(await ensurePermission('chat_message.write'))) return;
     try {
       await liff.sendMessages([{ type: 'text', text: 'ทดสอบจาก LIFF UAT' }]);
       alert('ส่งข้อความแล้ว');

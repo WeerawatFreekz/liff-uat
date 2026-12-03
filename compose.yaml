@@ -101,7 +101,7 @@ services:
 
   pgbouncer:
     <<: *restart
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.26.1-p0
     environment:
       DB_HOST: postgres
       DB_NAME: ${POSTGRES_DB}

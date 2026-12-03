@@ -77,17 +77,20 @@ func phaseOf(now, opens, closes time.Time, status string, full bool) string {
 func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ctx := r.Context()
-	var c campaignView
-	var granted int
-	var status string
-	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status
-		FROM campaigns WHERE id = $1`, id,
-	).Scan(&c.ID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status)
+	row, err := s.campaigns.get(ctx, id, s.loadCampaignRow)
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
+			writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+			return
+		}
+		s.internal(w, "load campaign", err)
 		return
 	}
+	c := campaignView{
+		ID: row.ID, Title: row.Title, Description: row.Description, ImageURL: row.ImageURL,
+		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt,
+	}
+	granted, status := row.Granted, row.Status
 	c.Now = time.Now()
 	c.Remaining = max(c.Capacity-granted, 0)
 
@@ -103,6 +106,22 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	c.Phase = phaseOf(c.Now, c.OpensAt, c.ClosesAt, status, full || c.Remaining == 0)
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
+	var r campaignRow
+	err := s.DB.QueryRow(ctx, `
+		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status
+		FROM campaigns WHERE id = $1`, id,
+	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status)
+	return r, err
+}
+
+// forgetCampaign drops cached copies after an admin change. Other API
+// instances catch up within campaignTTL.
+func (s *Server) forgetCampaign(ctx context.Context, id string) {
+	s.campaigns.forget(id)
+	s.Redis.Del(ctx, "camp:"+id)
 }
 
 // POST /v1/campaigns/{id}/claim — the hot path: Redis only, no database.
@@ -229,8 +248,20 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		Capacity      int       `json:"capacity"`
 		OpensAt       time.Time `json:"opensAt"`
 		ClosesAt      time.Time `json:"closesAt"`
+		Status        string    `json:"status"` // draft | open (default open)
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Status == "" {
+		in.Status = "open"
+	}
+	if in.Status != "draft" && in.Status != "open" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
+		return
+	}
+	if !validImageURL(in.ImageURL) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "ลิงก์รูปต้องขึ้นต้นด้วย https://")
 		return
 	}
 	if in.WorkspaceSlug == "" || in.Title == "" || in.Capacity <= 0 || !in.ClosesAt.After(in.OpensAt) {
@@ -251,9 +282,9 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text`,
-			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt,
+			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`,
+			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status,
 		).Scan(&id)
 	})
 	if err != nil {

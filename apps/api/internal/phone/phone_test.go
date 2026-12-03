@@ -30,6 +30,21 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
+func TestEncryptDecrypt(t *testing.T) {
+	c, err := NewCrypto(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob, _ := c.Encrypt("+66812345678")
+	if got, err := c.Decrypt(blob); err != nil || got != "+66812345678" {
+		t.Fatalf("Decrypt = %q, %v", got, err)
+	}
+	blob[len(blob)-1] ^= 1
+	if _, err := c.Decrypt(blob); err == nil {
+		t.Fatal("tampered ciphertext must not decrypt")
+	}
+}
+
 func TestMask(t *testing.T) {
 	if got := Mask("+66812345678"); got != "081-XXX-5678" {
 		t.Errorf("Mask = %q", got)

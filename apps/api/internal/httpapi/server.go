@@ -30,6 +30,8 @@ type Server struct {
 
 	OTPFixedCode string
 	AdminToken   string
+
+	campaigns rowCache
 }
 
 func (s *Server) Routes() http.Handler {
@@ -48,7 +50,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 
+	mux.HandleFunc("GET /v1/admin/workspaces", s.requireAdmin(s.adminWorkspaces))
+	mux.HandleFunc("GET /v1/admin/campaigns", s.requireAdmin(s.adminListCampaigns))
 	mux.HandleFunc("POST /v1/admin/campaigns", s.requireAdmin(s.adminCreateCampaign))
+	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.requireAdmin(s.adminUpdateCampaign))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.requireAdmin(s.adminClaims))
 	return s.logRequests(mux)
 }
 

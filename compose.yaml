@@ -104,7 +104,9 @@ services:
     build:
       context: .
       dockerfile: infra/web/Dockerfile
-      args: { APP: admin }
+      args:
+        APP: admin
+        VITE_LIFF_ID: ${VITE_LIFF_ID:-}   # for the "copy link" button
     image: platform/admin:latest
     networks: [edge]
     deploy:

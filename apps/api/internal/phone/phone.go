@@ -90,6 +90,16 @@ func (c *Crypto) Encrypt(e164 string) ([]byte, error) {
 	return c.aead.Seal(nonce, nonce, []byte(e164), nil), nil
 }
 
+// Decrypt reverses Encrypt.
+func (c *Crypto) Decrypt(blob []byte) (string, error) {
+	n := c.aead.NonceSize()
+	if len(blob) < n {
+		return "", fmt.Errorf("phone ciphertext too short")
+	}
+	plain, err := c.aead.Open(nil, blob[:n], blob[n:], nil)
+	return string(plain), err
+}
+
 // HashCode hashes an OTP code so Redis never holds it in plain text.
 func (c *Crypto) HashCode(userID, code string) string {
 	m := hmac.New(sha256.New, c.hashKey)

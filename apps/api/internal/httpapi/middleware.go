@@ -89,3 +89,9 @@ func isUniqueViolation(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23505"
 }
+
+// isInvalidInput reports Postgres rejecting a value, e.g. a malformed UUID in the URL.
+func isInvalidInput(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "22P02" || pg.Code == "22023")
+}

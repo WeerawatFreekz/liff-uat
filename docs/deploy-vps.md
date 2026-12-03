@@ -148,14 +148,25 @@ docker image prune -f
 
 ## Backup ฐานข้อมูล
 
-ตั้ง cron ทุกคืน (เก็บไว้นอกเครื่องด้วย เช่น S3 / R2 / Backblaze)
+สคริปต์อยู่ใน `scripts/` (เก็บไฟล์ที่ `/var/backups/platform` อ่านได้เฉพาะ root, เก็บย้อนหลัง 14 วัน)
 
 ```bash
-# /etc/cron.d/pg-backup
-0 2 * * * deploy cd /home/deploy/platform && docker compose exec -T postgres pg_dump -U postgres -Fc platform > /backup/platform-$(date +\%F).dump
+sudo /opt/platform/scripts/db-backup.sh         # backup ตอนนี้
+sudo /opt/platform/scripts/db-restore-test.sh   # ลอง restore ไฟล์ล่าสุดลงฐานข้อมูลชั่วคราว แล้วลบทิ้ง
 ```
 
-ทดสอบ restore อย่างน้อยเดือนละครั้ง backup ที่ไม่เคยทดสอบ restore ถือว่ายังไม่มี
+ตั้งให้รันทุกคืนตี 2 และทดสอบ restore ทุกวันอาทิตย์:
+
+```bash
+cat > /etc/cron.d/platform-backup <<'CRON'
+0 2 * * * root /opt/platform/scripts/db-backup.sh >> /var/log/platform-backup.log 2>&1
+30 3 * * 0 root /opt/platform/scripts/db-restore-test.sh >> /var/log/platform-backup.log 2>&1
+CRON
+```
+
+ไฟล์ backup มีข้อมูลส่วนบุคคล (เบอร์ถูกเข้ารหัสด้วย `DATA_KEY` แต่ชื่อ LINE ไม่ได้เข้ารหัส)
+ถ้าคัดลอกออกนอกเครื่อง ให้เก็บใน storage ส่วนตัวเท่านั้น และเก็บ `DATA_KEY` แยกจากไฟล์ backup
+backup ที่ไม่เคยทดสอบ restore ถือว่ายังไม่มี
 
 ## เพิ่มกำลังบนเครื่องเดิม
 

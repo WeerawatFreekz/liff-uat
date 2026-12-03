@@ -24,7 +24,16 @@
 - เริ่มต้น: 4 vCPU / 8 GB RAM / SSD 80 GB ขึ้นไป, Ubuntu 24.04 LTS
 - ผลรวม memory limit ของทุก container ใน `compose.yaml` ประมาณ 4 GB เหลือที่ให้ OS และ page cache ของ Postgres
 
-## ขั้นตอน
+## เลือกโหมด
+
+| โหมด | ใช้เมื่อ | ทำตาม |
+|---|---|---|
+| **Direct** | เครื่องว่าง ไม่มีโปรแกรมอื่นใช้ port 80/443 | ขั้นตอนด้านล่างตั้งแต่ข้อ 1 |
+| **Behind nginx** | เครื่องมี nginx (เว็บอื่น) ใช้ port 80/443 อยู่แล้ว เช่นเครื่อง playground | [หัวข้อ "รันหลัง nginx ที่มีอยู่"](#รันหลัง-nginx-ที่มีอยู่) |
+
+เช็กว่า port ว่างไหม: `ss -ltnp | grep -E ':(80|443)\s' || echo free`
+
+## ขั้นตอน (โหมด Direct)
 
 ### 1. เตรียมเครื่อง
 
@@ -76,6 +85,55 @@ curl https://api.example.com/healthz     # {"status":"ok"}
 curl https://api.example.com/readyz      # {"db":"ok","redis":"ok"}
 docker compose logs -f api
 ```
+
+## รันหลัง nginx ที่มีอยู่
+
+nginx เดิมยังเป็นทางเข้าหลัก (port 80/443 และ HTTPS ด้วย certbot) แล้วส่งต่อ
+เฉพาะ 3 โดเมนของ platform ไปที่ Caddy ที่ `127.0.0.1:8081` เว็บอื่นบน nginx ไม่ถูกแตะ
+และเพดาน RAM ของ container ลดลงให้พอดีเครื่อง 4 GB (รวม ~2.2 GB)
+
+```
+อินเทอร์เน็ต → nginx (80/443) ─┬─ เว็บเดิม
+                               └─ api/admin/liff.<domain> → 127.0.0.1:8081 → Caddy → containers
+```
+
+ก่อนเริ่ม: DNS ทั้ง 3 ชื่อชี้มาที่ IP ของเครื่องแล้ว และเช็กว่าชื่อไม่ซ้ำกับเว็บเดิม
+(`nginx -T 2>/dev/null | grep server_name`)
+
+```bash
+# 1. โค้ด + .env
+cd /opt
+git clone https://github.com/WeerawatFreekz/liff-uat.git platform
+cd platform
+cp .env.example .env
+for k in POSTGRES_PASSWORD APP_DB_PASSWORD REDIS_PASSWORD; do
+  sed -i "s|^$k=.*|$k=$(openssl rand -base64 32 | tr -d '/+=')|" .env
+done
+sed -i 's|^# COMPOSE_FILE=|COMPOSE_FILE=|; s|^# CADDY_HTTP_PORT=|CADDY_HTTP_PORT=|' .env
+chmod 600 .env
+nano .env    # แก้ API_DOMAIN, ADMIN_DOMAIN, LIFF_DOMAIN, VITE_LIFF_ID
+
+# 2. รัน container (Caddy จะฟังแค่ 127.0.0.1:8081)
+docker compose up -d --build
+curl -s -H "Host: $(grep ^API_DOMAIN .env | cut -d= -f2)" http://127.0.0.1:8081/readyz
+
+# 3. ตั้ง nginx: แก้ yourdomain.com เป็นโดเมนจริงก่อน
+cp infra/nginx-host/platform.conf /etc/nginx/sites-available/platform.conf
+nano /etc/nginx/sites-available/platform.conf
+ln -s /etc/nginx/sites-available/platform.conf /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+
+# 4. HTTPS (certbot แก้ไฟล์ platform.conf ให้เอง)
+apt install -y certbot python3-certbot-nginx   # ถ้ายังไม่มี
+certbot --nginx -d api.yourdomain.com -d admin.yourdomain.com -d liff.yourdomain.com
+
+# 5. เช็ก
+curl https://api.yourdomain.com/readyz
+```
+
+ถ้า `nginx -t` ไม่ผ่าน **อย่า reload** ให้ลบลิงก์ใน `sites-enabled` ก่อน เว็บเดิมจะไม่ได้รับผลกระทบ
+
+เมื่อย้ายไปเครื่องใหม่ที่ไม่มี nginx: ลบ 2 บรรทัด `COMPOSE_FILE` และ `CADDY_HTTP_PORT` ใน `.env` ก็กลับเป็นโหมด Direct
 
 ## อัปเดตเวอร์ชัน
 

@@ -2,6 +2,18 @@
 # domains, a local CA for *.localhost) and routes each host to its container.
 # Web hosts also forward /v1/* to the API, so browsers call the API on the
 # same origin and no CORS setup is needed.
+#
+# Two modes, chosen by environment (see compose.behind-nginx.yaml):
+#   direct (default)  Caddy owns ports 80/443 and gets certificates itself.
+#   behind nginx      SITE_SCHEME=http:// : nginx on the host terminates HTTPS
+#                     and forwards plain HTTP here; TRUSTED_PROXIES lets Caddy
+#                     take the real client IP from nginx's X-Forwarded-For.
+
+{
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
 
 (security_headers) {
 	header {
@@ -14,13 +26,13 @@
 	encode zstd gzip
 }
 
-{$API_DOMAIN} {
+{$SITE_SCHEME:}{$API_DOMAIN} {
 	import security_headers
 	header X-Frame-Options "DENY"
 	reverse_proxy api:8080
 }
 
-{$ADMIN_DOMAIN} {
+{$SITE_SCHEME:}{$ADMIN_DOMAIN} {
 	import security_headers
 	header {
 		X-Frame-Options "DENY"
@@ -36,7 +48,7 @@
 
 # LIFF pages run inside LINE's in-app browser and call LINE's APIs.
 # Test the CSP in the LINE app before going live; loosen only what breaks.
-{$LIFF_DOMAIN} {
+{$SITE_SCHEME:}{$LIFF_DOMAIN} {
 	import security_headers
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: https://*.line-scdn.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.line.me https://*.line-scdn.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 	handle /v1/* {

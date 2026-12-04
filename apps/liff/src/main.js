@@ -729,16 +729,32 @@ function couponView(it) {
     // Room below the form, so it can sit mid-screen even at the end of the page.
     app.classList.add('staff-open');
     input.focus({ preventScroll: true }); // in the tap itself, so the keyboard opens on iOS
-    const center = () => form.isConnected && form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    center();
-    // The keyboard shrinks the visible area as it slides up: center again as it settles.
+    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
+    // The keyboard then slides up and fires a resize every frame. Scrolling on
+    // each one makes the page jerk, so wait until it has settled and correct
+    // once, only if the form is not fully in the part of the screen left.
     const vv = window.visualViewport;
+    const settle = () => {
+      if (!form.isConnected) return;
+      const top = vv ? vv.offsetTop : 0;
+      const height = vv ? vv.height : innerHeight;
+      const r = form.getBoundingClientRect();
+      if (r.top >= top && r.bottom <= top + height) return;
+      window.scrollBy({ top: (r.top + r.bottom) / 2 - (top + height / 2), behavior: 'smooth' });
+    };
     if (vv) {
-      const onResize = () => (form.isConnected ? center() : vv.removeEventListener('resize', onResize));
+      let t = 0;
+      const onResize = () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          vv.removeEventListener('resize', onResize);
+          settle();
+        }, 150);
+      };
       vv.addEventListener('resize', onResize);
-      setTimeout(() => vv.removeEventListener('resize', onResize), 2000);
+      setTimeout(() => vv.removeEventListener('resize', onResize), 3000);
     }
-    later(400, center); // Android may not resize the visual viewport
   };
   form.onsubmit = async (e) => {
     e.preventDefault();

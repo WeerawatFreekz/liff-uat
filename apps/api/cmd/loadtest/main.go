@@ -35,6 +35,7 @@ var (
 	capacity = flag.Int("capacity", 100, "seats in the campaign")
 	code     = flag.String("code", "123456", "OTP_FIXED_CODE")
 	insecure = flag.Bool("k", true, "skip TLS verification (local Caddy certificates)")
+	conns    = flag.Int("conns", 200, "open connections at once (people pressing in the same instant)")
 )
 
 var client *http.Client
@@ -73,8 +74,8 @@ type state struct {
 func main() {
 	flag.Parse()
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.MaxIdleConnsPerHost = 200
-	tr.MaxConnsPerHost = 200
+	tr.MaxIdleConnsPerHost = *conns
+	tr.MaxConnsPerHost = *conns
 	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: *insecure} //nolint:gosec // local test certs
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -102,7 +103,7 @@ func main() {
 	// 1. Sign in and verify a phone for every user (before the doors open).
 	tokens := make([]string, *users)
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 200)
+	sem := make(chan struct{}, *conns)
 	var prepFail atomic.Int64
 	t0 := time.Now()
 	for i := range *users {
@@ -161,8 +162,10 @@ func main() {
 	close(start)
 	wg.Wait()
 	sort.Slice(lat, func(a, b int) bool { return lat[a] < lat[b] })
-	log.Printf("%d claims in %s; latency p50 %s p95 %s p99 %s; %d failed", len(lat),
-		time.Since(t1).Round(time.Millisecond), lat[len(lat)/2], lat[len(lat)*95/100], lat[len(lat)*99/100], claimFail.Load())
+	took := time.Since(t1)
+	log.Printf("%d claims in %s = %.0f claims/s; latency p50 %s p95 %s p99 %s; %d failed", len(lat),
+		took.Round(time.Millisecond), float64(len(lat))/took.Seconds(),
+		lat[len(lat)/2], lat[len(lat)*95/100], lat[len(lat)*99/100], claimFail.Load())
 
 	// 3. Poll until the worker has decided everyone.
 	deadline := time.Now().Add(60 * time.Second)

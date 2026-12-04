@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.local
+.env.loadtest
 .env.*.local
 *.log
 .DS_Store

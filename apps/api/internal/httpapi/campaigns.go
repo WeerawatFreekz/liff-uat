@@ -210,9 +210,44 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		ClosesAt      time.Time `json:"closesAt"`
 		Status        string    `json:"status"`     // draft | open (default open)
 		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
+		codeSettings
 	}
-	if !readJSON(w, r, &in) {
+	if !readJSONMax(w, r, &in, maxCodesBody) {
 		return
+	}
+	if msg := in.normalize(); msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
+	// Defaults: 10 random characters, shown as QR + barcode + text.
+	mode, prefix, length, shared, display := "random", "", defaultCodeLen, "", "all"
+	if in.Mode != nil {
+		mode = *in.Mode
+	}
+	if in.Prefix != nil {
+		prefix = *in.Prefix
+	}
+	if in.Length != nil {
+		length = *in.Length
+	}
+	if in.Shared != nil {
+		shared = *in.Shared
+	}
+	if in.Display != nil {
+		display = *in.Display
+	}
+	switch {
+	case mode == "import" && in.Codes == nil:
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกไฟล์รหัสที่จะนำเข้า")
+		return
+	case mode != "import" && in.Codes != nil:
+		writeErr(w, http.StatusBadRequest, "bad_request", "นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส")
+		return
+	case mode == "shared" && shared == "":
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่รหัสที่ใช้ร่วมกัน")
+		return
+	case mode == "import":
+		in.Capacity = len(in.Codes) // one seat per imported code
 	}
 	if in.Status == "" {
 		in.Status = "open"
@@ -246,16 +281,26 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0)) RETURNING id::text`,
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
+			                       code_mode, code_prefix, code_length, shared_code, code_display)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-		).Scan(&id)
+			mode, prefix, length, shared, display,
+		).Scan(&id); err != nil {
+			return err
+		}
+		return rebuildPool(ctx, tx, id, wsID, mode, prefix, length, in.Capacity, in.Codes)
 	})
+	if msg, ok := asBadInput(err); ok {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
 	if err != nil {
 		s.internal(w, "create campaign", err)
 		return
 	}
-	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status})
+	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status,
+		"codeMode": mode})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})
 }

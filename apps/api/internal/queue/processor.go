@@ -135,10 +135,12 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.workspace_id', $1, true)", workspaceID); err != nil {
 			return err
 		}
-		// FOR UPDATE: even a second worker could never double-grant a seat.
+		// FOR UPDATE: even a second worker could never double-grant a seat
+		// (or hand out one pool code twice).
+		var codeMode, sharedCode string
 		if err := tx.QueryRow(ctx,
-			`SELECT capacity, granted_count FROM campaigns WHERE id = $1 FOR UPDATE`, cid,
-		).Scan(&capacity, &granted); err != nil {
+			`SELECT capacity, granted_count, code_mode, shared_code FROM campaigns WHERE id = $1 FOR UPDATE`, cid,
+		).Scan(&capacity, &granted, &codeMode, &sharedCode); err != nil {
 			return err
 		}
 
@@ -164,6 +166,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		rows.Close()
 
 		batch := &pgx.Batch{}
+		var winners []string // granted in this run
 		for _, r := range reqs {
 			if r.queueNo > maxQ {
 				maxQ = r.queueNo
@@ -175,12 +178,16 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			if granted < capacity {
 				st = StatusGranted
 				granted++
+				winners = append(winners, r.userID)
 			}
 			results[r.userID] = st
 			batch.Queue(
 				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status)
 				 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
 				cid, workspaceID, r.userID, r.queueNo, st)
+		}
+		if len(winners) > 0 {
+			queueCodes(batch, cid, codeMode, sharedCode, winners)
 		}
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
 		return tx.SendBatch(ctx, batch).Close()
@@ -238,4 +245,33 @@ func sleep(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-time.After(d):
 	}
+}
+
+// queueCodes gives this run's winners their coupon codes, in the same
+// transaction as their seats. Shared: everyone gets the shop's code. Random
+// and import: the next free codes of the pool, in queue order. A campaign
+// made before code pools existed has no pool: its winners keep the random
+// code the claims table gives every row.
+func queueCodes(batch *pgx.Batch, cid, mode, shared string, winners []string) {
+	if mode == "shared" {
+		batch.Queue(`UPDATE claims SET code = $3
+			WHERE campaign_id = $1 AND status = 'granted' AND user_id = ANY($2::uuid[])`, cid, winners, shared)
+		return
+	}
+	batch.Queue(`
+		WITH need AS (
+		    SELECT id, row_number() OVER (ORDER BY queue_no) AS rn FROM claims
+		    WHERE campaign_id = $1 AND status = 'granted' AND user_id = ANY($2::uuid[])
+		      AND NOT EXISTS (SELECT 1 FROM coupon_codes p WHERE p.claim_id = claims.id)
+		), free AS (
+		    SELECT id, code, row_number() OVER (ORDER BY id) AS rn FROM coupon_codes
+		    WHERE campaign_id = $1 AND claim_id IS NULL
+		    ORDER BY id LIMIT (SELECT count(*) FROM need)
+		), take AS (
+		    UPDATE coupon_codes p SET claim_id = n.id
+		    FROM need n JOIN free f ON f.rn = n.rn
+		    WHERE p.id = f.id
+		    RETURNING p.claim_id, p.code
+		)
+		UPDATE claims c SET code = take.code FROM take WHERE c.id = take.claim_id`, cid, winners)
 }

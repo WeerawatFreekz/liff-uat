@@ -604,21 +604,25 @@ async function copyText(text) {
   }
 }
 
-// "ABCDE FGHJK": easier to read aloud or type; copy and codes use the plain value.
-const groupCode = (c) => c.replace(/(.{5})(?=.)/g, '$1 ');
+// "ABCDE FGHJK": easier to read aloud or type; copy and codes use the plain
+// value. Only our own random codes without a prefix: a shop's imported or
+// shared code is shown exactly as the shop wrote it.
+const groupCode = (c, mode) => (mode === 'random' && /^[A-Z0-9]{8,}$/.test(c) ? c.replace(/(.{5})(?=.)/g, '$1 ') : c);
 
 let codeMode = 'qr'; // remembered while the app is open
 
-function codeCard(code) {
+// display: all | qr | barcode | text (set per campaign by the shop).
+function codeCard(code, display = 'all', source = 'random') {
   const visual = h('div', { class: 'code-visual' });
   const tabs = h('div', { class: 'seg', role: 'tablist' });
+  const kinds = display === 'all' ? ['qr', 'barcode'] : display === 'text' ? [] : [display];
   const show = (mode) => {
-    codeMode = mode;
+    if (kinds.length > 1) codeMode = mode;
     visual.className = `code-visual ${mode}`;
     visual.replaceChildren(mode === 'qr' ? qrSvg(code) : barcodeSvg(code));
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   };
-  for (const [mode, label] of [['qr', 'QR Code'], ['barcode', 'Barcode']]) {
+  for (const [mode, label] of [['qr', 'QR Code'], ['barcode', 'Barcode']].filter(([m]) => kinds.length > 1 && kinds.includes(m))) {
     const b = h('button', { type: 'button', role: 'tab', onclick: () => show(mode) }, label);
     b.dataset.mode = mode;
     tabs.append(b);
@@ -632,14 +636,14 @@ function codeCard(code) {
     later(2000, () => (copied.textContent = ''));
   };
 
-  show(codeMode);
+  if (kinds.length) show(kinds.includes(codeMode) ? codeMode : kinds[0]);
   return h(
     'section',
     { class: 'card stack code-card' },
-    tabs,
-    visual,
+    kinds.length > 1 ? tabs : null,
+    kinds.length ? visual : null,
     h('div', { class: 'muted small' }, 'รหัสคูปอง'),
-    h('div', { class: 'code-row' }, h('span', { class: 'code-text' }, groupCode(code)), copy),
+    h('div', { class: 'code-row' }, h('span', { class: 'code-text' }, groupCode(code, source)), copy),
     copied,
   );
 }
@@ -677,7 +681,7 @@ function couponView(it) {
         h('p', null, h('strong', null, `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`)),
         ago,
         clock,
-        it.code ? h('p', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code)}`) : null,
+        it.code ? h('p', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
       ),
     );
     tick();
@@ -743,7 +747,7 @@ function couponView(it) {
     topbar(back),
     ...head,
     h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
-    it.code ? codeCard(it.code) : null,
+    it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : null,
     h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
     open,
     form,

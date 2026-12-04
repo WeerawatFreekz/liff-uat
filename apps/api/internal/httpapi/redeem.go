@@ -36,27 +36,29 @@ func couponState(redeemedAt *time.Time, expiresAt, now time.Time) string {
 }
 
 type myClaim struct {
-	CampaignID string     `json:"campaignId"`
-	Title      string     `json:"title"`
-	ImageURL   string     `json:"imageUrl"`
-	ShopName   string     `json:"shopName"`
-	QueueNo    int64      `json:"queueNo"`
-	Code       string     `json:"code"` // shown as QR / barcode / text
-	ClaimedAt  time.Time  `json:"claimedAt"`
-	ExpiresAt  time.Time  `json:"expiresAt"`
-	RedeemedAt *time.Time `json:"redeemedAt"`
-	State      string     `json:"state"` // ready | used | expired
+	CampaignID  string     `json:"campaignId"`
+	Title       string     `json:"title"`
+	ImageURL    string     `json:"imageUrl"`
+	ShopName    string     `json:"shopName"`
+	QueueNo     int64      `json:"queueNo"`
+	Code        string     `json:"code"`        // shown as QR / barcode / text
+	CodeMode    string     `json:"codeMode"`    // random | shared | import
+	CodeDisplay string     `json:"codeDisplay"` // all | qr | barcode | text
+	ClaimedAt   time.Time  `json:"claimedAt"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	RedeemedAt  *time.Time `json:"redeemedAt"`
+	State       string     `json:"state"` // ready | used | expired
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, cl.created_at, ` + expiresSQL + `, cl.redeemed_at
+	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
 	WHERE cl.user_id = $1 AND cl.status = 'granted'`
 
 func scanMyClaim(row pgx.Row, m *myClaim, now time.Time) error {
-	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code,
+	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
 		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt); err != nil {
 		return err
 	}

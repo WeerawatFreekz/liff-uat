@@ -142,7 +142,7 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 .code-visual svg { display: block; fill: #000; }
 .code-visual.qr svg { width: min(220px, 70vw); height: auto; }
 .code-visual.barcode svg { width: 100%; max-width: 360px; height: 96px; }
-.code-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.code-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; -webkit-user-select: all; }
+.code-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.code-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; min-width: 0; }
 .btn.copy { width: auto; padding: 6px 14px; font-size: 0.9rem; }
 .copied { min-height: 1.2em; font-size: 0.85rem; color: var(--ok); }

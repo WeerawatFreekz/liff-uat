@@ -12,6 +12,7 @@ import {
   type Workspace,
 } from './api';
 import { Login, Setup } from './Auth';
+import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 
 type View =
   | { name: 'list' }
@@ -291,6 +292,10 @@ function CampaignForm({
     campaign ? toLocalInput(campaign.closesAt) : toLocalInput(new Date(Date.now() + 7 * 86400_000).toISOString()),
   );
   const [redeemDays, setRedeemDays] = useState(campaign?.redeemDays ? String(campaign.redeemDays) : '');
+  const [codes, setCodes] = useState(() => initialCodeState(campaign));
+  // Imported codes decide the seats: one per code.
+  const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
+  const seats = importSeats ?? Number(capacity);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -318,7 +323,10 @@ function CampaignForm({
 
   function validate(): string {
     if (!title.trim()) return 'กรุณาใส่ชื่อแคมเปญ';
-    if (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))) return 'จำนวนสิทธิ์ต้องเป็นจำนวนเต็มมากกว่า 0';
+    if (importSeats == null && (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))))
+      return 'จำนวนสิทธิ์ต้องเป็นจำนวนเต็มมากกว่า 0';
+    const codeErr = locked ? '' : validateCodes(codes, seats, campaign);
+    if (codeErr) return codeErr;
     if (!imageOk) return 'ลิงก์รูปต้องขึ้นต้นด้วย https://';
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
     if (redeemDays && !(Number.isInteger(Number(redeemDays)) && Number(redeemDays) >= 1 && Number(redeemDays) <= 3650))
@@ -339,11 +347,13 @@ function CampaignForm({
         if (title !== campaign.title) body.title = title.trim();
         if (description !== campaign.description) body.description = description;
         if (imageUrl !== campaign.imageUrl) body.imageUrl = imageUrl.trim();
-        if (!locked && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
+        if (!locked && importSeats == null && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
         if (!locked && fromLocalInput(opensAt) !== new Date(campaign.opensAt).toISOString())
           body.opensAt = fromLocalInput(opensAt);
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
         if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
+        const cb = codeBody(codes, campaign);
+        Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
         onDone('บันทึกแล้ว');
       } else {
@@ -354,11 +364,12 @@ function CampaignForm({
           title: title.trim(),
           description,
           imageUrl: imageUrl.trim(),
-          capacity: Number(capacity),
+          capacity: seats,
           opensAt: fromLocalInput(opensAt),
           closesAt: fromLocalInput(closesAt),
           redeemDays: Number(redeemDays) || 0,
           status,
+          ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
       }
@@ -429,14 +440,14 @@ function CampaignForm({
         {locked && <p className="notice">มีคนเข้าคิวแล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์และเวลาเปิดไม่ได้</p>}
         <div className="grid2">
           <label className="field">
-            จำนวนสิทธิ์
+            จำนวนสิทธิ์ {importSeats != null && <span className="hint">= จำนวนรหัสที่นำเข้า</span>}
             <input
               type="number"
               min={1}
               step={1}
-              value={capacity}
+              value={importSeats ?? capacity}
               onChange={(e) => setCapacity(e.target.value)}
-              disabled={locked}
+              disabled={locked || importSeats != null}
             />
           </label>
           <div />
@@ -461,6 +472,8 @@ function CampaignForm({
             />
           </label>
         </div>
+
+        <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
 
         {err && <p className="err">{err}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -497,7 +510,7 @@ function Claims({
   const [q, setQ] = useState('');
   // Search by coupon code, as scanned or typed (spaces and case ignored).
   const needle = q.replace(/\s+/g, '').toUpperCase();
-  const shown = needle ? rows?.filter((r) => r.code?.includes(needle)) : rows;
+  const shown = needle ? rows?.filter((r) => r.code?.toUpperCase().includes(needle)) : rows;
   const [err, setErr] = useState('');
   const [history, setHistory] = useState<{ id: string; events: RedeemEvent[] | null } | null>(null);
 
@@ -536,6 +549,14 @@ function Claims({
     try {
       const events = await api.redeemEvents(campaign.workspaceId, id);
       setHistory((h) => (h?.id === id ? { id, events } : h));
+    } catch (e) {
+      if (!onAuthError(e)) window.alert((e as Error).message);
+    }
+  }
+
+  async function downloadCodes() {
+    try {
+      downloadPool(campaign, await api.codes(campaign));
     } catch (e) {
       if (!onAuthError(e)) window.alert((e as Error).message);
     }
@@ -581,7 +602,12 @@ function Claims({
           <h1>{campaign.title}</h1>
           <p className="muted small">
             {campaign.workspaceName} · คูปอง
-            {campaign.redeemDays ? `ใช้ได้ ${num(campaign.redeemDays)} วันหลังได้สิทธิ์` : 'ใช้ได้จนถึงเวลาปิดรับ'}
+            {campaign.redeemDays ? `ใช้ได้ ${num(campaign.redeemDays)} วันหลังได้สิทธิ์` : 'ใช้ได้จนถึงเวลาปิดรับ'} · รหัส
+            {campaign.codeMode === 'shared'
+              ? ` ${campaign.sharedCode} (ทุกคน)`
+              : campaign.codeMode === 'import'
+                ? `นำเข้า ${num(campaign.codesTotal)} รหัส (ใช้ไป ${num(campaign.codesAssigned)})`
+                : `สุ่ม${campaign.codePrefix ? ` ${campaign.codePrefix}…` : ''} ${campaign.codeLength} ตัว`}
           </p>
         </div>
       </div>
@@ -625,6 +651,11 @@ function Claims({
             onChange={(e) => setQ(e.target.value)}
             style={{ width: 'auto', flex: 1, maxWidth: 220 }}
           />
+          {campaign.codeMode !== 'shared' && campaign.codesTotal > 0 && (
+            <button className="btn ghost small" onClick={downloadCodes}>
+              ดาวน์โหลดรหัสทั้งหมด ({num(campaign.codesTotal)})
+            </button>
+          )}
           <button className="btn ghost small" onClick={downloadCsv} disabled={!rows?.length}>
             ดาวน์โหลด CSV
           </button>

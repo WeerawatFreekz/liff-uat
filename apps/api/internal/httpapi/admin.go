@@ -50,6 +50,14 @@ type adminCampaign struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	RedeemDays    *int      `json:"redeemDays"` // coupon valid this many days after it was won; null = until the campaign closes
 	Redeemed      int       `json:"redeemed"`   // coupons stamped used
+
+	CodeMode      string `json:"codeMode"`    // random | shared | import
+	CodePrefix    string `json:"codePrefix"`  // random
+	CodeLength    int    `json:"codeLength"`  // random: characters after the prefix
+	SharedCode    string `json:"sharedCode"`  // shared
+	CodeDisplay   string `json:"codeDisplay"` // all | qr | barcode | text
+	CodesTotal    int    `json:"codesTotal"`  // codes in the pool
+	CodesAssigned int    `json:"codesAssigned"`
 }
 
 func (s *Server) listWorkspaces(ctx context.Context) ([]adminWorkspace, error) {
@@ -75,11 +83,15 @@ func (s *Server) adminWorkspaces(w http.ResponseWriter, r *http.Request) {
 
 const adminCampaignCols = `id::text, workspace_id::text, title, description, image_url, capacity,
 	granted_count, opens_at, closes_at, status, created_at, redeem_days,
-	(SELECT count(*) FROM claims x WHERE x.campaign_id = campaigns.id AND x.redeemed_at IS NOT NULL)`
+	(SELECT count(*) FROM claims x WHERE x.campaign_id = campaigns.id AND x.redeemed_at IS NOT NULL),
+	code_mode, code_prefix, code_length, shared_code, code_display,
+	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
+	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL)`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
-		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed)
+		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -150,9 +162,10 @@ func validImageURL(u string) bool {
 
 // PATCH /v1/admin/workspaces/{ws}/campaigns/{id}
 //
-// Text, image, closing time and status can change at any time. Seats and the
-// opening time are locked once anyone has queued: changing them then would
-// make the queue unfair to people already in it.
+// Text, image, closing time, status and how the code is shown can change at
+// any time. Seats, the opening time and how codes are made are locked once
+// anyone has queued: changing them then would make the queue unfair to
+// people already in it, or hand out codes the shop did not plan for.
 func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Title       *string    `json:"title"`
@@ -163,8 +176,13 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		ClosesAt    *time.Time `json:"closesAt"`
 		Status      *string    `json:"status"`
 		RedeemDays  *int       `json:"redeemDays"` // 0 = no limit (until the campaign closes)
+		codeSettings
 	}
-	if !readJSON(w, r, &in) {
+	if !readJSONMax(w, r, &in, maxCodesBody) {
+		return
+	}
+	if msg := in.normalize(); msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 	switch {
@@ -184,13 +202,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
 	}
+	codesChanged := in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Shared != nil || in.Codes != nil
 
 	ctx := r.Context()
 	wsID, id := r.PathValue("ws"), r.PathValue("id")
 	queued, _ := s.Redis.Get(ctx, "q:{"+id+"}:seq").Int64()
 	started := queued > 0
-	if started && (in.Capacity != nil || in.OpensAt != nil) {
-		writeErr(w, http.StatusConflict, "already_started", "มีคนเข้าคิวแล้ว แก้จำนวนสิทธิ์หรือเวลาเปิดไม่ได้")
+	if started && (in.Capacity != nil || in.OpensAt != nil || codesChanged) {
+		writeErr(w, http.StatusConflict, "already_started", "มีคนเข้าคิวแล้ว แก้จำนวนสิทธิ์ เวลาเปิด หรือวิธีสร้างรหัสไม่ได้")
 		return
 	}
 	if started && in.Status != nil && *in.Status == "draft" {
@@ -200,20 +219,73 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 
 	var c adminCampaign
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		return scanAdminCampaign(tx.QueryRow(ctx, `
+		var before adminCampaign
+		if err := scanAdminCampaign(tx.QueryRow(ctx, `SELECT `+adminCampaignCols+`
+			FROM campaigns WHERE id = $1 AND workspace_id = $2 FOR UPDATE`, id, wsID), &before); err != nil {
+			return err
+		}
+		mode := before.CodeMode
+		if in.Mode != nil {
+			mode = *in.Mode
+		}
+		switch {
+		case in.Codes != nil && mode != "import":
+			return badInput{"นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส"}
+		case in.Codes != nil:
+			n := len(in.Codes)
+			in.Capacity = &n // one seat per imported code
+		case mode == "import" && in.Capacity != nil:
+			return badInput{"แบบนำเข้ารหัส จำนวนสิทธิ์เท่ากับจำนวนรหัสในไฟล์"}
+		case mode == "import" && before.CodeMode != "import":
+			return badInput{"กรุณาเลือกไฟล์รหัสที่จะนำเข้า"}
+		}
+
+		if err := scanAdminCampaign(tx.QueryRow(ctx, `
 			UPDATE campaigns SET
-			  title       = COALESCE($3, title),
-			  description = COALESCE($4, description),
-			  image_url   = COALESCE($5, image_url),
-			  capacity    = COALESCE($6, capacity),
-			  opens_at    = COALESCE($7, opens_at),
-			  closes_at   = COALESCE($8, closes_at),
-			  status      = COALESCE($9, status),
-			  redeem_days = CASE WHEN $10::int IS NULL THEN redeem_days ELSE NULLIF($10::int, 0) END
+			  title        = COALESCE($3, title),
+			  description  = COALESCE($4, description),
+			  image_url    = COALESCE($5, image_url),
+			  capacity     = COALESCE($6, capacity),
+			  opens_at     = COALESCE($7, opens_at),
+			  closes_at    = COALESCE($8, closes_at),
+			  status       = COALESCE($9, status),
+			  redeem_days  = CASE WHEN $10::int IS NULL THEN redeem_days ELSE NULLIF($10::int, 0) END,
+			  code_mode    = COALESCE($11, code_mode),
+			  code_prefix  = COALESCE($12, code_prefix),
+			  code_length  = COALESCE($13, code_length),
+			  shared_code  = COALESCE($14, shared_code),
+			  code_display = COALESCE($15, code_display)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
-			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays), &c)
+			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display), &c); err != nil {
+			return err
+		}
+
+		rebuild := false
+		switch c.CodeMode {
+		case "shared":
+			if c.SharedCode == "" {
+				return badInput{"กรุณาใส่รหัสที่ใช้ร่วมกัน"}
+			}
+			rebuild = before.CodeMode != "shared" // drop the old pool
+		case "import":
+			rebuild = in.Codes != nil
+		case "random":
+			rebuild = in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Capacity != nil
+		}
+		if !rebuild {
+			return nil
+		}
+		if err := rebuildPool(ctx, tx, id, wsID, c.CodeMode, c.CodePrefix, c.CodeLength, c.Capacity, in.Codes); err != nil {
+			return err
+		}
+		return scanAdminCampaign(tx.QueryRow(ctx, `SELECT `+adminCampaignCols+` FROM campaigns WHERE id = $1`, id), &c)
 	})
+	if msg, ok := asBadInput(err); ok {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
 		return
@@ -229,7 +301,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forgetCampaign(ctx, id)
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
-		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status))
+		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,
+		in.codeSettings.changed()...))
 	list := []adminCampaign{c}
 	s.fillLive(ctx, list)
 	writeJSON(w, http.StatusOK, list[0])
@@ -314,8 +387,8 @@ func (s *Server) adminClaims(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func changedFields(title, desc, image, capacity, opens, closes, redeemDays bool, status *string) map[string]any {
-	var f []string
+func changedFields(title, desc, image, capacity, opens, closes, redeemDays bool, status *string, extra ...string) map[string]any {
+	f := extra
 	for name, on := range map[string]bool{"title": title, "description": desc, "imageUrl": image,
 		"capacity": capacity, "opensAt": opens, "closesAt": closes, "redeemDays": redeemDays} {
 		if on {

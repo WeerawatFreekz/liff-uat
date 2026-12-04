@@ -27,6 +27,22 @@ export interface Campaign {
   createdAt: string;
   redeemDays: number | null; // null = coupon usable until the campaign closes
   redeemed: number;
+  codeMode: CodeMode;
+  codePrefix: string;
+  codeLength: number;
+  sharedCode: string;
+  codeDisplay: CodeDisplay;
+  codesTotal: number; // codes in the pool (random / import)
+  codesAssigned: number;
+}
+
+export type CodeMode = 'random' | 'shared' | 'import';
+export type CodeDisplay = 'all' | 'qr' | 'barcode' | 'text';
+
+export interface PoolCode {
+  code: string;
+  queueNo: number | null; // null = not handed out yet
+  redeemed: boolean;
 }
 
 export type CouponState = 'ready' | 'used' | 'expired';
@@ -124,6 +140,8 @@ export const api = {
   updateWorkspace: (id: string, body: { redeemCode: string }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
   setRedeemed: (workspaceId: string, claimId: string, used: boolean) =>
     call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),
+  codes: (c: Pick<Campaign, 'id' | 'workspaceId'>) =>
+    call<PoolCode[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/codes`),
   redeemEvents: (workspaceId: string, claimId: string) =>
     call<RedeemEvent[]>('GET', `/workspaces/${workspaceId}/claims/${claimId}/events`),
 };

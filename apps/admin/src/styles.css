@@ -111,3 +111,13 @@ details summary { cursor: pointer; }
 tr.history td { background: var(--bg); }
 
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; white-space: nowrap; }
+
+/* campaign form: coupon codes */
+fieldset.codes { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; margin: 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+fieldset.codes legend { font-weight: 700; padding: 0 6px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.choice { display: flex; gap: 8px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 0.9rem; }
+.choice.on { border-color: var(--brand); background: var(--brand-soft); }
+.choice input { margin-top: 3px; }
+.choice span { display: flex; flex-direction: column; gap: 2px; }
+.choice .hint { color: var(--muted); font-size: 0.8rem; font-weight: 400; }

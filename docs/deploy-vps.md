@@ -143,6 +143,13 @@ docker compose up -d --build
 docker image prune -f
 ```
 
+ถ้า `git pull` เปลี่ยน `infra/caddy/Caddyfile` ต้องสร้าง container ของ Caddy ใหม่ด้วย
+(ไฟล์ถูก mount แบบไฟล์เดียว container จะยังเห็นไฟล์เก่าจนกว่าจะสร้างใหม่ และ `--build` ไม่แตะ Caddy):
+
+```bash
+docker compose up -d --force-recreate caddy
+```
+
 `migrate` รันก่อน api/worker ทุกครั้ง (ใช้ superuser แล้วจบ) ดูผลได้ที่ `docker compose logs migrate`.
 ถ้าเวอร์ชันใหม่ต้องใช้ค่าใหม่ใน `.env` compose จะแจ้งชื่อค่าที่ขาดและไม่ยอมรัน
 

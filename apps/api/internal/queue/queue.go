@@ -44,6 +44,10 @@ func (k keys) lock() string   { return "q:{" + k.cid + "}:lock" } // one worker 
 
 const activeSet = "q:active" // campaigns that may have unprocessed requests
 
+// UserClaimsKey caches the campaigns a person has won (Homepage "claimed"
+// badges). The worker deletes it when the person wins; it also expires.
+func UserClaimsKey(userID string) string { return "uc:" + userID }
+
 var enqueueScript = redis.NewScript(`
 if redis.call('EXISTS', KEYS[5]) == 1 then
   local q = redis.call('HGET', KEYS[1], ARGV[1])

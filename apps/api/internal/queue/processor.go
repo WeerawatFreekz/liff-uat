@@ -30,7 +30,12 @@ func (p *Processor) Run(ctx context.Context) {
 	if p.BatchSize == 0 {
 		p.BatchSize = 200
 	}
+	var swept time.Time
 	for ctx.Err() == nil {
+		if time.Since(swept) > sweepEvery {
+			p.sweep(ctx)
+			swept = time.Now()
+		}
 		cids, err := p.Q.R.SMembers(ctx, activeSet).Result()
 		if err != nil {
 			p.Log.Error("list active campaigns", "err", err)
@@ -218,6 +223,17 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("publish results: %w", err)
 	}
+	// The Homepage caches each person's won campaigns: drop it for winners.
+	// Separate from the transaction above: these keys live in other slots.
+	var ukeys []string
+	for u, st := range results {
+		if st == StatusGranted {
+			ukeys = append(ukeys, UserClaimsKey(u))
+		}
+	}
+	if len(ukeys) > 0 {
+		p.Q.R.Del(ctx, ukeys...)
+	}
 	p.Log.Info("batch decided", "campaign", cid, "requests", len(reqs), "granted_total", granted, "capacity", capacity)
 	return nil
 }
@@ -235,9 +251,70 @@ func (p *Processor) maybeDeactivate(ctx context.Context, cid string) error {
 		return err
 	}
 	if pending.Count == 0 {
+		p.retire(ctx, cid)
 		return p.Q.R.SRem(ctx, activeSet, cid).Err()
 	}
 	return nil
+}
+
+const (
+	sweepEvery = 5 * time.Minute
+	// Queue data is kept this long after a campaign closes, then Redis drops
+	// it; the queue screen falls back to the result stored in Postgres.
+	keepAfterClose = 7 * 24 * time.Hour
+)
+
+// sweep drops campaigns that closed without filling up from the active set
+// (so the worker stops polling them) and lets their queue data expire.
+func (p *Processor) sweep(ctx context.Context) {
+	cids, err := p.Q.R.SMembers(ctx, activeSet).Result()
+	if err != nil || len(cids) == 0 {
+		return
+	}
+	rows, err := p.DB.Query(ctx, `
+		SELECT id::text FROM campaigns
+		WHERE id = ANY($1::uuid[]) AND (status = 'closed' OR closes_at <= now())`, cids)
+	if err != nil {
+		p.Log.Warn("sweep queues", "err", err)
+		return
+	}
+	closed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		p.Log.Warn("sweep queues", "err", err)
+		return
+	}
+	for _, cid := range closed {
+		pending, err := p.Q.R.XPending(ctx, keys{cid}.stream(), group).Result()
+		if err != nil && !errors.Is(err, redis.Nil) || pending != nil && pending.Count > 0 {
+			continue // still being decided: next sweep
+		}
+		if n, _ := p.Q.R.XLen(ctx, keys{cid}.stream()).Result(); n > 0 {
+			if info, err := p.Q.R.XInfoGroups(ctx, keys{cid}.stream()).Result(); err == nil && len(info) > 0 && info[0].Lag > 0 {
+				continue // requests not read yet
+			}
+		}
+		p.retire(ctx, cid)
+		p.Q.R.SRem(ctx, activeSet, cid)
+		p.Log.Info("queue retired", "campaign", cid)
+	}
+}
+
+// retire sets the campaign's queue keys to expire keepAfterClose after it
+// closes. A campaign that no longer exists expires in a day.
+func (p *Processor) retire(ctx context.Context, cid string) {
+	ttl := 24 * time.Hour
+	var closes time.Time
+	if err := p.DB.QueryRow(ctx, `SELECT closes_at FROM campaigns WHERE id = $1`, cid).Scan(&closes); err == nil {
+		ttl = max(time.Until(closes), 0) + keepAfterClose
+	}
+	k := keys{cid}
+	pipe := p.Q.R.Pipeline()
+	for _, key := range []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done()} {
+		pipe.Expire(ctx, key, ttl)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		p.Log.Warn("retire queue", "campaign", cid, "err", err)
+	}
 }
 
 func sleep(ctx context.Context, d time.Duration) {

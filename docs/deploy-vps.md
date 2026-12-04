@@ -135,6 +135,27 @@ curl https://api.yourdomain.com/readyz
 
 เมื่อย้ายไปเครื่องใหม่ที่ไม่มี nginx: ลบ 2 บรรทัด `COMPOSE_FILE` และ `CADDY_HTTP_PORT` ใน `.env` ก็กลับเป็นโหมด Direct
 
+## ปรับขนาด Redis
+
+ค่าเริ่มต้นของ Redis (Valkey) คือ RAM 256 MB และ CPU 0.5 core ซึ่งพอสำหรับเครื่อง 2–4 GB ถ้าเครื่องใหญ่กว่านี้ ให้ใส่ใน `.env`:
+
+| ตัวแปร | ค่าเริ่มต้น | ตัวอย่างเครื่อง 8 GB / 4 core |
+|---|---|---|
+| `REDIS_MEM_LIMIT` | `384M` | `2G` (RAM ที่ container ใช้ได้) |
+| `REDIS_MAXMEMORY` | `256mb` | `1536mb` (ราว 75 % ของบรรทัดบน ส่วนที่เหลือเผื่อตอนเขียนไฟล์สำรอง) |
+| `REDIS_CPUS` | `0.50` | `1.0` |
+| `REDIS_IO_THREADS` | `1` | `1` (ใส่ 2–4 เมื่อ `REDIS_CPUS` ตั้งแต่ 2 ขึ้นไป) |
+
+```bash
+docker compose up -d redis                                   # ใช้ค่าใหม่ (คิวไม่หาย: เก็บลงดิสก์)
+docker compose exec redis valkey-cli info memory | grep -E "used_memory_human|maxmemory_human"
+```
+
+- คนในคิว 1 คน ใช้ราว 0.4 KB คิวหนึ่งรับคนได้ไม่เกิน 2 เท่าของจำนวนสิทธิ์ + 50 คน
+- ข้อมูลคิวของแคมเปญที่จบแล้ว ถูกลบเองหลังปิดรับ 7 วัน (หน้าคิวไปอ่านผลจาก Postgres แทน)
+- ถ้า Redis เต็ม จะ **ไม่รับข้อมูลใหม่** (ตั้ง `noeviction` ไว้ เพื่อไม่ให้คิวหายเงียบๆ) ให้ดู `used_memory` เป็นระยะ
+- ช่วงคนกดพร้อมกัน ตัวที่ตันก่อนมักเป็น CPU ของ `api` (ตอนนี้จำกัดไว้ 1 core ใน `compose.yaml`) มากกว่า Redis
+
 ## อัปเดตเวอร์ชัน
 
 ```bash

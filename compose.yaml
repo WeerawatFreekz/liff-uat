@@ -184,10 +184,17 @@ services:
       - ${REDIS_PASSWORD}
       - --appendonly
       - "yes"
+      # Sizes come from .env (see .env.example). maxmemory must stay below the
+      # container limit (about 75 %): the rest is for the append-only rewrite.
       - --maxmemory
-      - 256mb
+      - ${REDIS_MAXMEMORY:-256mb}
+      # Queue data must never be dropped to make room: full = refuse writes.
       - --maxmemory-policy
       - noeviction
+      # Valkey 8: extra threads for network reads/writes (1 = off). Worth it
+      # only with REDIS_CPUS of 2 or more.
+      - --io-threads
+      - "${REDIS_IO_THREADS:-1}"
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
@@ -200,7 +207,7 @@ services:
     networks: [backend]
     deploy:
       resources:
-        limits: { cpus: "0.50", memory: 384M }
+        limits: { cpus: "${REDIS_CPUS:-0.50}", memory: "${REDIS_MEM_LIMIT:-384M}" }
 
 networks:
   edge: {}

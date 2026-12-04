@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 )
 
 const homeTTL = 15 * time.Second
@@ -187,18 +188,7 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "home feed", err)
 		return
 	}
-	claimed := map[string]bool{}
-	err = platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT campaign_id::text FROM claims WHERE user_id = $1 AND status = 'granted'`, sess.UserID)
-		if err != nil {
-			return err
-		}
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		for _, id := range ids {
-			claimed[id] = true
-		}
-		return err
-	})
+	claimed, err := s.userClaims(ctx, sess.UserID)
 	if err != nil {
 		s.internal(w, "home claims", err)
 		return
@@ -213,6 +203,49 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 		out.Shelves[i] = sh
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// userClaims returns the campaigns this person has won. Kept in Redis for
+// userClaimsTTL (the worker deletes it when they win), so opening the
+// Homepage does not query Postgres each time. Short on purpose: a win that
+// lands between our read and our write is missed for at most this long.
+const userClaimsTTL = time.Minute
+
+func (s *Server) userClaims(ctx context.Context, userID string) (map[string]bool, error) {
+	key := queue.UserClaimsKey(userID)
+	ids, err := s.Redis.SMembers(ctx, key).Result()
+	if err == nil && len(ids) > 0 {
+		claimed := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			if id != "-" {
+				claimed[id] = true
+			}
+		}
+		return claimed, nil
+	}
+	err = platform.WithUser(ctx, s.DB, userID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT campaign_id::text FROM claims WHERE user_id = $1 AND status = 'granted'`, userID)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	claimed := make(map[string]bool, len(ids))
+	members := []any{"-"} // a set cannot be empty: "-" marks "won nothing yet"
+	for _, id := range ids {
+		claimed[id] = true
+		members = append(members, id)
+	}
+	pipe := s.Redis.TxPipeline()
+	pipe.Del(ctx, key)
+	pipe.SAdd(ctx, key, members...)
+	pipe.Expire(ctx, key, userClaimsTTL)
+	_, _ = pipe.Exec(ctx) // only a cache
+	return claimed, nil
 }
 
 type homeRef struct {

@@ -163,7 +163,7 @@ docker compose exec redis valkey-cli info memory | grep -E "used_memory_human|ma
 | ตัวแปร | ค่าเริ่มต้น | ตัวอย่างเครื่อง 8 core / 10 GB ที่มีเว็บอื่นอยู่ด้วย |
 |---|---|---|
 | `API_CPUS` / `API_MEM_LIMIT` | `1.0` / `512M` | `3.0` / `1G` |
-| `CADDY_CPUS` / `CADDY_MEM_LIMIT` | `0.50` / `256M` | `2.0` / `256M` |
+| `CADDY_CPUS` / `CADDY_MEM_LIMIT` | `0.50` / `256M` | `3.0` / `512M` |
 | `WORKER_CPUS` / `WORKER_MEM_LIMIT` | `1.0` / `512M` | `1.0` / `512M` |
 | `POSTGRES_CPUS` / `POSTGRES_MEM_LIMIT` | `2.0` / `2G` | `2.0` / `2G` |
 
@@ -198,8 +198,12 @@ for p in $(pgrep -P $(cat /run/nginx.pid)); do grep 'open files' /proc/$p/limits
 | 5,000 / 200 | 1 core | 1,957 | 2.48 s | 3.2 s | PASS |
 | 5,000 / 200 | 2 core | 3,464 | 1.40 s | 1.9 s | PASS |
 | 10,000 / 500 | 2 core | 3,731 | 2.48 s | 3.8 s | PASS |
+| 20,000 / 1,000 | 2 core, 512M | 1,997 | 9.14 s | 12.4 s | PASS |
+| 20,000 / 1,000 | 3 core, 512M | 2,914 | 4.50 s | 9.3 s | PASS |
 
-คอขวดคือ Caddy (Redis ~50%, worker ~2%); 20,000 คนกดในวินาทีเดียวกันคาดว่ารู้ผลภายใน ~6–7 วินาที
+คอขวดคือ Caddy (Redis ~50%, worker ~3%, การกดรับสิทธิ์ไม่แตะ Postgres) ทุกรอบ 0 error ผู้ชนะครบตามที่นั่ง
+- Caddy ที่ 256M ชนเพดาน RAM เมื่อมีคนกดพร้อมกันเกิน ~1,000 connection (รอบ 20k รอบแรกได้ 502 ไป 1,427 ครั้ง) ใช้ 512M
+- ที่ 20k เครื่องเหลือ CPU ว่างไม่ถึง 10% ถ้าต้องการเร็วกว่านี้ ทางถัดไปคือให้ nginx ส่งตรงไป API (ไม่ผ่าน Caddy) หรือเครื่องใหญ่ขึ้น
 
 ## อัปเดตเวอร์ชัน
 

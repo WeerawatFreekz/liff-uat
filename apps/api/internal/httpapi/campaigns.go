@@ -280,8 +280,8 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
 	}
-	if !validImageURL(in.ImageURL) {
-		writeErr(w, http.StatusBadRequest, "bad_request", "ลิงก์รูปต้องขึ้นต้นด้วย https://")
+	if !s.validImageURL(in.ImageURL) {
+		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())
 		return
 	}
 	if in.WorkspaceSlug == "" || in.Title == "" || in.Capacity <= 0 || !in.ClosesAt.After(in.OpensAt) {

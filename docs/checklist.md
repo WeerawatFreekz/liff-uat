@@ -26,12 +26,13 @@
 - [x] 🔴 สร้าง/แก้/ปิดแคมเปญด้วยฟอร์ม เลือกเวลาไทยได้ และมีปุ่มคัดลอกลิงก์ LINE
 - [x] 🔴 Dashboard ต่อแคมเปญ: รับไปแล้ว / เหลือ / ยาวคิว และรายชื่อผู้ได้สิทธิ์ (ปิดบังเบอร์บางส่วน)
 - [x] 🟡 Login แบบจริงแทน token: อีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator, recovery codes, audit log
-- [ ] 🟡 อัปโหลดรูปเองได้ (ตอนนี้ต้องใส่ URL)
+- [ ] 🟡 อัปโหลดรูปเองได้ (โค้ดเสร็จ รอตั้งค่าบน UAT)
   - [x] สร้าง R2 bucket `sluxpop-img-uat` (APAC) · Prod ใช้ `sluxpop-img` แยก bucket (token ของ R2 จำกัดได้แค่ระดับ bucket)
   - [x] ย้าย DNS `sluxpop.com` จาก GoDaddy ไป Cloudflare (2026-12-04, ทุก record DNS only; โดเมนไม่มี MX, ไม่มี DNSSEC; ต่ออายุโดเมนยังทำที่ GoDaddy)
-  - [ ] ผูก `img-uat.sluxpop.com` กับ bucket (ไม่เปิด `r2.dev`)
-  - [ ] API: รับรูป → ตรวจชนิด / ขนาด → เข้ารหัสใหม่ (ลบ EXIF) → ย่อ → เก็บ R2 ชื่อไฟล์เป็น hash · token Object Read & Write เฉพาะ bucket ใส่ .env ด้วย `read -rsp`
-  - [ ] Admin: ปุ่มอัปโหลดในหน้าแคมเปญ แล้วแคบ CSP `img-src` เหลือโดเมนรูป
+  - [x] ผูก `img-uat.sluxpop.com` กับ bucket (ไม่เปิด `r2.dev`) · Minimum TLS 1.2
+  - [x] API `POST /v1/admin/images`: ตรวจชนิด / ขนาด → เข้ารหัสใหม่ (ลบ EXIF) → ย่อ 1600 px → เก็บ R2 ชื่อไฟล์เป็น hash; รับเฉพาะรูปจากโดเมนรูปของเรา · `-images-import` ย้ายรูปเก่า
+  - [x] Admin: ปุ่มอัปโหลดในฟอร์มแคมเปญและแบนเนอร์ (ย่อในเบราว์เซอร์ก่อนส่ง)
+  - [ ] บน UAT: สร้าง R2 API token (Object Read & Write เฉพาะ bucket) ใส่ .env ด้วย `read -rsp` → deploy → `-images-import` → `IMG_SRC` (ดู deploy-vps.md "รูปภาพ")
 
 ## 3. Onboarding ร้านค้า / SaaS
 

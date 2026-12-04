@@ -27,6 +27,7 @@ services:
       API_DOMAIN: ${API_DOMAIN}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       LIFF_DOMAIN: ${LIFF_DOMAIN}
+      IMG_SRC: ${IMG_SRC:-https:}            # CSP img-src for campaign pictures; set to IMAGE_PUBLIC_URL once all are uploaded
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -62,6 +63,12 @@ services:
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TURNSTILE_HOSTNAME: ${TURNSTILE_HOSTNAME:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}          # tests only (S3 stand-in); empty = the account's R2 address
+      IMAGE_PUBLIC_URL: ${IMAGE_PUBLIC_URL:-}
       OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
       AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-}
     healthcheck:

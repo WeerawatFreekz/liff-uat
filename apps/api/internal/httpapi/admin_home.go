@@ -143,8 +143,8 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 	msg := in.check(create)
 	switch {
 	case msg != "":
-	case create && (in.ImageURL == nil || *in.ImageURL == ""), in.ImageURL != nil && (*in.ImageURL == "" || !validImageURL(*in.ImageURL)):
-		msg = "ลิงก์รูปต้องขึ้นต้นด้วย https://"
+	case create && (in.ImageURL == nil || *in.ImageURL == ""), in.ImageURL != nil && (*in.ImageURL == "" || !s.validImageURL(*in.ImageURL)):
+		msg = s.imageURLMessage()
 	case in.CampaignID != nil && *in.CampaignID != "" && !uuidRe.MatchString(*in.CampaignID):
 		msg = "แคมเปญไม่ถูกต้อง"
 	}

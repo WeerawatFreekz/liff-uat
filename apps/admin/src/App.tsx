@@ -14,6 +14,7 @@ import {
 } from './api';
 import { Login, Setup } from './Auth';
 import { HomeAdmin } from './Home';
+import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 
 type View =
@@ -454,11 +455,7 @@ function CampaignForm({
           รายละเอียด / เงื่อนไข
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
         </label>
-        <label className="field">
-          ลิงก์รูป <span className="hint">https:// สัดส่วน 16:9 (เช่น 1200×675)</span>
-          <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
-        </label>
-        {imageUrl && imageOk && <img className="preview" src={imageUrl} alt="" />}
+        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1600×900)" />
 
         {locked && <p className="notice">มีคนเข้าคิวแล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์และเวลาเปิดไม่ได้</p>}
         <div className="grid2">

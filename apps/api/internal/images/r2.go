@@ -1,0 +1,118 @@
+package images
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Store writes images to an R2 bucket through the S3 API (AWS Signature V4)
+// and knows the public address they are served from.
+type Store struct {
+	Endpoint  string // https://<account id>.r2.cloudflarestorage.com
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	PublicURL string // https://img.example.com (custom domain of the bucket)
+	Client    *http.Client
+	now       func() time.Time
+}
+
+// URL is where a stored key is served from.
+func (s *Store) URL(key string) string { return strings.TrimRight(s.PublicURL, "/") + "/" + key }
+
+// Owns reports whether u points at an image served from our bucket.
+func (s *Store) Owns(u string) bool {
+	return s != nil && strings.HasPrefix(u, strings.TrimRight(s.PublicURL, "/")+"/i/")
+}
+
+// Put uploads one processed image. Keys are content addresses, so the file
+// never changes and browsers and Cloudflare may keep it for a year.
+func (s *Store) Put(ctx context.Context, img Image) error {
+	u, err := url.Parse(strings.TrimRight(s.Endpoint, "/") + "/" + s.Bucket + "/" + img.Key)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u.String(), bytes.NewReader(img.Data))
+	if err != nil {
+		return err
+	}
+	req.ContentLength = int64(len(img.Data))
+	req.Header.Set("Content-Type", img.ContentType)
+	req.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
+	s.sign(req, img.Data)
+
+	client := s.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("r2 put: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("r2 put: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
+// sign adds an AWS Signature Version 4 header (region "auto", service "s3"),
+// which R2 requires for its S3 API.
+func (s *Store) sign(req *http.Request, body []byte) {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	t := now().UTC()
+	amzDate := t.Format("20060102T150405Z")
+	day := t.Format("20060102")
+	payload := sha256Hex(body)
+	req.Header.Set("X-Amz-Date", amzDate)
+	req.Header.Set("X-Amz-Content-Sha256", payload)
+
+	names := []string{"cache-control", "content-type", "host", "x-amz-content-sha256", "x-amz-date"}
+	var canonHeaders strings.Builder
+	for _, n := range names {
+		v := req.Header.Get(n)
+		if n == "host" {
+			v = req.URL.Host
+		}
+		canonHeaders.WriteString(n + ":" + strings.TrimSpace(v) + "\n")
+	}
+	signed := strings.Join(names, ";")
+	canonical := strings.Join([]string{
+		req.Method, req.URL.EscapedPath(), req.URL.RawQuery,
+		canonHeaders.String(), signed, payload,
+	}, "\n")
+	scope := day + "/auto/s3/aws4_request"
+	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonical))
+
+	key := hmacSHA256([]byte("AWS4"+s.SecretKey), day)
+	key = hmacSHA256(key, "auto")
+	key = hmacSHA256(key, "s3")
+	key = hmacSHA256(key, "aws4_request")
+	sig := hex.EncodeToString(hmacSHA256(key, toSign))
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+s.AccessKey+"/"+scope+
+		", SignedHeaders="+signed+", Signature="+sig)
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func hmacSHA256(key []byte, data string) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(data))
+	return m.Sum(nil)
+}

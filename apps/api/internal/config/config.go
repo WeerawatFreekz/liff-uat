@@ -39,6 +39,10 @@ type Config struct {
 	// Cloudflare Turnstile bot check; off when the secret is empty.
 	TurnstileSiteKey, TurnstileSecret, TurnstileHostname string
 
+	// Image uploads to Cloudflare R2 (S3 API); off when R2_BUCKET is empty.
+	// ImageURL is the bucket's custom domain, e.g. https://img.example.com.
+	R2AccountID, R2AccessKey, R2SecretKey, R2Bucket, ImageURL string
+
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
 
@@ -66,6 +70,11 @@ func Load() (Config, error) {
 		TurnstileSiteKey:  os.Getenv("TURNSTILE_SITE_KEY"),
 		TurnstileSecret:   os.Getenv("TURNSTILE_SECRET_KEY"),
 		TurnstileHostname: os.Getenv("TURNSTILE_HOSTNAME"),
+		R2AccountID:       os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKey:       os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretKey:       os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2Bucket:          os.Getenv("R2_BUCKET"),
+		ImageURL:          strings.TrimRight(os.Getenv("IMAGE_PUBLIC_URL"), "/"),
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {
@@ -120,10 +129,23 @@ func Load() (Config, error) {
 	default:
 		return c, fmt.Errorf("unknown OTP_PROVIDER %q", c.OTPProvider)
 	}
+	if c.R2Bucket != "" {
+		if c.R2AccountID == "" || c.R2AccessKey == "" || c.R2SecretKey == "" || !strings.HasPrefix(c.ImageURL, "https://") {
+			return c, fmt.Errorf("R2_BUCKET needs R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and IMAGE_PUBLIC_URL (https://)")
+		}
+	}
 	if !c.AuthDevBypass && len(c.LineChannelIDs) == 0 {
 		return c, fmt.Errorf("LINE_CHANNEL_IDS is required (comma separated channel IDs)")
 	}
 	return c, nil
+}
+
+// R2Endpoint is the bucket's S3 API address. R2_ENDPOINT overrides it (tests).
+func (c Config) R2Endpoint() string {
+	if v := os.Getenv("R2_ENDPOINT"); v != "" {
+		return v
+	}
+	return "https://" + c.R2AccountID + ".r2.cloudflarestorage.com"
 }
 
 func getenv(key, def string) string {

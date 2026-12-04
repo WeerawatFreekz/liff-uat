@@ -353,7 +353,7 @@ func (s *Server) adminMFA(w http.ResponseWriter, r *http.Request) {
 // GET /v1/admin/auth/me
 func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
 	a := adminFrom(r)
-	out := map[string]any{"email": a.Email, "viaToken": a.ViaToken}
+	out := map[string]any{"email": a.Email, "viaToken": a.ViaToken, "imageUploads": s.Images != nil}
 	if a.ID != "" {
 		var left int
 		s.DB.QueryRow(r.Context(), `SELECT count(*) FROM admin_recovery_codes WHERE admin_id = $1 AND used_at IS NULL`, a.ID).Scan(&left) //nolint:errcheck

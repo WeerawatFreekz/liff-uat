@@ -2,6 +2,7 @@
 // phone check, with views (people per day) and taps.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
+import { ImageField } from './ImageField';
 
 const num = (n: number) => n.toLocaleString('th-TH');
 const fmt = (iso: string) =>
@@ -294,7 +295,7 @@ function BannerForm({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const v = !title.trim() ? 'กรุณาใส่ชื่อ' : !imageOk ? 'ลิงก์รูปต้องขึ้นต้นด้วย https://' : when.error();
+    const v = !title.trim() ? 'กรุณาใส่ชื่อ' : !imageUrl ? 'กรุณาใส่รูป' : !imageOk ? 'ลิงก์รูปต้องขึ้นต้นด้วย https://' : when.error();
     setErr(v);
     if (v) return;
     setBusy(true);
@@ -323,11 +324,7 @@ function BannerForm({
           ชื่อ <span className="hint">ใช้ในหน้านี้และเป็นข้อความแทนรูป</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
-        <label className="field">
-          ลิงก์รูป <span className="hint">https:// สัดส่วน 2:1 (เช่น 1200×600)</span>
-          <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
-        </label>
-        {imageOk && <img className="preview banner-preview" src={imageUrl} alt="" />}
+        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 2:1 (เช่น 1600×800)" wide />
         <label className="field">
           แตะแล้วไปที่ <span className="hint">แคมเปญที่ปิดแล้ว แบนเนอร์จะหายเอง</span>
           <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>

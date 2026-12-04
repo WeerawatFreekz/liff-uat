@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,14 +161,6 @@ func (s *Server) adminListCampaigns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func validImageURL(u string) bool {
-	if u == "" {
-		return true
-	}
-	p, err := url.Parse(u)
-	return err == nil && p.Scheme == "https" && p.Host != ""
-}
-
 // PATCH /v1/admin/workspaces/{ws}/campaigns/{id}
 //
 // Text, image, closing time, status and how the code is shown can change at
@@ -201,8 +192,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	case in.Title != nil && strings.TrimSpace(*in.Title) == "":
 		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่ชื่อแคมเปญ")
 		return
-	case in.ImageURL != nil && !validImageURL(*in.ImageURL):
-		writeErr(w, http.StatusBadRequest, "bad_request", "ลิงก์รูปต้องขึ้นต้นด้วย https://")
+	case in.ImageURL != nil && !s.validImageURL(*in.ImageURL):
+		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())
 		return
 	case in.Capacity != nil && *in.Capacity <= 0:
 		writeErr(w, http.StatusBadRequest, "bad_request", "จำนวนสิทธิ์ต้องมากกว่า 0")

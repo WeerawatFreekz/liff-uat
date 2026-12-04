@@ -16,6 +16,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/httpapi"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/migrate"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
@@ -28,9 +29,17 @@ func main() {
 	invite := flag.String("admin-invite", "", "create an admin console account and print its setup link")
 	reset := flag.String("admin-reset", "", "wipe an admin's password and authenticator and print a new setup link")
 	disable := flag.String("admin-disable", "", "block an admin account and sign it out everywhere")
+	importImages := flag.Bool("images-import", false, "copy campaign and banner pictures that are links to other sites into the R2 bucket")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
+	}
+	if *importImages {
+		if err := imagesImport(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	for action, email := range map[string]string{"invite": *invite, "reset": *reset, "disable": *disable} {
 		if email == "" {
@@ -125,6 +134,10 @@ func run(log *slog.Logger) error {
 		AdminToken:  cfg.AdminToken,
 		AdminSealer: sealer,
 		AdminIssuer: cfg.AdminIssuer,
+		Images:      imageStore(cfg),
+	}
+	if api.Images != nil {
+		log.Info("image uploads", "bucket", cfg.R2Bucket, "url", cfg.ImageURL)
 	}
 
 	srv := &http.Server{
@@ -155,6 +168,18 @@ func run(log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// imageStore is the R2 bucket for uploads, or nil when it is not set up.
+func imageStore(cfg config.Config) *images.Store {
+	if cfg.R2Bucket == "" {
+		return nil
+	}
+	return &images.Store{
+		Endpoint: cfg.R2Endpoint(), Bucket: cfg.R2Bucket,
+		AccessKey: cfg.R2AccessKey, SecretKey: cfg.R2SecretKey,
+		PublicURL: cfg.ImageURL, Client: &http.Client{Timeout: 30 * time.Second},
+	}
 }
 
 func probe() int {

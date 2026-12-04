@@ -14,6 +14,7 @@ import (
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 )
@@ -33,7 +34,8 @@ type Server struct {
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
-	AdminIssuer  string // name shown in the authenticator app
+	AdminIssuer  string        // name shown in the authenticator app
+	Images       *images.Store // image uploads; nil = off (admins paste image links)
 
 	campaigns rowCache
 	home      homeCache
@@ -72,6 +74,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.requireAdmin(s.adminUpdateCampaign))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.requireAdmin(s.adminClaims))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/codes", s.requireAdmin(s.adminCampaignCodes))
+	mux.HandleFunc("POST /v1/admin/images", s.requireAdmin(s.adminUploadImage))
 	mux.HandleFunc("GET /v1/admin/home", s.requireAdmin(s.adminHome))
 	mux.HandleFunc("POST /v1/admin/home/banners", s.requireAdmin(s.adminSaveBanner))
 	mux.HandleFunc("PATCH /v1/admin/home/banners/{id}", s.requireAdmin(s.adminSaveBanner))

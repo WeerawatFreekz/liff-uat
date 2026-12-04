@@ -205,6 +205,43 @@ for p in $(pgrep -P $(cat /run/nginx.pid)); do grep 'open files' /proc/$p/limits
 - Caddy ที่ 256M ชนเพดาน RAM เมื่อมีคนกดพร้อมกันเกิน ~1,000 connection (รอบ 20k รอบแรกได้ 502 ไป 1,427 ครั้ง) ใช้ 512M
 - ที่ 20k เครื่องเหลือ CPU ว่างไม่ถึง 10% ถ้าต้องการเร็วกว่านี้ ทางถัดไปคือให้ nginx ส่งตรงไป API (ไม่ผ่าน Caddy) หรือเครื่องใหญ่ขึ้น
 
+## รูปภาพ (Cloudflare R2)
+
+Admin อัปโหลดรูปแคมเปญ / แบนเนอร์ได้เอง รูปเก็บใน R2 และส่งให้ผู้ใช้ผ่าน CDN ของ Cloudflare (ไม่ผ่าน Caddy ของเครื่องนี้)
+
+- API แปลงทุกรูปใหม่ก่อนเก็บ: รับ JPG / PNG / GIF / WebP ไม่เกิน 8 MB, ย่อด้านยาวไม่เกิน 1600 px, ลบ EXIF / GPS, เป็น JPEG (PNG ถ้ามีพื้นใส)
+- ชื่อไฟล์เป็น hash ของเนื้อรูป (`/i/<hash>.jpg`) ตั้ง cache 1 ปี รูปเดิมอัปซ้ำได้ที่อยู่เดิม
+- เมื่อเปิดใช้แล้ว API รับเฉพาะรูปจากโดเมนรูปของเรา (ลิงก์เว็บอื่นถูกปฏิเสธ)
+
+**ตั้งค่า (ครั้งเดียว)**
+
+1. Cloudflare > R2 > สร้าง bucket (UAT `sluxpop-img-uat`, Prod `sluxpop-img` แยกกัน) location hint APAC, ไม่เปิด `r2.dev`
+2. Bucket > Settings > Custom Domains: ผูก `img-uat.sluxpop.com` (ระเบียนนี้เป็นเมฆสีส้มได้ ตัวอื่นเป็น DNS only)
+3. R2 > Manage API tokens > Create: **Object Read & Write**, เลือกเฉพาะ bucket นี้ จด Access Key ID / Secret (แสดงครั้งเดียว)
+4. ใส่ใน `.env` บน server (secret ห้ามส่งในแชท / commit):
+   ```bash
+   cd /opt/platform
+   read -rsp "R2 Access Key ID: " A; echo; read -rsp "R2 Secret: " S; echo
+   sed -i '/^R2_ACCESS_KEY_ID=/d;/^R2_SECRET_ACCESS_KEY=/d' .env
+   printf 'R2_ACCESS_KEY_ID=%s
+R2_SECRET_ACCESS_KEY=%s
+' "$A" "$S" >> .env; unset A S
+   cat >> .env <<'X'
+   R2_ACCOUNT_ID=<Account ID ใน URL ของ dashboard>
+   R2_BUCKET=sluxpop-img-uat
+   IMAGE_PUBLIC_URL=https://img-uat.sluxpop.com
+   X
+   docker compose up -d --build api admin
+   docker compose logs --tail 5 api | grep "image uploads"
+   ```
+5. ย้ายรูปเก่าที่เป็นลิงก์เว็บอื่นเข้า bucket (รันซ้ำได้ ตัวที่ย้ายแล้วจะข้าม):
+   `docker compose exec api /app/api -images-import`
+6. เมื่อไม่มีลิงก์เว็บอื่นเหลือ ให้ CSP รับรูปจากโดเมนเราอย่างเดียว:
+   `echo 'IMG_SRC=https://img-uat.sluxpop.com' >> .env && docker compose up -d caddy`
+   (LIFF ยังรับรูปโปรไฟล์ LINE จาก `*.line-scdn.net` เสมอ)
+
+ปิดการอัปโหลด: ลบ `R2_BUCKET` ออกจาก `.env` แล้ว `docker compose up -d api` Admin จะกลับไปใส่ลิงก์รูปเหมือนเดิม
+
 ## อัปเดตเวอร์ชัน
 
 ```bash

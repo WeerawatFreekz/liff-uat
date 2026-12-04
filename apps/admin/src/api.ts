@@ -155,6 +155,7 @@ export interface Me {
   email: string;
   viaToken: boolean;
   recoveryCodesLeft?: number;
+  imageUploads?: boolean; // the server stores uploaded pictures (R2)
 }
 
 export const auth = {
@@ -193,6 +194,7 @@ export const api = {
   homeShelf: (id: string | null, body: Record<string, unknown>) =>
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
+  uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
   homeStats: (id: string, days: number) => call<HomeStat[]>('GET', `/home/stats/${id}?days=${days}`),
 };
 

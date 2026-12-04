@@ -137,7 +137,7 @@
 - [ ] 🔴 สร้าง Turnstile widget ใน Cloudflare, ใส่ key ใน `.env` บน server แล้วทดสอบใน LINE จริงทั้ง iOS และ Android
 - [ ] 🟡 ระบุ Cloudflare Turnstile ในนโยบายความเป็นส่วนตัว
 - [x] 🟡 Security scan ฝั่ง LIFF (npm audit, อ่านโค้ด, ZAP baseline, TLS): FAIL 0 — ผลและวิธีรันซ้ำใน [security-liff.md](security-liff.md)
-- [ ] 🟡 ซ่อนเวอร์ชัน nginx บน server: `server_tokens off;` ใน `/etc/nginx/nginx.conf` (ZAP เตือน)
+- [x] 🟡 ซ่อนเวอร์ชัน nginx บน server: `server_tokens off;` ใน `/etc/nginx/nginx.conf` (ZAP เตือน)
 - [ ] 🟡 ตอนทดสอบใน LINE จริง: ดู console ว่าไม่มี CSP error (LIFF SDK มี `eval` ใน iframe)
 - [ ] 🟡 Security scan ฝั่ง API และ Admin (govulncheck, gosec, Trivy, ZAP baseline ของ admin-uat)
 - [ ] 🟡 ทำ VA scan ระดับ server / pentest ก่อนเปิดใช้จริง (แจ้ง Apices ก่อน เพราะอยู่เครื่องเดียวกัน)

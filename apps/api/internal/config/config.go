@@ -28,11 +28,13 @@ type Config struct {
 	AdminIssuer   string // name shown in authenticator apps
 
 	// OTP delivery: console (logs the code, UAT only) |
-	// thaibulksms-otp (OTP Manager App Key/Secret) | thaibulksms-sms (SMS API key)
+	// thaibulksms-otp (OTP Manager App Key/Secret) | thaibulksms-sms (SMS API key) |
+	// boostsms-otp (BoostSMS OTP API) | boostsms-sms (BoostSMS SMS API + sender name)
 	OTPProvider  string
 	OTPFixedCode string // test only, console provider: every OTP is this code
 
 	SMSKey, SMSSecret, SMSSender string // ThaiBulkSMS credentials (backend .env only)
+	BoostKey, BoostSender        string // BoostSMS API key and sender name (backend .env only)
 
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
@@ -56,6 +58,8 @@ func Load() (Config, error) {
 		SMSKey:          os.Getenv("THAIBULKSMS_KEY"),
 		SMSSecret:       os.Getenv("THAIBULKSMS_SECRET"),
 		SMSSender:       os.Getenv("THAIBULKSMS_SENDER"),
+		BoostKey:        os.Getenv("BOOSTSMS_API_KEY"),
+		BoostSender:     os.Getenv("BOOSTSMS_SENDER"),
 		ShutdownTimeout: 15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {
@@ -92,6 +96,13 @@ func Load() (Config, error) {
 		}
 		if c.OTPProvider == "thaibulksms-sms" && c.SMSSender == "" {
 			return c, fmt.Errorf("OTP_PROVIDER=thaibulksms-sms needs THAIBULKSMS_SENDER (an approved sender name)")
+		}
+	case "boostsms-otp", "boostsms-sms":
+		if c.BoostKey == "" {
+			return c, fmt.Errorf("OTP_PROVIDER=%s needs BOOSTSMS_API_KEY", c.OTPProvider)
+		}
+		if c.OTPProvider == "boostsms-sms" && c.BoostSender == "" {
+			return c, fmt.Errorf("OTP_PROVIDER=boostsms-sms needs BOOSTSMS_SENDER (an approved sender name)")
 		}
 	default:
 		return c, fmt.Errorf("unknown OTP_PROVIDER %q", c.OTPProvider)

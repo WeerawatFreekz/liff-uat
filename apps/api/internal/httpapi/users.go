@@ -161,6 +161,11 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 	if s.OTP.Remote != nil {
 		token, r, err := s.OTP.Remote.Request(ctx, e164)
 		ref = r
+		if errors.Is(err, phone.ErrRateLimited) {
+			s.Log.Warn("request otp", "err", err, "to", phone.Mask(e164))
+			writeErr(w, http.StatusTooManyRequests, "otp_rate_limited", "ขอรหัสบ่อยเกินไป กรุณารอ 10 นาทีแล้วลองใหม่")
+			return
+		}
 		if err != nil {
 			s.Redis.Del(ctx, cdKey)
 			s.Log.Error("request otp", "err", err, "to", phone.Mask(e164))
@@ -174,7 +179,8 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 			s.internal(w, "otp code", err)
 			return
 		}
-		msg := fmt.Sprintf("รหัส OTP ของคุณคือ %s (หมดอายุใน 5 นาที) ห้ามบอกรหัสนี้กับผู้อื่น", code)
+		// Short on purpose: a Thai SMS holds 70 characters; longer costs 2 credits.
+		msg := fmt.Sprintf("รหัส OTP: %s ใช้ได้ 5 นาที ห้ามบอกผู้อื่น", code)
 		if err := s.OTP.SMS.Send(ctx, e164, msg); err != nil {
 			s.Redis.Del(ctx, cdKey)
 			s.Log.Error("send sms", "err", err, "to", phone.Mask(e164))

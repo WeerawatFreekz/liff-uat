@@ -90,7 +90,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	otp, err := phone.NewProvider(cfg.OTPProvider, cfg.SMSKey, cfg.SMSSecret, cfg.SMSSender, log)
+	otp, err := phone.NewProvider(cfg.OTPProvider, phone.Credentials{
+		TBSKey: cfg.SMSKey, TBSSecret: cfg.SMSSecret, TBSSender: cfg.SMSSender,
+		BoostKey: cfg.BoostKey, BoostSender: cfg.BoostSender,
+	}, log)
 	if err != nil {
 		return err
 	}

@@ -141,14 +141,24 @@ type Provider struct {
 	Remote Remote
 }
 
-func NewProvider(name, key, secret, sender string, log *slog.Logger) (Provider, error) {
+// Credentials holds every provider's settings; only the chosen one's are used.
+type Credentials struct {
+	TBSKey, TBSSecret, TBSSender string
+	BoostKey, BoostSender        string
+}
+
+func NewProvider(name string, c Credentials, log *slog.Logger) (Provider, error) {
 	switch name {
 	case "", "console":
 		return Provider{SMS: ConsoleSender{Log: log}}, nil
 	case "thaibulksms-otp":
-		return Provider{Remote: ThaiBulkOTP{Key: key, Secret: secret}}, nil
+		return Provider{Remote: ThaiBulkOTP{Key: c.TBSKey, Secret: c.TBSSecret}}, nil
 	case "thaibulksms-sms":
-		return Provider{SMS: ThaiBulkSMS{Key: key, Secret: secret, Sender: sender}}, nil
+		return Provider{SMS: ThaiBulkSMS{Key: c.TBSKey, Secret: c.TBSSecret, Sender: c.TBSSender}}, nil
+	case "boostsms-otp":
+		return Provider{Remote: NewBoostOTP(c.BoostKey)}, nil
+	case "boostsms-sms":
+		return Provider{SMS: NewBoostSMS(c.BoostKey, c.BoostSender)}, nil
 	default:
 		return Provider{}, fmt.Errorf("unknown OTP_PROVIDER %q", name)
 	}

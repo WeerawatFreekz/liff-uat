@@ -139,7 +139,8 @@
 - [x] 🟡 Security scan ฝั่ง LIFF (npm audit, อ่านโค้ด, ZAP baseline, TLS): FAIL 0 — ผลและวิธีรันซ้ำใน [security-liff.md](security-liff.md)
 - [x] 🟡 ซ่อนเวอร์ชัน nginx บน server: `server_tokens off;` ใน `/etc/nginx/nginx.conf` (ZAP เตือน)
 - [ ] 🟡 ตอนทดสอบใน LINE จริง: ดู console ว่าไม่มี CSP error (LIFF SDK มี `eval` ใน iframe)
-- [ ] 🟡 Security scan ฝั่ง API และ Admin (govulncheck, gosec, Trivy, ZAP baseline ของ admin-uat)
+- [x] 🟡 Security scan ฝั่ง API และ Admin (govulncheck, gosec, npm audit, Trivy, ZAP baseline): แก้ 4 จุด — [security-api-admin.md](security-api-admin.md)
+- [ ] 🟡 Build ใหม่บน server ด้วย `docker compose build --pull` เป็นประจำ (ได้ Go / Alpine ตัวที่แก้ช่องโหว่แล้ว) และ `docker compose pull` ทุกเดือน
 - [ ] 🟡 ทำ VA scan ระดับ server / pentest ก่อนเปิดใช้จริง (แจ้ง Apices ก่อน เพราะอยู่เครื่องเดียวกัน)
 - [ ] 🟢 แยก production ออกจากเครื่อง playground ที่รัน apices อยู่
 - [ ] 🟢 Dependabot / อัปเดต dependency เป็นประจำ

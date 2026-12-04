@@ -365,7 +365,12 @@ func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
 // POST /v1/admin/auth/logout
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(adminCookie); err == nil {
-		s.DB.Exec(r.Context(), `UPDATE admin_sessions SET revoked_at = now() WHERE id_hash = $1`, adminauth.HashToken(c.Value)) //nolint:errcheck
+		// A session that is not revoked stays usable by anyone holding the
+		// cookie, so a failure here must not look like a successful logout.
+		if _, err := s.DB.Exec(r.Context(), `UPDATE admin_sessions SET revoked_at = now() WHERE id_hash = $1`, adminauth.HashToken(c.Value)); err != nil {
+			s.internal(w, "logout", err)
+			return
+		}
 	}
 	s.auditAs(r, "logout", "", nil)
 	clearAdminCookie(w)
@@ -377,7 +382,7 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 
 type setupPending struct {
 	PasswordHash string `json:"p"`
-	Secret       string `json:"s"` // base32
+	SecretEnc    []byte `json:"e"` // TOTP secret sealed with DATA_KEY, like the stored one
 }
 
 // setupAdmin returns the admin the setup token belongs to, if it is unused and unexpired.
@@ -437,12 +442,17 @@ func (s *Server) adminSetupStart(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "hash password", err)
 		return
 	}
-	_, secretB32, err := adminauth.NewTOTPSecret()
+	secretRaw, secretB32, err := adminauth.NewTOTPSecret()
 	if err != nil {
 		s.internal(w, "totp secret", err)
 		return
 	}
-	raw, _ := json.Marshal(setupPending{PasswordHash: pwHash, Secret: secretB32})
+	sealed, err := s.AdminSealer.Seal(secretRaw)
+	if err != nil {
+		s.internal(w, "seal totp", err)
+		return
+	}
+	raw, _ := json.Marshal(setupPending{PasswordHash: pwHash, SecretEnc: sealed})
 	key := "adm:setup:" + hex.EncodeToString(adminauth.HashToken(in.Token))
 	if err := s.Redis.Set(r.Context(), key, raw, adminSetupTTL).Err(); err != nil {
 		s.internal(w, "setup store", err)
@@ -484,9 +494,10 @@ func (s *Server) adminSetupFinish(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "setup decode", err)
 		return
 	}
-	secret, err := adminauth.DecodeSecret(p.Secret)
+	secret, err := s.AdminSealer.Open(p.SecretEnc)
 	if err != nil {
-		s.internal(w, "setup secret", err)
+		// Also a setup started before this change (old format): start again.
+		writeErr(w, http.StatusBadRequest, "setup_expired", "หมดเวลา กรุณาเริ่มตั้งรหัสผ่านใหม่")
 		return
 	}
 	step, valid := adminauth.VerifyTOTP(secret, in.Code, time.Now(), 0)

@@ -9,6 +9,7 @@ import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import './style.css';
+import noImage from './no-image.svg';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
 const app = document.getElementById('app');
@@ -88,6 +89,16 @@ function safeImage(url) {
   } catch {
     return null;
   }
+}
+
+// pic shows a picture, or the "no picture" image when there is no link or
+// the link does not load (deleted file, broken host, blocked by CSP).
+function pic(url, props = {}) {
+  const el = h('img', { alt: '', ...props, src: safeImage(url) || noImage });
+  el.addEventListener('error', () => {
+    if (el.src !== noImage && !el.src.endsWith('no-image.svg')) el.src = noImage;
+  });
+  return el;
 }
 
 // ---------------------------------------------------------------------------
@@ -420,7 +431,7 @@ async function campaignView() {
 
   render(
     topbar(campaignBack()),
-    img ? h('img', { class: 'hero', src: img, alt: '' }) : null,
+    pic(img, { class: 'hero' }),
     h(
       'section',
       { class: 'card stack' },
@@ -548,7 +559,7 @@ async function walletView() {
         return h(
           'button',
           { class: `ticket ${it.state}`, type: 'button', onclick: () => couponView(it) },
-          img ? h('img', { src: img, alt: '' }) : h('div', { class: 'ph' }, '🎟'),
+          pic(img),
           h(
             'div',
             { class: 'body' },
@@ -678,7 +689,7 @@ function codeCard(code, display = 'all', source = 'random') {
 function couponView(it) {
   const img = safeImage(it.imageUrl);
   const head = [
-    img ? h('img', { class: 'hero', src: img, alt: '' }) : null,
+    pic(img, { class: 'hero' }),
     h(
       'section',
       { class: 'card stack' },
@@ -872,7 +883,7 @@ function bannerCarousel(banners) {
             }
           : null,
       },
-      img ? h('img', { src: img, alt: b.title, loading: i === 0 ? 'eager' : 'lazy', decoding: 'async' }) : null,
+      pic(img, { alt: b.title, loading: i === 0 ? 'eager' : 'lazy', decoding: 'async' }),
     );
     track.append(slide);
     watchSeen(slide, 'banner', b.id);
@@ -919,7 +930,7 @@ function homeCard(c, shelf, i) {
         openCampaign(c.id);
       },
     },
-    img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'ph' }, '🎁'),
+    pic(img, { loading: 'lazy', decoding: 'async' }),
     shelf.kind === 'popular' && i < 10 ? h('span', { class: `rank${i < 3 ? ' top' : ''}` }, `#${i + 1}`) : null,
     h(
       'div',
@@ -1027,7 +1038,7 @@ function resultCard(c, q) {
         openCampaign(c.id, 'search');
       },
     },
-    img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'ph' }, '🎁'),
+    pic(img, { loading: 'lazy', decoding: 'async' }),
     h(
       'div',
       { class: 'body' },

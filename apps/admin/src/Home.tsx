@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ImageField } from './ImageField';
+import { noImage, noImageOnError } from './noImage';
 
 const num = (n: number) => n.toLocaleString('th-TH');
 const fmt = (iso: string) =>
@@ -145,7 +146,7 @@ export function HomeAdmin({
             <div className="list">
               {data.banners.map((b) => (
                 <div key={b.id} className={`item banner-item${live(b) ? '' : ' dim'}`}>
-                  <img className="thumb wide" src={b.imageUrl} alt="" />
+                  <img className="thumb wide" src={b.imageUrl || noImage} alt="" onError={noImageOnError} />
                   <div className="grow">
                     <div className="title">{b.title}</div>
                     <div className="muted small">

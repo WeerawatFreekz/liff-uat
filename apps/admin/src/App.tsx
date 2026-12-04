@@ -18,6 +18,7 @@ import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
+import { noImage, noImageOnError } from './noImage';
 
 type View =
   | { name: 'list' }
@@ -221,7 +222,7 @@ function CampaignList({
           const pct = Math.min(100, (c.granted / c.capacity) * 100);
           return (
             <div className="item" key={c.id}>
-              {c.imageUrl ? <img className="thumb" src={c.imageUrl} alt="" /> : <div className="thumb">🎟</div>}
+              <img className="thumb" src={c.imageUrl || noImage} alt="" onError={noImageOnError} />
               <div className="grow">
                 <div className="row">
                   <span className={`pill ${c.phase}`}>{phaseLabel[c.phase]}</span>

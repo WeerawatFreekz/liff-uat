@@ -56,6 +56,16 @@ func TestSearchBasics(t *testing.T) {
 	if r.Keyboard != "นวด" {
 		t.Errorf("keyboard: %q", r.Keyboard)
 	}
+	// No space between a known word and another: "กาแฟ" + "เย็น" must not
+	// rank every coffee the same; the rest of the text counts on its own.
+	cs := NewSnapshot(append(docs(),
+		&Doc{ID: "hot", Title: "กาแฟร้อน ลด 10%", Shop: "ร้านอุ่น", OpensAt: time.Now().Add(-time.Hour), ClosesAt: time.Now().Add(time.Hour)},
+		&Doc{ID: "iced", Title: "อเมริกาโน่เย็น 1 แถม 1", Shop: "ร้านเย็นใจ", OpensAt: time.Now().Add(-time.Hour), ClosesAt: time.Now().Add(time.Hour)}),
+		[][]string{{"กาแฟ", "coffee", "อเมริกาโน่"}}, nil)
+	first(t, cs, Query{Text: "กาแฟเย็นๆ"}, "iced")
+	if got := cs.leftovers("กาแฟ"); got != nil {
+		t.Errorf("leftovers of the word itself: %v", got)
+	}
 	if r := s.Search(Query{Text: "รถยนต์"}); len(r.Hits) != 0 {
 		t.Errorf("unrelated text found %v", ids(r))
 	}

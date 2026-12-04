@@ -321,6 +321,11 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 			}
 		}
 		out = append(out, g)
+		// Two words typed without a space, one of them a known word:
+		// "อาหารคลีน" also looks for "คลีน" on its own.
+		for _, rest := range s.leftovers(w) {
+			out = append(out, []variant{{text: rest, w: 1, fuzz: true}})
+		}
 	}
 	if hint != nil && len(out) > 0 {
 		for _, r := range hint.Related {
@@ -339,6 +344,36 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 		res.Words = append(res.Words, w)
 	}
 	sort.Strings(res.Words)
+	return out
+}
+
+// leftovers: what is left of a one-word text around a synonym-group word
+// inside it (3+ letters each, like the rule in synonymsOf), so "อาหารคลีน"
+// gives "คลีน". Nothing when the text is that word or has spaces.
+func (s *Snapshot) leftovers(text string) []string {
+	ct := compact(text)
+	if ct != Normalize(text) {
+		return nil // has spaces: words are already separate
+	}
+	var best string
+	for _, g := range s.synonyms {
+		for _, w := range g {
+			cw := compact(w)
+			if cw != ct && utf8.RuneCountInString(cw) >= 3 && strings.Contains(ct, cw) &&
+				utf8.RuneCountInString(cw) > utf8.RuneCountInString(best) {
+				best = cw
+			}
+		}
+	}
+	if best == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.SplitN(ct, best, 2) {
+		if utf8.RuneCountInString(part) >= 3 {
+			out = append(out, part)
+		}
+	}
 	return out
 }
 

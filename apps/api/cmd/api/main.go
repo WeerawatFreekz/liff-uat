@@ -31,9 +31,18 @@ func main() {
 	reset := flag.String("admin-reset", "", "wipe an admin's password and authenticator and print a new setup link")
 	disable := flag.String("admin-disable", "", "block an admin account and sign it out everywhere")
 	importImages := flag.Bool("images-import", false, "copy campaign and banner pictures that are links to other sites into the R2 bucket")
+	seedDemo := flag.Bool("seed-demo", false, "create (or recreate) the demo shops and campaigns for showing search")
+	removeDemo := flag.Bool("remove-demo", false, "delete the demo shops and campaigns")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
+	}
+	if *seedDemo || *removeDemo {
+		if err := demoCLI(*removeDemo); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	if *importImages {
 		if err := imagesImport(); err != nil {

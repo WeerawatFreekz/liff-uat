@@ -17,6 +17,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
 type Server struct {
@@ -34,11 +35,14 @@ type Server struct {
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
-	AdminIssuer  string        // name shown in the authenticator app
-	Images       *images.Store // image uploads; nil = off (admins paste image links)
+	AdminIssuer  string              // name shown in the authenticator app
+	Images       *images.Store       // image uploads; nil = off (admins paste image links)
+	Embed        *search.Embedder    // search by meaning; nil = off
+	Interpreter  *search.Interpreter // Typhoon reads long search texts; nil = off
 
 	campaigns rowCache
 	home      homeCache
+	search    searchCache
 }
 
 func (s *Server) Routes() http.Handler {
@@ -58,6 +62,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
 	mux.HandleFunc("GET /v1/home", s.requireUser(s.homeFeed))
 	mux.HandleFunc("POST /v1/home/events", s.requireUser(s.homeEvents))
+	mux.HandleFunc("GET /v1/search", s.requireUser(s.searchCampaigns))
+	mux.HandleFunc("GET /v1/search/suggest", s.requireUser(s.searchSuggest))
+	mux.HandleFunc("POST /v1/search/click", s.requireUser(s.searchClick))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
 
@@ -82,6 +89,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/home/shelves/{id}", s.requireAdmin(s.adminSaveShelf))
 	mux.HandleFunc("DELETE /v1/admin/home/{kind}/{id}", s.requireAdmin(s.adminDeleteHomeItem))
 	mux.HandleFunc("GET /v1/admin/home/stats/{id}", s.requireAdmin(s.adminHomeStats))
+	mux.HandleFunc("GET /v1/admin/search", s.requireAdmin(s.adminSearch))
+	mux.HandleFunc("POST /v1/admin/search/synonyms", s.requireAdmin(s.adminSaveSynonyms))
+	mux.HandleFunc("PATCH /v1/admin/search/synonyms/{id}", s.requireAdmin(s.adminSaveSynonyms))
+	mux.HandleFunc("DELETE /v1/admin/search/synonyms/{id}", s.requireAdmin(s.adminDeleteSynonyms))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.requireAdmin(s.adminUpdateWorkspace))
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/claims/{claim}/redeem", s.requireAdmin(s.adminSetRedeemed))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/claims/{claim}/events", s.requireAdmin(s.adminRedeemEvents))

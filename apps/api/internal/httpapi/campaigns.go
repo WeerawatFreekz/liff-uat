@@ -241,6 +241,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		ShowOnHome    *bool     `json:"showOnHome"` // default true
 		Category      string    `json:"category"`
 		ClaimMode     string    `json:"claimMode"` // queue (default) | instant
+		Tags          []string  `json:"tags"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -287,6 +288,14 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
 		return
 	}
+	tags, msg := cleanWords(in.Tags, 10)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "แท็ก: "+msg)
+		return
+	}
+	if tags == nil {
+		tags = []string{}
+	}
 	if in.ClaimMode == "" {
 		in.ClaimMode = "queue"
 	}
@@ -325,10 +334,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17) RETURNING id::text`,
+			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode,
+			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
 		).Scan(&id); err != nil {
 			return err
 		}
@@ -343,6 +352,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.home.forget()
+	s.search.forget()
 	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status,
 		"codeMode": mode, "claimMode": in.ClaimMode})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})

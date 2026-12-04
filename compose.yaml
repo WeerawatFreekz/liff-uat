@@ -69,6 +69,11 @@ services:
       R2_BUCKET: ${R2_BUCKET:-}
       R2_ENDPOINT: ${R2_ENDPOINT:-}          # tests only (S3 stand-in); empty = the account's R2 address
       IMAGE_PUBLIC_URL: ${IMAGE_PUBLIC_URL:-}
+      EMBED_URL: ${EMBED_URL:-}              # search by meaning: http://embed/v1 with the "search" profile; empty = off
+      EMBED_MODEL: ${EMBED_MODEL:-BAAI/bge-m3}
+      TYPHOON_API_KEY: ${TYPHOON_API_KEY:-}  # long search texts read by Typhoon; empty = off
+      TYPHOON_MODEL: ${TYPHOON_MODEL:-typhoon-v2.5-30b-a3b-instruct}
+      TYPHOON_URL: ${TYPHOON_URL:-https://api.opentyphoon.ai/v1}
       OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
       AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-}
     healthcheck:
@@ -216,8 +221,29 @@ services:
       resources:
         limits: { cpus: "${REDIS_CPUS:-0.50}", memory: "${REDIS_MEM_LIMIT:-384M}" }
 
+  # Search by meaning: BGE-M3 (understands Thai) on our own server, so
+  # campaign texts and what people search stay here. Only started with
+  # `--profile search` (needs about 2.5 GB of memory); then set
+  # EMBED_URL=http://embed/v1. The model (~2.3 GB) is downloaded once into
+  # the embed_models volume, through the "models" network.
+  embed:
+    <<: *restart
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    profiles: ["search"]
+    # Small batches: memory stays near the model's own size. Campaign texts are
+    # short (title, shop, tags, 800 letters of description).
+    command: ["--model-id", "${EMBED_MODEL:-BAAI/bge-m3}", "--port", "80", "--max-client-batch-size", "32",
+              "--max-batch-tokens", "1024", "--auto-truncate"]
+    volumes:
+      - embed_models:/data
+    networks: [backend, models]
+    deploy:
+      resources:
+        limits: { cpus: "${EMBED_CPUS:-2.0}", memory: "${EMBED_MEM_LIMIT:-3G}" }
+
 networks:
   edge: {}
+  models: {}         # internet for downloading the embedding model only
   backend:
     internal: true   # no route to the internet; DB and Redis stay private
 
@@ -226,3 +252,4 @@ volumes:
   caddy_config: {}
   pg_data: {}
   redis_data: {}
+  embed_models: {}

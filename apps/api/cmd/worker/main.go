@@ -8,14 +8,17 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
 func main() {
@@ -50,6 +53,12 @@ func run(log *slog.Logger) error {
 	log.Info("worker started", "owner", owner)
 	// "For you" shelf: turns page views into related-campaign scores.
 	go (&recs.Covisit{R: rdb, Consumer: owner, OnError: func(err error) { log.Warn("covisit", "err", err) }}).Run(ctx)
+	// Search by meaning: embeds new and changed campaigns.
+	if cfg.EmbedURL != "" {
+		emb := &search.Embedder{URL: cfg.EmbedURL, Model: cfg.EmbedModel, Client: &http.Client{Timeout: 2 * time.Minute}}
+		go (&search.EmbedJob{DB: db, Embed: emb, Log: log}).Run(ctx)
+		log.Info("embedding campaigns", "model", cfg.EmbedModel)
+	}
 	(&queue.Processor{Q: &queue.Queue{R: rdb}, DB: db, Log: log, Owner: owner}).Run(ctx)
 	log.Info("worker shutting down")
 	return nil

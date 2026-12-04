@@ -21,6 +21,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
 func main() {
@@ -135,6 +136,15 @@ func run(log *slog.Logger) error {
 		AdminSealer: sealer,
 		AdminIssuer: cfg.AdminIssuer,
 		Images:      imageStore(cfg),
+		Embed:       embedder(cfg),
+	}
+	if cfg.TyphoonKey != "" {
+		api.Interpreter = &search.Interpreter{URL: cfg.TyphoonURL, Key: cfg.TyphoonKey, Model: cfg.TyphoonModel,
+			Client: &http.Client{Timeout: 5 * time.Second}}
+		log.Info("search: long texts read by Typhoon", "model", cfg.TyphoonModel)
+	}
+	if api.Embed != nil {
+		log.Info("search: by meaning", "model", cfg.EmbedModel)
 	}
 	if api.Images != nil {
 		log.Info("image uploads", "bucket", cfg.R2Bucket, "url", cfg.ImageURL)
@@ -197,4 +207,12 @@ func probe() int {
 		return 1
 	}
 	return 0
+}
+
+// embedder: the embeddings service for search by meaning; nil = off.
+func embedder(cfg config.Config) *search.Embedder {
+	if cfg.EmbedURL == "" {
+		return nil
+	}
+	return &search.Embedder{URL: cfg.EmbedURL, Model: cfg.EmbedModel, Client: &http.Client{Timeout: 30 * time.Second}}
 }

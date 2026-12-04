@@ -242,6 +242,44 @@ R2_SECRET_ACCESS_KEY=%s
 
 ปิดการอัปโหลด: ลบ `R2_BUCKET` ออกจาก `.env` แล้ว `docker compose up -d api` Admin จะกลับไปใส่ลิงก์รูปเหมือนเดิม
 
+## ค้นหาคูปอง (LIFF)
+
+ค้นหาใช้งานได้ทันทีหลัง deploy แบบไม่ต้องตั้งค่าอะไรเพิ่ม และมีครบสามอย่างนี้:
+- พิมพ์ผิดเล็กน้อยก็เจอ
+- ลืมเปลี่ยนภาษาแป้นพิมพ์ก็เจอ (`o;f` = นวด)
+- ค้นด้วยคำพ้องความหมายได้ (แก้คำพ้องได้ที่หน้า "การค้นหา" ใน Admin)
+
+เปิดเพิ่มได้อีก 2 ส่วน ทั้งสองส่วนไม่บังคับ:
+
+**1. ค้นตามความหมาย (BGE-M3 บนเครื่องเรา):** ต้องมี RAM ว่างอย่างน้อย 3 GB ก่อนเปิด ดูได้ด้วย `free -h`
+
+```bash
+cd /opt/platform
+echo 'COMPOSE_PROFILES=search' >> .env          # ให้ docker compose รวม service embed ทุกครั้ง
+echo 'EMBED_URL=http://embed/v1' >> .env
+docker compose up -d embed                      # ครั้งแรกจะดาวน์โหลดโมเดล ~2.3 GB
+docker compose logs -f embed                    # รอจนขึ้น "Ready" แล้วกด Ctrl+C
+docker compose up -d api worker
+docker compose logs --tail 20 worker | grep -i embed   # ต้องเห็น "campaigns embedded"
+```
+
+**2. ให้ Typhoon อ่านประโยคยาว (เช่น "อยากผ่อนคลายหลังเลิกงาน"):**
+- ระบบส่งไปเฉพาะข้อความที่พิมพ์ค้น ไม่ส่งตัวตนลูกค้า
+- Typhoon แจ้งว่าเก็บข้อมูลการใช้งานไปปรับปรุงโมเดล ต้องเขียนเรื่องนี้ไว้ในนโยบายความเป็นส่วนตัวด้วย
+
+```bash
+cd /opt/platform
+read -rsp "Typhoon API key: " K; echo
+sed -i '/^TYPHOON_API_KEY=/d' .env && printf 'TYPHOON_API_KEY=%s
+' "$K" >> .env; unset K
+docker compose up -d api
+docker compose logs --tail 20 api | grep -i "search:"   # ต้องเห็น "long texts read by Typhoon"
+```
+
+**ปิดทั้งสองส่วน:** ลบ `EMBED_URL` / `TYPHOON_API_KEY` ออกจาก .env แล้วรัน `docker compose up -d api worker`
+- การค้นหายังทำงานต่อได้ เหลือแค่การค้นแบบตัวอักษร
+- ถ้า Typhoon ล่มหรือเกินโควตา (ฟรี 200 ครั้ง/นาที) ระบบจะค้นแบบปกติให้อัตโนมัติ
+
 ## อัปเดตเวอร์ชัน
 
 ```bash

@@ -43,6 +43,13 @@ type Config struct {
 	// ImageURL is the bucket's custom domain, e.g. https://img.example.com.
 	R2AccountID, R2AccessKey, R2SecretKey, R2Bucket, ImageURL string
 
+	// Search by meaning: any OpenAI-style embeddings service on our network
+	// (BGE-M3). Off when EMBED_URL is empty.
+	EmbedURL, EmbedModel string
+	// Long search texts are read by Typhoon first (OpenAI-style chat API).
+	// Off when TYPHOON_API_KEY is empty.
+	TyphoonURL, TyphoonKey, TyphoonModel string
+
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
 
@@ -75,6 +82,11 @@ func Load() (Config, error) {
 		R2SecretKey:       os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2Bucket:          os.Getenv("R2_BUCKET"),
 		ImageURL:          strings.TrimRight(os.Getenv("IMAGE_PUBLIC_URL"), "/"),
+		EmbedURL:          strings.TrimRight(os.Getenv("EMBED_URL"), "/"),
+		EmbedModel:        getenv("EMBED_MODEL", "BAAI/bge-m3"),
+		TyphoonURL:        strings.TrimRight(getenv("TYPHOON_URL", "https://api.opentyphoon.ai/v1"), "/"),
+		TyphoonKey:        os.Getenv("TYPHOON_API_KEY"),
+		TyphoonModel:      getenv("TYPHOON_MODEL", "typhoon-v2.5-30b-a3b-instruct"),
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {

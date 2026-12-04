@@ -14,6 +14,7 @@ import {
   categories,
 } from './api';
 import { Login, Setup } from './Auth';
+import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
@@ -23,7 +24,8 @@ type View =
   | { name: 'form'; campaign?: Campaign }
   | { name: 'claims'; campaign: Campaign }
   | { name: 'shops' }
-  | { name: 'home' };
+  | { name: 'home' }
+  | { name: 'search' };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -100,6 +102,9 @@ export function App() {
             <button className="btn ghost small" onClick={() => setView({ name: 'home' })}>
               หน้า Homepage
             </button>
+            <button className="btn ghost small" onClick={() => setView({ name: 'search' })}>
+              การค้นหา
+            </button>
             <button className="btn ghost small" onClick={() => setView({ name: 'shops' })}>
               ร้านค้า / รหัสยืนยัน
             </button>
@@ -140,6 +145,7 @@ export function App() {
         <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />
       )}
       {view.name === 'shops' && <Shops back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
+      {view.name === 'search' && <SearchAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {view.name === 'home' && <HomeAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {toast && <div className="toast">{toast}</div>}
     </>
@@ -304,6 +310,7 @@ function CampaignForm({
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
+  const [tags, setTags] = useState((campaign?.tags ?? []).join(', '));
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
@@ -335,6 +342,8 @@ function CampaignForm({
 
   function validate(): string {
     if (!title.trim()) return 'กรุณาใส่ชื่อแคมเปญ';
+    if (tagList.length > 10) return 'แท็กใส่ได้ไม่เกิน 10 คำ';
+    if (tagList.some((t) => t.length > 30)) return 'แท็กแต่ละคำยาวได้ไม่เกิน 30 ตัวอักษร';
     if (importSeats == null && (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))))
       return 'จำนวนสิทธิ์ต้องเป็นจำนวนเต็มมากกว่า 0';
     const codeErr = locked ? '' : validateCodes(codes, seats, campaign);
@@ -347,6 +356,11 @@ function CampaignForm({
       return 'รหัสร้านใช้ a-z, 0-9 และ - (2–41 ตัว)';
     return '';
   }
+
+  const tagList = useMemo(
+    () => [...new Set(tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))],
+    [tags],
+  );
 
   async function save(status?: 'draft' | 'open') {
     const v = validate();
@@ -367,6 +381,7 @@ function CampaignForm({
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         if (category !== campaign.category) body.category = category;
         if (!locked && claimMode !== campaign.claimMode) body.claimMode = claimMode;
+        if (tagList.join(',') !== (campaign.tags ?? []).join(',')) body.tags = tagList;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -387,6 +402,7 @@ function CampaignForm({
           showOnHome,
           category,
           claimMode,
+          tags: tagList,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
@@ -454,6 +470,11 @@ function CampaignForm({
               </option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          แท็กสำหรับค้นหา{' '}
+          <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอแคมเปญนี้</span>
+          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="นวดเท้า, ผ่อนคลาย" />
         </label>
         <label className="field">
           รายละเอียด / เงื่อนไข

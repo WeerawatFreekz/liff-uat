@@ -37,6 +37,7 @@ export interface Campaign {
   showOnHome: boolean; // listed on the LIFF Homepage's automatic shelves
   category: string; // one of categories; '' = not set
   claimMode: ClaimMode;
+  tags: string[]; // extra words the campaign is found by in LIFF search
 }
 
 // queue: presses join a queue and the worker hands out seats in order (big drops).
@@ -156,6 +157,24 @@ export interface HomeStat {
   clicks: number;
 }
 
+export interface SynonymGroup {
+  id: string;
+  words: string[];
+}
+export interface SearchStat {
+  query: string;
+  searches: number;
+  zero: number; // searches that found nothing
+  clicks: number;
+}
+export interface SearchAdminData {
+  synonyms: SynonymGroup[];
+  top: SearchStat[];
+  zero: SearchStat[];
+  meaning: boolean; // search by meaning (embeddings) is on
+  typhoon: boolean; // long texts are read by Typhoon
+}
+
 export interface Me {
   email: string;
   viaToken: boolean;
@@ -200,6 +219,10 @@ export const api = {
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
+  search: () => call<SearchAdminData>('GET', '/search'),
+  saveSynonyms: (id: string | null, words: string[]) =>
+    call<SynonymGroup>(id ? 'PATCH' : 'POST', id ? `/search/synonyms/${id}` : '/search/synonyms', { words }),
+  deleteSynonyms: (id: string) => call<{ ok: boolean }>('DELETE', `/search/synonyms/${id}`),
   homeStats: (id: string, days: number) => call<HomeStat[]>('GET', `/home/stats/${id}?days=${days}`),
 };
 

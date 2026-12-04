@@ -64,6 +64,11 @@ func RecordView(ctx context.Context, r *redis.Client, userID, campaignID string)
 	}).Err()
 }
 
+// RecentViews: the campaigns the person opened, newest first (at most n).
+func RecentViews(ctx context.Context, r *redis.Client, userID string, n int) ([]string, error) {
+	return r.LRange(ctx, viewsKey(userID), 0, int64(n-1)).Result()
+}
+
 // CountClaims adds n people who pressed "รับสิทธิ์" today (worker, per batch).
 func CountClaims(ctx context.Context, r *redis.Client, campaignID string, n int, now time.Time) error {
 	key := popKey(now)

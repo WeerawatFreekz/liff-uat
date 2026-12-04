@@ -50,16 +50,17 @@ type adminCampaign struct {
 	RedeemDays    *int      `json:"redeemDays"` // coupon valid this many days after it was won; null = until the campaign closes
 	Redeemed      int       `json:"redeemed"`   // coupons stamped used
 
-	CodeMode      string `json:"codeMode"`    // random | shared | import
-	CodePrefix    string `json:"codePrefix"`  // random
-	CodeLength    int    `json:"codeLength"`  // random: characters after the prefix
-	SharedCode    string `json:"sharedCode"`  // shared
-	CodeDisplay   string `json:"codeDisplay"` // all | qr | barcode | text
-	CodesTotal    int    `json:"codesTotal"`  // codes in the pool
-	CodesAssigned int    `json:"codesAssigned"`
-	ShowOnHome    bool   `json:"showOnHome"` // listed on the LIFF Homepage shelves
-	Category      string `json:"category"`   // one of campaignCategories; "" = not set
-	ClaimMode     string `json:"claimMode"`  // queue | instant
+	CodeMode      string   `json:"codeMode"`    // random | shared | import
+	CodePrefix    string   `json:"codePrefix"`  // random
+	CodeLength    int      `json:"codeLength"`  // random: characters after the prefix
+	SharedCode    string   `json:"sharedCode"`  // shared
+	CodeDisplay   string   `json:"codeDisplay"` // all | qr | barcode | text
+	CodesTotal    int      `json:"codesTotal"`  // codes in the pool
+	CodesAssigned int      `json:"codesAssigned"`
+	ShowOnHome    bool     `json:"showOnHome"` // listed on the LIFF Homepage shelves
+	Category      string   `json:"category"`   // one of campaignCategories; "" = not set
+	ClaimMode     string   `json:"claimMode"`  // queue | instant
+	Tags          []string `json:"tags"`       // extra words the campaign is found by in search
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -98,12 +99,12 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode`
+	show_on_home, category, claim_mode, tags`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -183,6 +184,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		ShowOnHome  *bool      `json:"showOnHome"`
 		Category    *string    `json:"category"`
 		ClaimMode   *string    `json:"claimMode"` // queue | instant
+		Tags        *[]string  `json:"tags"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -214,6 +216,17 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	case in.Category != nil && !campaignCategories[*in.Category]:
 		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
 		return
+	}
+	var tags []string
+	if in.Tags != nil {
+		var msg string
+		if tags, msg = cleanWords(*in.Tags, 10); msg != "" {
+			writeErr(w, http.StatusBadRequest, "bad_request", "แท็ก: "+msg)
+			return
+		}
+		if tags == nil {
+			tags = []string{}
+		}
 	}
 	codesChanged := in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Shared != nil || in.Codes != nil
 
@@ -270,11 +283,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  code_display = COALESCE($15, code_display),
 			  show_on_home = COALESCE($16, show_on_home),
 			  category     = COALESCE($17, category),
-			  claim_mode   = COALESCE($18, claim_mode)
+			  claim_mode   = COALESCE($18, claim_mode),
+			  tags         = COALESCE($19, tags)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode), &c); err != nil {
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags), &c); err != nil {
 			return err
 		}
 
@@ -317,6 +331,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forgetCampaign(ctx, id)
 	s.home.forget()
+	s.search.forget()
 	extra := in.codeSettings.changed()
 	if in.ShowOnHome != nil {
 		extra = append(extra, "showOnHome")
@@ -326,6 +341,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ClaimMode != nil {
 		extra = append(extra, "claimMode")
+	}
+	if in.Tags != nil {
+		extra = append(extra, "tags")
 	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,

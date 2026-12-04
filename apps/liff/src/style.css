@@ -190,3 +190,20 @@ div.banner { cursor: default; }
 .shelf-card { position: relative; }
 .shelf-card .rank { position: absolute; top: 8px; left: 8px; min-width: 30px; padding: 2px 8px; border-radius: 99px; background: rgb(0 0 0 / 0.6); color: #fff; font-weight: 800; font-size: 0.82rem; text-align: center; }
 .shelf-card .rank.top { background: #f59e0b; }
+
+/* search */
+.searchbar { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: var(--muted); text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 11px 16px; cursor: pointer; box-shadow: var(--shadow); }
+.searchbox { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 4px 6px 4px 16px; box-shadow: var(--shadow); }
+.searchbox:focus-within { border-color: var(--brand); }
+.search-input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 1rem; padding: 8px 4px; color: inherit; }
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+.chip { flex: none; font: inherit; font-size: 0.86rem; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; cursor: pointer; }
+.chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.row-between { display: flex; align-items: center; justify-content: space-between; }
+.suggest-list { padding: 4px 0; }
+.suggest { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 10px 16px; cursor: pointer; }
+.suggest + .suggest { border-top: 1px solid var(--line); }
+.result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.result-grid .shelf-card { flex: none; }

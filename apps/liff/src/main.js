@@ -19,6 +19,8 @@ const state = {
   campaignId: null, // the campaign on screen
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
+  fromSearch: false, // campaign opened from search results
+  search: { q: '', category: '' }, // last search, kept while the app is open
   clockOffset: 0, // server time - phone time, so countdowns match the server
 };
 
@@ -191,7 +193,12 @@ const campaignLink = () =>
       }
     : null;
 // From the campaign page: back where the person came from.
-const campaignBack = () => (state.fromHome ? { label: '‹ หน้าแรก', fn: homeView } : walletLink());
+const campaignBack = () =>
+  state.fromSearch
+    ? { label: '‹ ผลการค้นหา', fn: searchView }
+    : state.fromHome
+      ? { label: '‹ หน้าแรก', fn: homeView }
+      : walletLink();
 
 function errorView(e) {
   render(
@@ -818,9 +825,10 @@ function watchSeen(el, kind, id) {
   io.observe(el);
 }
 
-function openCampaign(id) {
+function openCampaign(id, from = 'home') {
   state.campaignId = id;
-  state.fromHome = true;
+  state.fromHome = from === 'home';
+  state.fromSearch = from === 'search';
   campaignView();
 }
 
@@ -839,7 +847,10 @@ function bottomNav(active) {
     );
   return [
     h('div', { class: 'nav-space' }),
-    h('nav', { class: 'bottomnav' }, item('home', '⌂', 'หน้าแรก', homeView), item('wallet', '🎟', 'สิทธิ์ของฉัน', walletView)),
+    h('nav', { class: 'bottomnav' }, item('home', '⌂', 'หน้าแรก', homeView),
+      item('search', '🔍', 'ค้นหา', searchView),
+      item('wallet', '🎟', 'สิทธิ์ของฉัน', walletView),
+    ),
   ];
 }
 
@@ -956,8 +967,256 @@ async function homeView() {
 
   // render() first: it stops the old screen's timers, and the carousel's
   // timer belongs to this one.
-  render(topbar(null), empty, ...shelves, bottomNav('home'));
-  if (feed.banners.length) app.firstChild.after(bannerCarousel(feed.banners));
+  const searchBar = h(
+    'button',
+    { class: 'searchbar', type: 'button', onclick: () => searchView() },
+    h('span', { 'aria-hidden': 'true' }, '🔍'),
+    h('span', null, 'ค้นหาคูปอง ร้าน หรือสิ่งที่อยากได้'),
+  );
+  render(topbar(null), searchBar, empty, ...shelves, bottomNav('home'));
+  if (feed.banners.length) searchBar.after(bannerCarousel(feed.banners));
+}
+
+// ---------------------------------------------------------------------------
+// search
+
+const searchCategories = [
+  ['', 'ทั้งหมด'],
+  ['food', 'อาหาร'],
+  ['drink', 'เครื่องดื่ม'],
+  ['dessert', 'ขนม'],
+  ['beauty', 'ความงาม / สปา'],
+  ['fashion', 'แฟชั่น'],
+  ['travel', 'ท่องเที่ยว'],
+  ['lifestyle', 'ไลฟ์สไตล์'],
+];
+
+// Recent searches stay on this phone only.
+const RECENT = 'recentSearches';
+function recentSearches() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberSearch(q) {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([q, ...recentSearches().filter((x) => x !== q)].slice(0, 8)));
+  } catch {
+    /* private mode: no history */
+  }
+}
+
+function resultCard(c, q) {
+  const img = safeImage(c.imageUrl);
+  const badge = c.claimed
+    ? h('span', { class: 'pill' }, '✓ รับแล้ว')
+    : c.phase === 'upcoming'
+      ? h('span', { class: 'pill warn' }, 'เร็วๆ นี้')
+      : h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`);
+  const when = c.phase === 'upcoming' ? `เปิด ${fmtDate(c.opensAt)}` : `ถึง ${fmtDate(c.closesAt)}`;
+  return h(
+    'button',
+    {
+      class: 'shelf-card',
+      type: 'button',
+      onclick: () => {
+        if (q) api('/search/click', { method: 'POST', body: { q, campaignId: c.id } }).catch(() => {});
+        openCampaign(c.id, 'search');
+      },
+    },
+    img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'ph' }, '🎁'),
+    h(
+      'div',
+      { class: 'body' },
+      h('div', null, badge),
+      h('div', { class: 'title' }, c.title),
+      h('div', { class: 'muted small one' }, c.shopName),
+      h('div', { class: 'muted small one' }, when),
+    ),
+  );
+}
+
+function searchView() {
+  state.fromHome = false;
+  state.fromSearch = false;
+  const input = h('input', {
+    type: 'search',
+    class: 'search-input',
+    placeholder: 'เช่น นวด, กาแฟ, อยากผ่อนคลายหลังเลิกงาน',
+    value: state.search.q,
+    maxLength: 100,
+    autocomplete: 'off',
+    enterKeyHint: 'search',
+    'aria-label': 'ค้นหา',
+  });
+  const body = h('div', { class: 'stack' });
+  let seq = 0; // only the newest answer is shown
+  let typing = null;
+
+  const chip = (label, onclick, cls = 'chip') => h('button', { class: cls, type: 'button', onclick }, label);
+  const chipRow = h('div', { class: 'chips' });
+  function drawChips() {
+    chipRow.replaceChildren(
+      ...searchCategories.map(([id, label]) =>
+        chip(
+          label,
+          () => {
+            state.search.category = id;
+            drawChips();
+            if (input.value.trim() || id) run(input.value);
+            else idle();
+          },
+          `chip${state.search.category === id ? ' on' : ''}`,
+        ),
+      ),
+    );
+  }
+
+  async function idle() {
+    const my = ++seq;
+    const recent = recentSearches();
+    const parts = [];
+    if (recent.length) {
+      parts.push(
+        h(
+          'div',
+          { class: 'row-between' },
+          h('h2', null, 'ค้นหาล่าสุด'),
+          h(
+            'button',
+            {
+              class: 'link small',
+              type: 'button',
+              onclick: () => {
+                localStorage.removeItem(RECENT);
+                idle();
+              },
+            },
+            'ล้าง',
+          ),
+        ),
+        h('div', { class: 'chips wrap' }, recent.map((q) => chip(q, () => run(q)))),
+      );
+    }
+    body.replaceChildren(...parts);
+    try {
+      const s = await api('/search/suggest?q=');
+      if (my !== seq || !s.queries.length) return;
+      body.append(h('h2', null, 'คนค้นหาบ่อย'), h('div', { class: 'chips wrap' }, s.queries.map((q) => chip(q, () => run(q)))));
+    } catch {
+      /* suggestions are optional */
+    }
+  }
+
+  async function suggest(v) {
+    const my = ++seq;
+    let s;
+    try {
+      s = await api(`/search/suggest?q=${encodeURIComponent(v)}`);
+    } catch {
+      return;
+    }
+    if (my !== seq) return;
+    const rows = [
+      ...s.queries.map((q) =>
+        h('button', { class: 'suggest', type: 'button', onclick: () => run(q) }, h('span', { 'aria-hidden': 'true' }, '🔍'), h('span', null, q)),
+      ),
+      ...s.campaigns.map((c) =>
+        h(
+          'button',
+          {
+            class: 'suggest',
+            type: 'button',
+            onclick: () => {
+              rememberSearch(v.trim());
+              api('/search/click', { method: 'POST', body: { q: v, campaignId: c.id } }).catch(() => {});
+              state.search.q = v.trim();
+              openCampaign(c.id, 'search');
+            },
+          },
+          h('span', { 'aria-hidden': 'true' }, '🎁'),
+          h('span', null, c.title, h('span', { class: 'muted small' }, ` · ${c.shop}`)),
+        ),
+      ),
+    ];
+    body.replaceChildren(
+      rows.length ? h('div', { class: 'card flat suggest-list' }, rows) : h('p', { class: 'muted small' }, 'กดค้นหาเพื่อดูผลทั้งหมด'),
+    );
+  }
+
+  async function run(raw) {
+    clearTimeout(typing);
+    const q = raw.trim();
+    input.value = q;
+    input.blur(); // close the keyboard to show the results
+    state.search.q = q;
+    if (!q && !state.search.category) return idle();
+    if (q) rememberSearch(q);
+    const my = ++seq;
+    body.replaceChildren(spinner());
+    let r;
+    try {
+      const params = new URLSearchParams({ q, category: state.search.category });
+      r = await api(`/search?${params}`);
+    } catch (x) {
+      if (my === seq) body.replaceChildren(h('p', { class: 'err' }, x.message));
+      return;
+    }
+    if (my !== seq) return;
+    const notes = [];
+    if (r.keyboard) notes.push(h('p', { class: 'muted small' }, `ค้นหาเป็น “${r.keyboard}”`));
+    if (r.words.length && !r.fallback)
+      notes.push(h('p', { class: 'muted small' }, `รวมคำที่เกี่ยวข้อง: ${r.words.slice(0, 6).join(' · ')}`));
+    const grid = h('div', { class: 'result-grid' }, r.items.map((c) => resultCard(c, r.fallback ? '' : q)));
+    if (r.fallback) {
+      body.replaceChildren(
+        h(
+          'div',
+          { class: 'empty' },
+          h('div', { style: 'font-size:2rem' }, '🔍'),
+          h('p', null, q ? `ไม่พบคูปองสำหรับ “${q}”` : 'ไม่พบคูปองในหมวดนี้'),
+          h('p', { class: 'small' }, 'ลองคำอื่น หรือดูแคมเปญยอดนิยมด้านล่าง'),
+        ),
+        r.items.length ? h('h2', null, 'แคมเปญยอดนิยม') : null,
+        grid,
+      );
+      return;
+    }
+    body.replaceChildren(
+      ...notes,
+      r.items.length ? grid : h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')),
+    );
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(typing);
+    const v = input.value;
+    typing = setTimeout(() => (v.trim() ? suggest(v) : idle()), 250);
+  });
+  const form = h(
+    'form',
+    {
+      class: 'searchbox',
+      role: 'search',
+      onsubmit: (e) => {
+        e.preventDefault();
+        run(input.value);
+      },
+    },
+    h('span', { 'aria-hidden': 'true' }, '🔍'),
+    input,
+  );
+
+  render(topbar({ label: '‹ หน้าแรก', fn: homeView }), form, chipRow, body, bottomNav('search'));
+  drawChips();
+  if (state.search.q || state.search.category) run(state.search.q);
+  else {
+    idle();
+    input.focus();
+  }
 }
 
 function route() {

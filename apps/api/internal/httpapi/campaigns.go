@@ -11,6 +11,7 @@ import (
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
 )
 
 type campaignView struct {
@@ -96,6 +97,15 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 
 	var full bool
 	if sess, ok := sessionFrom(r); ok {
+		// "For you" shelf: remember what this person looks at. Off the
+		// request path, and a failure only loses a recommendation.
+		go func(user string) {
+			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			if err := recs.RecordView(c, s.Redis, user, row.ID); err != nil {
+				s.Log.Warn("record view", "err", err)
+			}
+		}(sess.UserID)
 		st, err := s.state(ctx, id, sess.UserID)
 		if err == nil {
 			c.Me = &st
@@ -215,6 +225,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		Status        string    `json:"status"`     // draft | open (default open)
 		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
 		ShowOnHome    *bool     `json:"showOnHome"` // default true
+		Category      string    `json:"category"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -261,6 +272,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
 		return
 	}
+	if !campaignCategories[in.Category] {
+		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
+		return
+	}
 	if in.RedeemDays < 0 || in.RedeemDays > 3650 {
 		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
@@ -288,10 +303,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true)) RETURNING id::text`,
+			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display, in.ShowOnHome,
+			mode, prefix, length, shared, display, in.ShowOnHome, in.Category,
 		).Scan(&id); err != nil {
 			return err
 		}

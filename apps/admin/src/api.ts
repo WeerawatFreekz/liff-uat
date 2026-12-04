@@ -35,6 +35,7 @@ export interface Campaign {
   codesTotal: number; // codes in the pool (random / import)
   codesAssigned: number;
   showOnHome: boolean; // listed on the LIFF Homepage's automatic shelves
+  category: string; // one of categories; '' = not set
 }
 
 export type CodeMode = 'random' | 'shared' | 'import';
@@ -110,7 +111,20 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 const call = request;
 
-export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest';
+export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest' | 'popular' | 'for_you';
+
+// Same ids as campaignCategories in the API.
+export const categories: [string, string][] = [
+  ['', '— ไม่ระบุ —'],
+  ['food', 'อาหาร'],
+  ['drink', 'เครื่องดื่ม / คาเฟ่'],
+  ['dessert', 'ขนม / เบเกอรี่'],
+  ['beauty', 'ความงาม / สปา'],
+  ['fashion', 'แฟชั่น'],
+  ['travel', 'ท่องเที่ยว / ที่พัก'],
+  ['lifestyle', 'ไลฟ์สไตล์ / บันเทิง'],
+  ['other', 'อื่นๆ'],
+];
 
 interface HomeItem {
   id: string;

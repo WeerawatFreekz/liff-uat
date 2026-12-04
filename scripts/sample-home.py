@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fill the Homepage with sample shops, campaigns, banners and shelves (UAT / demo only).
 
+Shelves: Most popular, For you, a hand-picked one, ending soon, upcoming.
+
 Run on the server from the platform folder (reads ADMIN_TOKEN and API_DOMAIN from .env):
 
     python3 scripts/sample-home.py            # add the samples
@@ -62,26 +64,26 @@ iso = lambda d: d.isoformat().replace("+00:00", "Z")
 hours = lambda n: iso(now + dt.timedelta(hours=n))
 img = lambda seed, w=800, h=450: f"https://picsum.photos/seed/{seed}/{w}/{h}"
 
-# (key, shop slug, shop name, title, description, seats, opens in h, closes in h, code settings)
+# (key, shop slug, shop name, title, description, seats, opens in h, closes in h, code settings + category)
 CAMPAIGNS = [
     ("coffee", "sample-cafe", "บ้านกาแฟ", "กาแฟฟรี 1 แก้ว",
      "รับกาแฟเมนูใดก็ได้ฟรี 1 แก้ว (ไซซ์ปกติ)\nใช้ได้ทุกสาขา 1 สิทธิ์ต่อ 1 บัญชี LINE", 200, -2, 24 * 7,
-     {"codeMode": "random", "codePrefix": "CAFE", "codeLength": 8, "codeDisplay": "all"}),
+     {"codeMode": "random", "codePrefix": "CAFE", "codeLength": 8, "codeDisplay": "all", "category": "drink"}),
     ("cake", "sample-bakery", "ขนมอบแม่มาลี", "ลด 50% เค้กทุกชิ้น",
      "แสดงรหัสที่แคชเชียร์ ลด 50% เค้กชิ้น (ไม่รวมเค้กปอนด์)", 150, -5, 24 * 5,
-     {"codeMode": "shared", "sharedCode": "CAKE50", "codeDisplay": "text"}),
+     {"codeMode": "shared", "sharedCode": "CAKE50", "codeDisplay": "text", "category": "dessert"}),
     ("shabu", "sample-shabu", "ชาบูหม้อร้อน", "ลด 100 บาท เมื่อทานครบ 500",
      "ใช้ได้ทุกวัน ยกเว้นวันหยุดนักขัตฤกษ์ 1 ใบต่อโต๊ะ", 300, -24, 40,
-     {"codeMode": "random", "codeLength": 10, "codeDisplay": "barcode"}),
+     {"codeMode": "random", "codeLength": 10, "codeDisplay": "barcode", "category": "food"}),
     ("spa", "sample-spa", "ใบไม้สปา", "นวดไทยฟรี 30 นาที",
      "จองล่วงหน้าทาง LINE OA ของร้านก่อนเข้าใช้บริการ", 20, -1, 24 * 3,
-     {"codeMode": "random", "codePrefix": "SPA", "codeLength": 6, "codeDisplay": "qr"}),
+     {"codeMode": "random", "codePrefix": "SPA", "codeLength": 6, "codeDisplay": "qr", "category": "beauty"}),
     ("tea", "sample-tea", "ชานมไข่มุกดี", "ซื้อ 1 แถม 1 ชานมไข่มุก",
      "เปิดรับสิทธิ์พรุ่งนี้ จำนวนจำกัด", 500, 20, 24 * 4,
-     {"codeMode": "random", "codePrefix": "TEA", "codeLength": 8, "codeDisplay": "all"}),
+     {"codeMode": "random", "codePrefix": "TEA", "codeLength": 8, "codeDisplay": "all", "category": "drink"}),
     ("fashion", "sample-fashion", "ร้านเสื้อยืดสบาย", "ส่วนลด 20% ทั้งร้าน",
      "ไม่มีขั้นต่ำ ใช้ร่วมกับโปรโมชันอื่นไม่ได้", 100, 72, 24 * 10,
-     {"codeMode": "random", "codeLength": 8, "codeDisplay": "all"}),
+     {"codeMode": "random", "codeLength": 8, "codeDisplay": "all", "category": "fashion"}),
 ]
 
 
@@ -111,10 +113,11 @@ def add():
         print(f"แบนเนอร์ {title}")
 
     for title, kind, picked, sort in [
-        ("คัดมาให้คุณ", "manual", [c("cake"), c("spa"), c("coffee")], 1),
-        ("ใกล้หมดเวลา", "ending_soon", None, 2),
-        ("เปิดรับอยู่ตอนนี้", "open_now", None, 3),
-        ("เร็วๆ นี้", "upcoming", None, 4),
+        ("ยอดนิยม", "popular", None, 1),
+        ("แนะนำสำหรับคุณ", "for_you", None, 2),  # shows once the person has opened a campaign
+        ("คัดมาให้คุณ", "manual", [c("cake"), c("spa"), c("coffee")], 3),
+        ("ใกล้หมดเวลา", "ending_soon", None, 4),
+        ("เร็วๆ นี้", "upcoming", None, 5),
     ]:
         body = {"title": title, "kind": kind, "sort": sort}
         if picked:

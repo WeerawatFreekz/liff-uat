@@ -886,7 +886,8 @@ function bannerCarousel(banners) {
   return h('div', { class: 'stack', style: 'gap:8px' }, track, dots);
 }
 
-function homeCard(c, shelfId) {
+function homeCard(c, shelf, i) {
+  const shelfId = shelf.id;
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
     ? h('span', { class: 'pill' }, '✓ รับแล้ว')
@@ -908,6 +909,7 @@ function homeCard(c, shelfId) {
       },
     },
     img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'ph' }, '🎁'),
+    shelf.kind === 'popular' && i < 10 ? h('span', { class: `rank${i < 3 ? ' top' : ''}` }, `#${i + 1}`) : null,
     h(
       'div',
       { class: 'body' },
@@ -936,7 +938,7 @@ async function homeView() {
       'section',
       { class: 'shelf' },
       h('h2', null, s.title),
-      h('div', { class: 'shelf-track' }, s.items.map((c) => homeCard(c, s.id))),
+      h('div', { class: 'shelf-track' }, s.items.map((c, i) => homeCard(c, s, i))),
     );
     watchSeen(el, 'shelf', s.id);
     return el;

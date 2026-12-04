@@ -10,6 +10,7 @@ import {
   type Me,
   type RedeemEvent,
   type Workspace,
+  categories,
 } from './api';
 import { Login, Setup } from './Auth';
 import { HomeAdmin } from './Home';
@@ -300,6 +301,7 @@ function CampaignForm({
   const [redeemDays, setRedeemDays] = useState(campaign?.redeemDays ? String(campaign.redeemDays) : '');
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
+  const [category, setCategory] = useState(campaign?.category ?? '');
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
   const seats = importSeats ?? Number(capacity);
@@ -360,6 +362,7 @@ function CampaignForm({
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
         if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
+        if (category !== campaign.category) body.category = category;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -378,6 +381,7 @@ function CampaignForm({
           redeemDays: Number(redeemDays) || 0,
           status,
           showOnHome,
+          category,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
@@ -435,6 +439,16 @@ function CampaignForm({
         <label className="field">
           ชื่อแคมเปญ
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+        </label>
+        <label className="field">
+          หมวดหมู่ <span className="hint">ใช้หาแคมเปญที่เกี่ยวข้องในแถว "แนะนำสำหรับคุณ"</span>
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="field">
           รายละเอียด / เงื่อนไข

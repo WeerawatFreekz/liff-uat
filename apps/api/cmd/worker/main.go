@@ -15,6 +15,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
 )
 
 func main() {
@@ -47,6 +48,8 @@ func run(log *slog.Logger) error {
 	owner := host + "-" + hex.EncodeToString(b)
 
 	log.Info("worker started", "owner", owner)
+	// "For you" shelf: turns page views into related-campaign scores.
+	go (&recs.Covisit{R: rdb, Consumer: owner, OnError: func(err error) { log.Warn("covisit", "err", err) }}).Run(ctx)
 	(&queue.Processor{Q: &queue.Queue{R: rdb}, DB: db, Log: log, Owner: owner}).Run(ctx)
 	log.Info("worker shutting down")
 	return nil

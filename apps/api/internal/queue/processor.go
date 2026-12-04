@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
 )
 
 // Processor turns queued requests into results, in queue order.
@@ -222,6 +224,10 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 	pipe.XAck(ctx, k.stream(), group, ids...)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("publish results: %w", err)
+	}
+	// "Most popular" shelf: people who pressed today, one call per batch.
+	if err := recs.CountClaims(ctx, p.Q.R, cid, len(reqs), time.Now()); err != nil {
+		p.Log.Warn("count claims", "campaign", cid, "err", err)
 	}
 	// The Homepage caches each person's won campaigns: drop it for winners.
 	// Separate from the transaction above: these keys live in other slots.

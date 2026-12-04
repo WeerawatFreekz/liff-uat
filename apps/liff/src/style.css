@@ -186,3 +186,7 @@ div.banner { cursor: default; }
 .nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 8px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .nav-item.on { color: var(--brand); cursor: default; }
 .nav-icon { font-size: 1.3rem; line-height: 1; }
+/* Most popular: rank on the picture */
+.shelf-card { position: relative; }
+.shelf-card .rank { position: absolute; top: 8px; left: 8px; min-width: 30px; padding: 2px 8px; border-radius: 99px; background: rgb(0 0 0 / 0.6); color: #fff; font-weight: 800; font-size: 0.82rem; text-align: center; }
+.shelf-card .rank.top { background: #f59e0b; }

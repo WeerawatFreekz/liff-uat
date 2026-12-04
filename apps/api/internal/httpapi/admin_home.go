@@ -16,7 +16,10 @@ import (
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-var shelfKinds = map[string]bool{"manual": true, "open_now": true, "upcoming": true, "ending_soon": true, "newest": true}
+var shelfKinds = map[string]bool{
+	"manual": true, "open_now": true, "upcoming": true, "ending_soon": true, "newest": true,
+	"popular": true, "for_you": true,
+}
 
 type adminBanner struct {
 	ID         string     `json:"id"`

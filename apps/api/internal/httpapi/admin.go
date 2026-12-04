@@ -59,6 +59,14 @@ type adminCampaign struct {
 	CodesTotal    int    `json:"codesTotal"`  // codes in the pool
 	CodesAssigned int    `json:"codesAssigned"`
 	ShowOnHome    bool   `json:"showOnHome"` // listed on the LIFF Homepage shelves
+	Category      string `json:"category"`   // one of campaignCategories; "" = not set
+}
+
+// Campaign categories (the admin form has the same list with Thai labels).
+// Used by the Homepage "For you" shelf to find related campaigns.
+var campaignCategories = map[string]bool{
+	"": true, "food": true, "drink": true, "dessert": true, "beauty": true,
+	"fashion": true, "travel": true, "lifestyle": true, "other": true,
 }
 
 func (s *Server) listWorkspaces(ctx context.Context) ([]adminWorkspace, error) {
@@ -88,12 +96,12 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home`
+	show_on_home, category`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -179,6 +187,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		Status      *string    `json:"status"`
 		RedeemDays  *int       `json:"redeemDays"` // 0 = no limit (until the campaign closes)
 		ShowOnHome  *bool      `json:"showOnHome"`
+		Category    *string    `json:"category"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -203,6 +212,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.RedeemDays != nil && (*in.RedeemDays < 0 || *in.RedeemDays > 3650):
 		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
+		return
+	case in.Category != nil && !campaignCategories[*in.Category]:
+		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
 		return
 	}
 	codesChanged := in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Shared != nil || in.Codes != nil
@@ -258,11 +270,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  code_length  = COALESCE($13, code_length),
 			  shared_code  = COALESCE($14, shared_code),
 			  code_display = COALESCE($15, code_display),
-			  show_on_home = COALESCE($16, show_on_home)
+			  show_on_home = COALESCE($16, show_on_home),
+			  category     = COALESCE($17, category)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome), &c); err != nil {
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category), &c); err != nil {
 			return err
 		}
 
@@ -308,6 +321,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	extra := in.codeSettings.changed()
 	if in.ShowOnHome != nil {
 		extra = append(extra, "showOnHome")
+	}
+	if in.Category != nil {
+		extra = append(extra, "category")
 	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,

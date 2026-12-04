@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"sync"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
 )
 
 const homeTTL = 15 * time.Second
@@ -36,6 +38,8 @@ type homeCard struct {
 	ClosesAt  time.Time `json:"closesAt"`
 	Phase     string    `json:"phase"` // upcoming | open | full | closed
 	Claimed   bool      `json:"claimed"`
+	Category  string    `json:"category"`
+	shopID    string
 }
 
 type homeBanner struct {
@@ -50,12 +54,17 @@ type homeShelf struct {
 	Title string     `json:"title"`
 	Kind  string     `json:"kind"`
 	Items []homeCard `json:"items"`
+	max   int        // for_you: filled per person up to this many
 }
 
 type homeFeed struct {
 	Banners []homeBanner `json:"banners"`
 	Shelves []homeShelf  `json:"shelves"`
 	Now     time.Time    `json:"now"`
+
+	// Open campaigns that can still be claimed, for the "For you" shelf.
+	cands []recs.Candidate
+	cards map[string]homeCard
 }
 
 type homeCache struct {
@@ -72,12 +81,15 @@ func (c *homeCache) forget() {
 
 // Shown before the admin has made any shelf, so the page is never empty.
 var defaultShelves = []homeShelf{
+	{ID: "00000000-0000-0000-0000-000000000003", Title: "ยอดนิยม", Kind: "popular"},
+	{ID: "00000000-0000-0000-0000-000000000004", Title: "แนะนำสำหรับคุณ", Kind: "for_you"},
 	{ID: "00000000-0000-0000-0000-000000000001", Title: "เปิดรับอยู่ตอนนี้", Kind: "open_now"},
 	{ID: "00000000-0000-0000-0000-000000000002", Title: "เร็วๆ นี้", Kind: "upcoming"},
 }
 
 const cardSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status
+	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status,
+	       c.category, c.workspace_id::text
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
@@ -94,6 +106,41 @@ var shelfQueries = map[string]string{
 	// Picked by the admin: shown even if the campaign is off the automatic shelves.
 	"manual": cardSelect + ` JOIN home_shelf_items i ON i.campaign_id = c.id AND i.shelf_id = $2
 		WHERE` + cardLive + ` ORDER BY i.sort, c.opens_at LIMIT $1`,
+	// Candidates for "Most popular" and "For you": open or opening soon, seats left.
+	"live": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
+		ORDER BY c.closes_at LIMIT $1`,
+}
+
+func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
+	return func(r pgx.CollectableRow) (homeCard, error) {
+		var c homeCard
+		var granted int
+		var status string
+		err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status,
+			&c.Category, &c.shopID)
+		c.Remaining = max(c.Capacity-granted, 0)
+		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
+		return c, err
+	}
+}
+
+// popularCards: open campaigns by claims of the last 3 days, then by seats
+// already taken.
+func popularCards(live []homeCard, pop map[string]float64, limit int) []homeCard {
+	var out []homeCard
+	for _, c := range live {
+		if c.Phase == "open" {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if pop[a.ID] != pop[b.ID] {
+			return pop[a.ID] > pop[b.ID]
+		}
+		return a.Capacity-a.Remaining > b.Capacity-b.Remaining
+	})
+	return out[:min(len(out), limit)]
 }
 
 func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
@@ -145,7 +192,38 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			defs = append(defs, shelfDef{homeShelf: d, max: 12})
 		}
 	}
+
+	rows, err = s.DB.Query(ctx, shelfQueries["live"], 500)
+	if err != nil {
+		return nil, err
+	}
+	live, err := pgx.CollectRows(rows, scanCard(now))
+	if err != nil {
+		return nil, err
+	}
+	pop, err := recs.Popularity(ctx, s.Redis, now)
+	if err != nil {
+		s.Log.Warn("popularity", "err", err) // the shelf still shows, by seats taken
+	}
+	feed.cards = make(map[string]homeCard, len(live))
+	for _, c := range live {
+		feed.cards[c.ID] = c
+		feed.cands = append(feed.cands, recs.Candidate{ID: c.ID, Category: c.Category, ShopID: c.shopID, Pop: pop[c.ID]})
+	}
+
 	for _, d := range defs {
+		switch d.Kind {
+		case "popular":
+			if items := popularCards(live, pop, d.max); len(items) > 0 {
+				d.Items = items
+				feed.Shelves = append(feed.Shelves, d.homeShelf)
+			}
+			continue
+		case "for_you": // filled per person in homeFeed
+			d.homeShelf.max = d.max
+			feed.Shelves = append(feed.Shelves, d.homeShelf)
+			continue
+		}
 		q, ok := shelfQueries[d.Kind]
 		if !ok {
 			continue
@@ -158,15 +236,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		if err != nil {
 			return nil, fmt.Errorf("shelf %s: %w", d.ID, err)
 		}
-		items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (homeCard, error) {
-			var c homeCard
-			var granted int
-			var status string
-			err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status)
-			c.Remaining = max(c.Capacity-granted, 0)
-			c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
-			return c, err
-		})
+		items, err := pgx.CollectRows(rows, scanCard(now))
 		if err != nil {
 			return nil, err
 		}
@@ -194,13 +264,28 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copy the shelves: the cached feed is shared between requests.
-	out := homeFeed{Banners: shared.Banners, Shelves: make([]homeShelf, len(shared.Shelves)), Now: time.Now()}
-	for i, sh := range shared.Shelves {
+	out := homeFeed{Banners: shared.Banners, Shelves: make([]homeShelf, 0, len(shared.Shelves)), Now: time.Now()}
+	for _, sh := range shared.Shelves {
+		if sh.Kind == "for_you" {
+			ids, err := recs.ForYou(ctx, s.Redis, sess.UserID, shared.cands, claimed, sh.max)
+			if err != nil {
+				s.Log.Warn("for you", "err", err)
+			}
+			if len(ids) == 0 {
+				continue // nothing looked at yet: no shelf
+			}
+			sh.Items = make([]homeCard, 0, len(ids))
+			for _, id := range ids {
+				sh.Items = append(sh.Items, shared.cards[id])
+			}
+			out.Shelves = append(out.Shelves, sh)
+			continue
+		}
 		sh.Items = append([]homeCard(nil), sh.Items...)
 		for j := range sh.Items {
 			sh.Items[j].Claimed = claimed[sh.Items[j].ID]
 		}
-		out.Shelves[i] = sh
+		out.Shelves = append(out.Shelves, sh)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

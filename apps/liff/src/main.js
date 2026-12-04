@@ -46,6 +46,7 @@ let timers = [];
 function render(...nodes) {
   timers.forEach((t) => clearTimeout(t));
   timers = [];
+  app.classList.remove('staff-open');
   const seq = ++viewSeq;
   app.replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
   window.scrollTo(0, 0);
@@ -725,7 +726,19 @@ function couponView(it) {
   open.onclick = () => {
     open.hidden = true;
     form.hidden = false;
-    input.focus();
+    // Room below the form, so it can sit mid-screen even at the end of the page.
+    app.classList.add('staff-open');
+    input.focus({ preventScroll: true }); // in the tap itself, so the keyboard opens on iOS
+    const center = () => form.isConnected && form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    center();
+    // The keyboard shrinks the visible area as it slides up: center again as it settles.
+    const vv = window.visualViewport;
+    if (vv) {
+      const onResize = () => (form.isConnected ? center() : vv.removeEventListener('resize', onResize));
+      vv.addEventListener('resize', onResize);
+      setTimeout(() => vv.removeEventListener('resize', onResize), 2000);
+    }
+    later(400, center); // Android may not resize the visual viewport
   };
   form.onsubmit = async (e) => {
     e.preventDefault();

@@ -89,7 +89,8 @@ func main() {
 
 	run := time.Now().Unix()
 	phoneBase := rand.Int64N(100000000) // fresh numbers each run; reused ones are refused as taken
-	opens := time.Now().Add(20 * time.Second).UTC()
+	// Room to prepare everyone first (~1.2 ms per person on UAT) before doors open.
+	opens := time.Now().Add(20*time.Second + time.Duration(*users)*2*time.Millisecond).UTC()
 	var created struct{ ID string }
 	st, err := call("POST", "/v1/admin/campaigns", *admin, map[string]any{
 		"workspaceSlug": "loadtest", "title": fmt.Sprintf("Load test %d", run),

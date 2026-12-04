@@ -167,6 +167,7 @@ docker compose exec redis valkey-cli info memory | grep -E "used_memory_human|ma
 | `WORKER_CPUS` / `WORKER_MEM_LIMIT` | `1.0` / `512M` | `1.0` / `512M` |
 | `POSTGRES_CPUS` / `POSTGRES_MEM_LIMIT` | `2.0` / `2G` | `2.0` / `2G` |
 
+- เครื่องที่ใช้ `compose.behind-nginx.yaml` (มี nginx อยู่หน้า) ค่าเริ่มต้นจะต่ำกว่านี้ (API 256M, Worker 0.5 core, Redis 128mb / 192M, Postgres 1.5 core / 1G) แต่ตัวแปรใน `.env` ใช้ได้เหมือนกัน
 - เป็น "เพดาน" ไม่ใช่การจองไว้ ตอนว่าง container ไม่ได้กิน CPU ตามนี้ แต่ถ้าตั้งรวมกันเกินจำนวน core ช่วงพีคจะแย่ง CPU กับเว็บอื่นในเครื่อง
 - API (Go 1.26) ปรับจำนวน thread ตามเพดาน CPU เอง ไม่ต้องตั้งอย่างอื่นเพิ่ม
 - ดูการใช้จริงช่วงทดสอบด้วย `docker stats` ถ้า `api` ชนเพดานตลอด ค่อยเพิ่มทีละ 1 core

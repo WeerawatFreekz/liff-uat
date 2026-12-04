@@ -1,6 +1,8 @@
 # Override for a server where nginx already owns ports 80/443 (shared or
 # playground VPS). nginx terminates HTTPS and forwards the platform's domains
-# to Caddy on 127.0.0.1:8081. Also lowers memory caps to fit a 4 GB machine.
+# to Caddy on 127.0.0.1:8081. Its default CPU / RAM caps are lower, to fit a
+# 4 GB machine shared with other sites; the same .env settings as compose.yaml
+# (API_CPUS, REDIS_MAXMEMORY, ...) still win when set.
 #
 # Enable it by adding this line to .env, so every `docker compose` command
 # uses both files:
@@ -19,17 +21,18 @@ services:
   postgres:
     deploy:
       resources:
-        limits: { cpus: "1.5", memory: 1G }
+        limits: { cpus: "${POSTGRES_CPUS:-1.5}", memory: "${POSTGRES_MEM_LIMIT:-1G}" }
 
   api:
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 256M }
+        limits: { cpus: "${API_CPUS:-1.0}", memory: "${API_MEM_LIMIT:-256M}" }
 
   worker:
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256M }
+        limits: { cpus: "${WORKER_CPUS:-0.5}", memory: "${WORKER_MEM_LIMIT:-256M}" }
+
 
   redis:
     command:
@@ -39,9 +42,11 @@ services:
       - --appendonly
       - "yes"
       - --maxmemory
-      - 128mb
+      - ${REDIS_MAXMEMORY:-128mb}
       - --maxmemory-policy
       - noeviction
+      - --io-threads
+      - "${REDIS_IO_THREADS:-1}"
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 192M }
+        limits: { cpus: "${REDIS_CPUS:-0.5}", memory: "${REDIS_MEM_LIMIT:-192M}" }

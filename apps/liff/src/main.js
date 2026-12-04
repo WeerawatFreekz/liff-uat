@@ -46,7 +46,6 @@ let timers = [];
 function render(...nodes) {
   timers.forEach((t) => clearTimeout(t));
   timers = [];
-  app.classList.remove('staff-open');
   const seq = ++viewSeq;
   app.replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
   window.scrollTo(0, 0);
@@ -701,6 +700,20 @@ function couponView(it) {
     return;
   }
 
+  const open = h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, 'ให้พนักงานกดยืนยันการใช้สิทธิ์');
+  render(
+    topbar(back),
+    ...head,
+    h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
+    it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : null,
+    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
+    open,
+  );
+}
+
+// Staff confirm on its own screen: only the shop code form, at the top, so
+// the keyboard never covers it and nothing has to scroll.
+function staffView(it) {
   const input = h('input', {
     type: 'text',
     class: 'redeem',
@@ -715,47 +728,20 @@ function couponView(it) {
   const confirm = h('button', { class: 'btn', type: 'submit' }, 'ยืนยันใช้สิทธิ์');
   const form = h(
     'form',
-    { class: 'card stack staff', hidden: true, novalidate: true },
+    { class: 'card stack staff', novalidate: true },
     h('h2', null, 'สำหรับพนักงาน'),
+    h(
+      'div',
+      { class: 'staff-coupon' },
+      h('strong', null, it.title),
+      h('span', { class: 'muted small' }, it.shopName),
+      it.code ? h('span', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
+    ),
     h('p', { class: 'muted small' }, 'กรอกรหัสร้านเพื่อยืนยัน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
     input,
     err,
     confirm,
   );
-  const open = h('button', { class: 'btn big', type: 'button' }, 'ให้พนักงานกดยืนยันการใช้สิทธิ์');
-  open.onclick = () => {
-    open.hidden = true;
-    form.hidden = false;
-    // Room below the form, so it can sit mid-screen even at the end of the page.
-    app.classList.add('staff-open');
-    input.focus({ preventScroll: true }); // in the tap itself, so the keyboard opens on iOS
-    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-
-    // The keyboard then slides up and fires a resize every frame. Scrolling on
-    // each one makes the page jerk, so wait until it has settled and correct
-    // once, only if the form is not fully in the part of the screen left.
-    const vv = window.visualViewport;
-    const settle = () => {
-      if (!form.isConnected) return;
-      const top = vv ? vv.offsetTop : 0;
-      const height = vv ? vv.height : innerHeight;
-      const r = form.getBoundingClientRect();
-      if (r.top >= top && r.bottom <= top + height) return;
-      window.scrollBy({ top: (r.top + r.bottom) / 2 - (top + height / 2), behavior: 'smooth' });
-    };
-    if (vv) {
-      let t = 0;
-      const onResize = () => {
-        clearTimeout(t);
-        t = setTimeout(() => {
-          vv.removeEventListener('resize', onResize);
-          settle();
-        }, 150);
-      };
-      vv.addEventListener('resize', onResize);
-      setTimeout(() => vv.removeEventListener('resize', onResize), 3000);
-    }
-  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!input.value.trim()) return;
@@ -774,15 +760,8 @@ function couponView(it) {
     }
   };
 
-  render(
-    topbar(back),
-    ...head,
-    h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
-    it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : null,
-    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
-    open,
-    form,
-  );
+  render(topbar({ label: '‹ กลับไปที่คูปอง', fn: () => couponView(it) }), form);
+  input.focus(); // still inside the tap, so the keyboard opens on iOS too
 }
 
 function route() {

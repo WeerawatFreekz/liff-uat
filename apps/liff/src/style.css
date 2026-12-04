@@ -156,6 +156,4 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 }
 .human p { margin: 0 0 8px; font-weight: 700; font-size: 0.95rem; }
 
-/* staff confirm open: space below so the form can be centred */
-.app.staff-open { padding-bottom: 50vh; }
-.staff { scroll-margin: 16px; }
+.staff-coupon { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg); }

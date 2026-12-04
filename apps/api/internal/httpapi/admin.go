@@ -29,6 +29,8 @@ type adminWorkspace struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
+	// The code staff type on the customer's phone to mark a coupon used.
+	RedeemCode string `json:"redeemCode"`
 }
 
 type adminCampaign struct {
@@ -46,16 +48,18 @@ type adminCampaign struct {
 	Status        string    `json:"status"` // draft | open | closed
 	Phase         string    `json:"phase"`  // draft | upcoming | open | full | closed
 	CreatedAt     time.Time `json:"createdAt"`
+	RedeemDays    *int      `json:"redeemDays"` // coupon valid this many days after it was won; null = until the campaign closes
+	Redeemed      int       `json:"redeemed"`   // coupons stamped used
 }
 
 func (s *Server) listWorkspaces(ctx context.Context) ([]adminWorkspace, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, slug, name FROM workspaces ORDER BY name`)
+	rows, err := s.DB.Query(ctx, `SELECT id::text, slug, name, redeem_code FROM workspaces ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminWorkspace, error) {
 		var w adminWorkspace
-		return w, r.Scan(&w.ID, &w.Slug, &w.Name)
+		return w, r.Scan(&w.ID, &w.Slug, &w.Name, &w.RedeemCode)
 	})
 }
 
@@ -70,11 +74,12 @@ func (s *Server) adminWorkspaces(w http.ResponseWriter, r *http.Request) {
 }
 
 const adminCampaignCols = `id::text, workspace_id::text, title, description, image_url, capacity,
-	granted_count, opens_at, closes_at, status, created_at`
+	granted_count, opens_at, closes_at, status, created_at, redeem_days,
+	(SELECT count(*) FROM claims x WHERE x.campaign_id = campaigns.id AND x.redeemed_at IS NOT NULL)`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
-		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt)
+		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -157,6 +162,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		OpensAt     *time.Time `json:"opensAt"`
 		ClosesAt    *time.Time `json:"closesAt"`
 		Status      *string    `json:"status"`
+		RedeemDays  *int       `json:"redeemDays"` // 0 = no limit (until the campaign closes)
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -173,6 +179,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.Status != nil && *in.Status != "draft" && *in.Status != "open" && *in.Status != "closed":
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะไม่ถูกต้อง")
+		return
+	case in.RedeemDays != nil && (*in.RedeemDays < 0 || *in.RedeemDays > 3650):
+		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
 	}
 
@@ -199,10 +208,11 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  capacity    = COALESCE($6, capacity),
 			  opens_at    = COALESCE($7, opens_at),
 			  closes_at   = COALESCE($8, closes_at),
-			  status      = COALESCE($9, status)
+			  status      = COALESCE($9, status),
+			  redeem_days = CASE WHEN $10::int IS NULL THEN redeem_days ELSE NULLIF($10::int, 0) END
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
-			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status), &c)
+			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays), &c)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
@@ -219,18 +229,51 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forgetCampaign(ctx, id)
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
-		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.Status))
+		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status))
 	list := []adminCampaign{c}
 	s.fillLive(ctx, list)
 	writeJSON(w, http.StatusOK, list[0])
 }
 
 type adminClaim struct {
-	QueueNo   int64     `json:"queueNo"`
-	Status    string    `json:"status"`
-	Name      string    `json:"name"`
-	Phone     string    `json:"phone"` // masked: 081-XXX-5678
-	ClaimedAt time.Time `json:"claimedAt"`
+	ID         string     `json:"id"`
+	QueueNo    int64      `json:"queueNo"`
+	Status     string     `json:"status"`
+	Name       string     `json:"name"`
+	Phone      string     `json:"phone"` // masked: 081-XXX-5678
+	ClaimedAt  time.Time  `json:"claimedAt"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	RedeemedAt *time.Time `json:"redeemedAt"`
+	State      string     `json:"state"` // ready | used | expired (granted only)
+}
+
+// $1 workspace, $2 filter: granted | full | used | unused | all.
+const adminClaimSelect = `
+	SELECT cl.id::text, cl.queue_no, cl.status, u.display_name, u.phone_enc, cl.created_at,
+	       ` + expiresSQL + `, cl.redeemed_at
+	FROM claims cl
+	JOIN users u ON u.id = cl.user_id
+	JOIN campaigns c ON c.id = cl.campaign_id
+	WHERE cl.workspace_id = $1 AND (
+	      $2::text = 'all' OR cl.status = $2::text
+	   OR ($2::text = 'used'   AND cl.status = 'granted' AND cl.redeemed_at IS NOT NULL)
+	   OR ($2::text = 'unused' AND cl.status = 'granted' AND cl.redeemed_at IS NULL))`
+
+func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
+	var enc []byte
+	if err := row.Scan(&c.ID, &c.QueueNo, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt); err != nil {
+		return err
+	}
+	c.Phone = "-"
+	if len(enc) > 0 {
+		if e164, err := s.Phone.Decrypt(enc); err == nil {
+			c.Phone = phone.Mask(e164)
+		}
+	}
+	if c.Status == "granted" {
+		c.State = couponState(c.RedeemedAt, c.ExpiresAt, now)
+	}
+	return nil
 }
 
 // GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims?status=granted
@@ -241,28 +284,19 @@ func (s *Server) adminClaims(w http.ResponseWriter, r *http.Request) {
 	if status == "" {
 		status = "granted"
 	}
+	now := time.Now()
 	out := []adminClaim{}
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `
-			SELECT cl.queue_no, cl.status, u.display_name, u.phone_enc, cl.created_at
-			FROM claims cl JOIN users u ON u.id = cl.user_id
-			WHERE cl.campaign_id = $1 AND cl.workspace_id = $2 AND ($3 = 'all' OR cl.status = $3)
-			ORDER BY cl.queue_no LIMIT 2000`, id, wsID, status)
+		rows, err := tx.Query(ctx, adminClaimSelect+`
+			AND cl.campaign_id = $3 ORDER BY cl.queue_no LIMIT 2000`, wsID, status, id)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var c adminClaim
-			var enc []byte
-			if err := rows.Scan(&c.QueueNo, &c.Status, &c.Name, &enc, &c.ClaimedAt); err != nil {
+			if err := s.scanAdminClaim(rows, &c, now); err != nil {
 				return err
-			}
-			c.Phone = "-"
-			if len(enc) > 0 {
-				if e164, err := s.Phone.Decrypt(enc); err == nil {
-					c.Phone = phone.Mask(e164)
-				}
 			}
 			out = append(out, c)
 		}
@@ -279,10 +313,10 @@ func (s *Server) adminClaims(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func changedFields(title, desc, image, capacity, opens, closes bool, status *string) map[string]any {
+func changedFields(title, desc, image, capacity, opens, closes, redeemDays bool, status *string) map[string]any {
 	var f []string
 	for name, on := range map[string]bool{"title": title, "description": desc, "imageUrl": image,
-		"capacity": capacity, "opensAt": opens, "closesAt": closes} {
+		"capacity": capacity, "opensAt": opens, "closesAt": closes, "redeemDays": redeemDays} {
 		if on {
 			f = append(f, name)
 		}

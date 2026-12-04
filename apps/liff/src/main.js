@@ -480,7 +480,7 @@ function resultView(c, st) {
         h('p', { class: 'muted' }, c.title),
         granted && st.queueNo ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
         granted
-          ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้ได้ในแอปเมื่อแอปเปิดให้บริการ')
+          ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน')
           : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามแคมเปญถัดไปได้เร็วๆ นี้'),
         h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, 'ดูสิทธิ์ของฉัน'),
         close,
@@ -488,6 +488,12 @@ function resultView(c, st) {
     ),
   );
 }
+
+const couponPill = {
+  ready: () => h('span', { class: 'pill' }, 'พร้อมใช้'),
+  used: () => h('span', { class: 'pill off' }, 'ใช้แล้ว'),
+  expired: () => h('span', { class: 'pill off' }, 'หมดอายุ'),
+};
 
 async function walletView() {
   const alive = render(topbar(campaignLink()), spinner());
@@ -499,29 +505,149 @@ async function walletView() {
   }
   if (!alive()) return;
 
+  // Usable coupons first, then used, then expired (newest first within each).
+  const order = { ready: 0, used: 1, expired: 2 };
+  items.sort((a, b) => order[a.state] - order[b.state]);
+
   const list = items.length
     ? items.map((it) => {
         const img = safeImage(it.imageUrl);
+        const sub =
+          it.state === 'used'
+            ? `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`
+            : it.state === 'expired'
+              ? `หมดอายุ ${fmtDate(it.expiresAt)}`
+              : `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`;
         return h(
-          'div',
-          { class: 'ticket' },
+          'button',
+          { class: `ticket ${it.state}`, type: 'button', onclick: () => couponView(it) },
           img ? h('img', { src: img, alt: '' }) : h('div', { class: 'ph' }, '🎟'),
           h(
             'div',
             { class: 'body' },
             h('div', { class: 'title' }, it.title),
-            h('div', { class: 'muted small' }, `คิวที่ ${fmtNum(it.queueNo)} · รับเมื่อ ${fmtDate(it.claimedAt)}`),
+            h('div', { class: 'muted small' }, it.shopName),
+            h('div', { class: 'muted small' }, sub),
           ),
-          h('span', { class: 'pill' }, 'พร้อมใช้'),
+          couponPill[it.state](),
         );
       })
     : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
 
+  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list);
+}
+
+function fmtAgo(iso) {
+  const min = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+  if (min < 1) return 'เมื่อสักครู่';
+  if (min < 60) return `${min} นาทีที่แล้ว`;
+  if (min < 1440) return `${Math.floor(min / 60)} ชั่วโมงที่แล้ว`;
+  return `${Math.floor(min / 1440)} วันที่แล้ว`;
+}
+const fmtClock = () =>
+  new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
+
+// One coupon. Ready: staff confirm with the shop's code. Used: a stamp with
+// the time it was used and a running clock, so staff can tell it from a screenshot.
+function couponView(it) {
+  const img = safeImage(it.imageUrl);
+  const head = [
+    img ? h('img', { class: 'hero', src: img, alt: '' }) : null,
+    h(
+      'section',
+      { class: 'card stack' },
+      h('div', null, couponPill[it.state](), h('h1', { style: 'margin-top:8px' }, it.title)),
+      h('p', { class: 'muted' }, it.shopName),
+      h('p', { class: 'muted small' }, `คิวที่ ${fmtNum(it.queueNo)} · รับเมื่อ ${fmtDate(it.claimedAt)}`),
+    ),
+  ];
+  const back = { label: '‹ สิทธิ์ของฉัน', fn: walletView };
+
+  if (it.state === 'used') {
+    const ago = h('p', { class: 'muted' }, fmtAgo(it.redeemedAt));
+    const clock = h('p', { class: 'clock' });
+    const tick = () => {
+      ago.textContent = fmtAgo(it.redeemedAt);
+      clock.textContent = `เวลาขณะนี้ ${fmtClock()}`;
+    };
+    render(
+      topbar(back),
+      ...head,
+      h(
+        'section',
+        { class: 'card stack', style: 'text-align:center' },
+        h('div', { class: 'stamp' }, h('span', null, 'ใช้แล้ว')),
+        h('p', null, h('strong', null, `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`)),
+        ago,
+        clock,
+      ),
+    );
+    tick();
+    every(1000, tick);
+    return;
+  }
+
+  if (it.state === 'expired') {
+    render(
+      topbar(back),
+      ...head,
+      h('p', { class: 'notice' }, `สิทธิ์นี้หมดอายุเมื่อ ${fmtDate(it.expiresAt)}`),
+    );
+    return;
+  }
+
+  const input = h('input', {
+    type: 'text',
+    class: 'redeem',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    autocorrect: 'off',
+    maxLength: 32,
+    placeholder: 'รหัสร้าน',
+  });
+  input.spellcheck = false; // h() skips false values
+  const err = h('p', { class: 'err' });
+  const confirm = h('button', { class: 'btn', type: 'submit' }, 'ยืนยันใช้สิทธิ์');
+  const form = h(
+    'form',
+    { class: 'card stack staff', hidden: true, novalidate: true },
+    h('h2', null, 'สำหรับพนักงาน'),
+    h('p', { class: 'muted small' }, 'กรอกรหัสร้านเพื่อยืนยัน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
+    input,
+    err,
+    confirm,
+  );
+  const open = h('button', { class: 'btn big', type: 'button' }, 'ให้พนักงานกดยืนยันการใช้สิทธิ์');
+  open.onclick = () => {
+    open.hidden = true;
+    form.hidden = false;
+    input.focus();
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!input.value.trim()) return;
+    err.textContent = '';
+    busy(confirm, true, 'กำลังยืนยัน…');
+    try {
+      const done = await api(`/me/claims/${encodeURIComponent(it.campaignId)}/redeem`, {
+        method: 'POST',
+        body: { code: input.value },
+      });
+      couponView(done);
+    } catch (x) {
+      busy(confirm, false);
+      err.textContent = x.message;
+      input.select();
+    }
+  };
+
   render(
-    topbar(campaignLink()),
-    h('h1', null, 'สิทธิ์ของฉัน'),
-    ...list,
-    items.length ? h('button', { class: 'btn secondary', type: 'button', disabled: true }, 'เปิดในแอป (เร็วๆ นี้)') : null,
+    topbar(back),
+    ...head,
+    h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
+    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน แล้วให้พนักงานเป็นคนกดยืนยัน'),
+    open,
+    form,
   );
 }
 

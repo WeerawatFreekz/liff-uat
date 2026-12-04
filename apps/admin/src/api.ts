@@ -7,6 +7,7 @@ export interface Workspace {
   id: string;
   slug: string;
   name: string;
+  redeemCode: string; // '' = not set yet
 }
 
 export interface Campaign {
@@ -24,14 +25,29 @@ export interface Campaign {
   status: Status;
   phase: Phase;
   createdAt: string;
+  redeemDays: number | null; // null = coupon usable until the campaign closes
+  redeemed: number;
 }
 
+export type CouponState = 'ready' | 'used' | 'expired';
+
 export interface Claim {
+  id: string;
   queueNo: number;
   status: 'granted' | 'full' | 'rejected';
   name: string;
   phone: string;
   claimedAt: string;
+  expiresAt: string;
+  redeemedAt: string | null;
+  state?: CouponState; // granted claims only
+}
+
+export interface RedeemEvent {
+  action: 'used' | 'unused';
+  actor: string;
+  ip: string;
+  createdAt: string;
 }
 
 export class ApiError extends Error {
@@ -104,6 +120,11 @@ export const api = {
     call<Campaign>('PATCH', `/workspaces/${c.workspaceId}/campaigns/${c.id}`, body),
   claims: (c: Pick<Campaign, 'id' | 'workspaceId'>, status: string) =>
     call<Claim[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/claims?status=${encodeURIComponent(status)}`),
+  updateWorkspace: (id: string, body: { redeemCode: string }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
+  setRedeemed: (workspaceId: string, claimId: string, used: boolean) =>
+    call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),
+  redeemEvents: (workspaceId: string, claimId: string) =>
+    call<RedeemEvent[]>('GET', `/workspaces/${workspaceId}/claims/${claimId}/events`),
 };
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID ?? '';

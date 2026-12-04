@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, ApiError, auth, campaignLink, setUnauthorizedHandler, type Campaign, type Claim, type Me, type Workspace } from './api';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  api,
+  ApiError,
+  auth,
+  campaignLink,
+  setUnauthorizedHandler,
+  type Campaign,
+  type Claim,
+  type Me,
+  type RedeemEvent,
+  type Workspace,
+} from './api';
 import { Login, Setup } from './Auth';
 
-type View = { name: 'list' } | { name: 'form'; campaign?: Campaign } | { name: 'claims'; campaign: Campaign };
+type View =
+  | { name: 'list' }
+  | { name: 'form'; campaign?: Campaign }
+  | { name: 'claims'; campaign: Campaign }
+  | { name: 'shops' };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -76,6 +91,9 @@ export function App() {
             <span className="dot" /> Admin Console
           </button>
           <div className="row">
+            <button className="btn ghost small" onClick={() => setView({ name: 'shops' })}>
+              ร้านค้า / รหัสยืนยัน
+            </button>
             <span className="muted small">{me.email}</span>
             <button
               className="btn ghost small"
@@ -109,7 +127,10 @@ export function App() {
           onAuthError={onAuthError}
         />
       )}
-      {view.name === 'claims' && <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} />}
+      {view.name === 'claims' && (
+        <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />
+      )}
+      {view.name === 'shops' && <Shops back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {toast && <div className="toast">{toast}</div>}
     </>
   );
@@ -201,6 +222,7 @@ function CampaignList({
                     ได้สิทธิ์ <b>{num(c.granted)}</b> / {num(c.capacity)}
                   </span>
                   <span className="muted">· เข้าคิว {num(c.queued)}</span>
+                  <span className="muted">· ใช้แล้ว {num(c.redeemed)}</span>
                 </div>
               </div>
               <div className="actions">
@@ -268,6 +290,7 @@ function CampaignForm({
   const [closesAt, setClosesAt] = useState(() =>
     campaign ? toLocalInput(campaign.closesAt) : toLocalInput(new Date(Date.now() + 7 * 86400_000).toISOString()),
   );
+  const [redeemDays, setRedeemDays] = useState(campaign?.redeemDays ? String(campaign.redeemDays) : '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -298,6 +321,8 @@ function CampaignForm({
     if (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))) return 'จำนวนสิทธิ์ต้องเป็นจำนวนเต็มมากกว่า 0';
     if (!imageOk) return 'ลิงก์รูปต้องขึ้นต้นด้วย https://';
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
+    if (redeemDays && !(Number.isInteger(Number(redeemDays)) && Number(redeemDays) >= 1 && Number(redeemDays) <= 3650))
+      return 'อายุคูปองต้องเป็นจำนวนวัน 1–3650 หรือเว้นว่าง';
     if (!editing && wsChoice === NEW_WS && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(newSlug))
       return 'รหัสร้านใช้ a-z, 0-9 และ - (2–41 ตัว)';
     return '';
@@ -318,6 +343,7 @@ function CampaignForm({
         if (!locked && fromLocalInput(opensAt) !== new Date(campaign.opensAt).toISOString())
           body.opensAt = fromLocalInput(opensAt);
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
+        if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
         if (Object.keys(body).length) await api.update(campaign, body);
         onDone('บันทึกแล้ว');
       } else {
@@ -331,6 +357,7 @@ function CampaignForm({
           capacity: Number(capacity),
           opensAt: fromLocalInput(opensAt),
           closesAt: fromLocalInput(closesAt),
+          redeemDays: Number(redeemDays) || 0,
           status,
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
@@ -421,6 +448,18 @@ function CampaignForm({
             ปิดรับ <span className="hint">เวลาไทย</span>
             <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
           </label>
+          <label className="field">
+            อายุคูปองหลังได้สิทธิ์ (วัน) <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
+            <input
+              type="number"
+              min={1}
+              max={3650}
+              step={1}
+              value={redeemDays}
+              onChange={(e) => setRedeemDays(e.target.value)}
+              placeholder="เช่น 30"
+            />
+          </label>
         </div>
 
         {err && <p className="err">{err}</p>}
@@ -439,25 +478,84 @@ function CampaignForm({
   );
 }
 
-function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
+const couponLabel = (r: Claim) =>
+  r.state === 'used' ? 'ใช้แล้ว' : r.state === 'expired' ? 'หมดอายุ' : r.state === 'ready' ? 'ยังไม่ใช้' : '-';
+
+function Claims({
+  campaign,
+  back,
+  notify,
+  onAuthError,
+}: {
+  campaign: Campaign;
+  back: () => void;
+  notify: (m: string) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
   const [status, setStatus] = useState('granted');
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [err, setErr] = useState('');
+  const [history, setHistory] = useState<{ id: string; events: RedeemEvent[] | null } | null>(null);
 
   useEffect(() => {
     setRows(null);
+    setErr('');
     api
       .claims(campaign, status)
       .then(setRows)
-      .catch((e) => setErr((e as Error).message));
-  }, [campaign, status]);
+      .catch((e) => {
+        if (!onAuthError(e)) setErr((e as Error).message);
+      });
+  }, [campaign, status, onAuthError]);
+
+  const used = rows?.filter((r) => r.state === 'used').length;
+
+  async function toggle(r: Claim) {
+    const toUsed = r.state !== 'used';
+    const text = toUsed
+      ? `ทำเครื่องหมายว่าคิวที่ ${r.queueNo} (${r.name}) ใช้สิทธิ์แล้ว ?`
+      : `เปลี่ยนคิวที่ ${r.queueNo} (${r.name}) กลับเป็น "ยังไม่ใช้" ? ลูกค้าจะใช้สิทธิ์ได้อีกครั้ง`;
+    if (!window.confirm(text)) return;
+    try {
+      const next = await api.setRedeemed(campaign.workspaceId, r.id, toUsed);
+      setRows((rs) => rs?.map((x) => (x.id === r.id ? next : x)) ?? null);
+      if (history?.id === r.id) showHistory(r.id, true);
+      notify(toUsed ? 'บันทึกว่าใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้แล้ว');
+    } catch (e) {
+      if (!onAuthError(e)) window.alert((e as Error).message);
+    }
+  }
+
+  async function showHistory(id: string, keepOpen = false) {
+    if (history?.id === id && !keepOpen) return setHistory(null);
+    setHistory({ id, events: null });
+    try {
+      const events = await api.redeemEvents(campaign.workspaceId, id);
+      setHistory((h) => (h?.id === id ? { id, events } : h));
+    } catch (e) {
+      if (!onAuthError(e)) window.alert((e as Error).message);
+    }
+  }
 
   function downloadCsv() {
     if (!rows) return;
     const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
     const lines = [
-      ['คิว', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลา'].map(esc).join(','),
-      ...rows.map((r) => [r.queueNo, r.status, r.name, r.phone, fmt(r.claimedAt)].map(esc).join(',')),
+      ['คิว', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'หมดอายุ'].map(esc).join(','),
+      ...rows.map((r) =>
+        [
+          r.queueNo,
+          r.status,
+          r.name,
+          r.phone,
+          fmt(r.claimedAt),
+          couponLabel(r),
+          r.redeemedAt ? fmt(r.redeemedAt) : '',
+          r.status === 'granted' ? fmt(r.expiresAt) : '',
+        ]
+          .map(esc)
+          .join(','),
+      ),
     ];
     // BOM so Excel opens Thai text correctly
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -476,7 +574,10 @@ function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
             ‹ กลับ
           </button>
           <h1>{campaign.title}</h1>
-          <p className="muted small">{campaign.workspaceName}</p>
+          <p className="muted small">
+            {campaign.workspaceName} · คูปอง
+            {campaign.redeemDays ? `ใช้ได้ ${num(campaign.redeemDays)} วันหลังได้สิทธิ์` : 'ใช้ได้จนถึงเวลาปิดรับ'}
+          </p>
         </div>
       </div>
       <div className="stats">
@@ -484,6 +585,12 @@ function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
           <div className="muted small">ได้สิทธิ์</div>
           <div className="v">
             {num(campaign.granted)} / {num(campaign.capacity)}
+          </div>
+        </div>
+        <div className="stat">
+          <div className="muted small">ใช้สิทธิ์แล้ว</div>
+          <div className="v">
+            {num(status === 'granted' && used !== undefined ? used : campaign.redeemed)} / {num(campaign.granted)}
           </div>
         </div>
         <div className="stat">
@@ -500,7 +607,9 @@ function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
       <div className="card">
         <div className="head" style={{ marginBottom: 12 }}>
           <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}>
-            <option value="granted">ได้สิทธิ์</option>
+            <option value="granted">ได้สิทธิ์ทั้งหมด</option>
+            <option value="unused">ได้สิทธิ์ · ยังไม่ใช้</option>
+            <option value="used">ได้สิทธิ์ · ใช้แล้ว</option>
             <option value="full">ไม่ได้ (เต็ม)</option>
             <option value="all">ทั้งหมด</option>
           </select>
@@ -520,18 +629,54 @@ function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
                   <th>ชื่อ LINE</th>
                   <th>เบอร์</th>
                   <th>สถานะ</th>
-                  <th>เวลา</th>
+                  <th>เวลารับสิทธิ์</th>
+                  <th>การใช้สิทธิ์</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.queueNo}>
-                    <td className="num">{num(r.queueNo)}</td>
-                    <td>{r.name}</td>
-                    <td className="num">{r.phone}</td>
-                    <td>{r.status === 'granted' ? 'ได้สิทธิ์' : r.status === 'full' ? 'เต็ม' : 'ไม่ผ่าน'}</td>
-                    <td>{fmt(r.claimedAt)}</td>
-                  </tr>
+                  <Fragment key={r.id}>
+                    <tr>
+                      <td className="num">{num(r.queueNo)}</td>
+                      <td>{r.name}</td>
+                      <td className="num">{r.phone}</td>
+                      <td>{r.status === 'granted' ? 'ได้สิทธิ์' : r.status === 'full' ? 'เต็ม' : 'ไม่ผ่าน'}</td>
+                      <td>{fmt(r.claimedAt)}</td>
+                      <td>
+                        {r.state && <span className={`pill coupon-${r.state}`}>{couponLabel(r)}</span>}
+                        {r.redeemedAt && <div className="muted small">{fmt(r.redeemedAt)}</div>}
+                        {r.state === 'ready' && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
+                      </td>
+                      <td>
+                        {r.state && (
+                          <div className="actions">
+                            <button className="btn ghost small" onClick={() => toggle(r)}>
+                              {r.state === 'used' ? 'เปลี่ยนเป็นยังไม่ใช้' : 'ทำเครื่องหมายว่าใช้แล้ว'}
+                            </button>
+                            <button className="btn link small" onClick={() => showHistory(r.id)}>
+                              {history?.id === r.id ? 'ซ่อนประวัติ' : 'ประวัติ'}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    {history?.id === r.id && (
+                      <tr className="history">
+                        <td colSpan={7}>
+                          {history.events === null && <span className="muted small">กำลังโหลด…</span>}
+                          {history.events?.length === 0 && <span className="muted small">ยังไม่เคยใช้สิทธิ์</span>}
+                          {history.events?.map((e, i) => (
+                            <div key={i} className="small">
+                              {fmt(e.createdAt)} · <b>{e.action === 'used' ? 'ใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้'}</b> ·{' '}
+                              {e.actor === 'customer' ? 'พนักงานกดบนมือถือลูกค้า' : `Admin ${e.actor}`}
+                              {e.ip && <span className="muted"> · IP {e.ip}</span>}
+                            </div>
+                          ))}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -540,5 +685,119 @@ function Claims({ campaign, back }: { campaign: Campaign; back: () => void }) {
         {rows?.length === 2000 && <p className="muted small">แสดง 2,000 รายการแรก</p>}
       </div>
     </main>
+  );
+}
+
+// Shops and the code staff type on the customer's phone to use a coupon.
+function Shops({
+  back,
+  notify,
+  onAuthError,
+}: {
+  back: () => void;
+  notify: (m: string) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  const [items, setItems] = useState<Workspace[] | null>(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    api
+      .workspaces()
+      .then(setItems)
+      .catch((e) => {
+        if (!onAuthError(e)) setErr((e as Error).message);
+      });
+  }, [onAuthError]);
+
+  return (
+    <main className="page narrow">
+      <div className="head">
+        <div>
+          <button className="btn link" onClick={back}>
+            ‹ กลับ
+          </button>
+          <h1>ร้านค้า / รหัสยืนยัน</h1>
+          <p className="muted small">
+            พนักงานใช้รหัสนี้กดยืนยันบนมือถือลูกค้าเพื่อใช้สิทธิ์ ตัวพิมพ์เล็ก-ใหญ่ถือว่าต่างกัน เปลี่ยนได้ตลอด
+          </p>
+        </div>
+      </div>
+      {err && <p className="err">{err}</p>}
+      {items === null && !err && <p className="muted">กำลังโหลด…</p>}
+      {items?.map((w) => (
+        <ShopCode
+          key={w.id}
+          shop={w}
+          onSaved={(next) => {
+            setItems((xs) => xs?.map((x) => (x.id === next.id ? next : x)) ?? null);
+            notify(`บันทึกรหัสของ ${next.name} แล้ว`);
+          }}
+          onAuthError={onAuthError}
+        />
+      ))}
+    </main>
+  );
+}
+
+function ShopCode({
+  shop,
+  onSaved,
+  onAuthError,
+}: {
+  shop: Workspace;
+  onSaved: (w: Workspace) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  const [code, setCode] = useState(shop.redeemCode);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const dirty = code !== shop.redeemCode;
+
+  async function save() {
+    setErr('');
+    if (code.length < 4 || code.length > 32 || /\s/.test(code)) return setErr('รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง');
+    setBusy(true);
+    try {
+      onSaved(await api.updateWorkspace(shop.id, { redeemCode: code }));
+    } catch (e) {
+      if (!onAuthError(e)) setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="card form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <h2>{shop.name}</h2>
+          <p className="muted small">{shop.slug}</p>
+        </div>
+        {!shop.redeemCode && <span className="pill draft">ยังไม่ตั้งรหัส ลูกค้าใช้สิทธิ์ไม่ได้</span>}
+      </div>
+      <div className="row">
+        <input
+          className="grow"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={32}
+          placeholder="เช่น Siam2026"
+          style={{ width: 'auto' }}
+        />
+        <button className="btn" disabled={busy || !dirty}>
+          {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+        </button>
+      </div>
+      {err && <p className="err">{err}</p>}
+    </form>
   );
 }

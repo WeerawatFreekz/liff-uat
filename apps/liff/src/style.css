@@ -108,9 +108,26 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 @keyframes pulse { 50% { opacity: 0.55; } }
 
 /* wallet */
-.ticket { display: flex; gap: 12px; align-items: center; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
+.ticket { width: 100%; font: inherit; color: inherit; text-align: left; border: 0; cursor: pointer; display: flex; gap: 12px; align-items: center; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
 .ticket img, .ticket .ph { width: 64px; height: 64px; border-radius: var(--radius-sm); object-fit: cover; background: var(--brand-soft); flex: none; display: grid; place-items: center; font-size: 1.6rem; }
 .ticket .body { flex: 1; min-width: 0; }
 .ticket .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { text-align: center; padding: 40px 12px; color: var(--muted); }
 .notice { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 0.85rem; }
+
+.ticket.used, .ticket.expired { opacity: 0.6; }
+
+/* coupon: staff confirm + used stamp */
+[hidden] { display: none !important; }
+.staff { border: 2px dashed var(--brand); }
+input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
+.stamp {
+  width: 168px; height: 168px; margin: 8px auto 4px; border-radius: 50%;
+  border: 6px double var(--danger); color: var(--danger);
+  display: grid; place-items: center; transform: rotate(-12deg);
+  animation: stamp-in 0.35s ease-out, stamp-glow 2.4s ease-in-out 0.35s infinite;
+}
+.stamp span { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.04em; }
+@keyframes stamp-in { from { transform: rotate(-12deg) scale(1.8); opacity: 0; } }
+@keyframes stamp-glow { 50% { box-shadow: 0 0 0 10px var(--danger-soft); } }
+.clock { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }

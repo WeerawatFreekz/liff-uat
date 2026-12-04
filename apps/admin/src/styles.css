@@ -104,3 +104,8 @@ input.code { text-align: center; font-size: 1.5rem; letter-spacing: 0.35em; font
 .codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); border-radius: 9px; padding: 12px; }
 .codes code { font-size: 0.95rem; text-align: center; letter-spacing: 0.05em; }
 details summary { cursor: pointer; }
+
+.pill.coupon-ready { background: var(--brand-soft); color: var(--ok); }
+.pill.coupon-used { background: var(--danger-soft); color: var(--danger); }
+.pill.coupon-expired { background: var(--line); color: var(--muted); }
+tr.history td { background: var(--bg); }

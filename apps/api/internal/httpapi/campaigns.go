@@ -196,46 +196,6 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	return st, err
 }
 
-type myClaim struct {
-	CampaignID string    `json:"campaignId"`
-	Title      string    `json:"title"`
-	ImageURL   string    `json:"imageUrl"`
-	QueueNo    int64     `json:"queueNo"`
-	ClaimedAt  time.Time `json:"claimedAt"`
-	ClosesAt   time.Time `json:"closesAt"`
-}
-
-// GET /v1/me/claims — seats the user has won, across all shops.
-func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
-	sess, _ := sessionFrom(r)
-	ctx := r.Context()
-	out := []myClaim{}
-	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `
-			SELECT c.id::text, c.title, c.image_url, cl.queue_no, cl.created_at, c.closes_at
-			FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
-			WHERE cl.user_id = $1 AND cl.status = 'granted'
-			ORDER BY cl.created_at DESC LIMIT 100`, sess.UserID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var m myClaim
-			if err := rows.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.QueueNo, &m.ClaimedAt, &m.ClosesAt); err != nil {
-				return err
-			}
-			out = append(out, m)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		s.internal(w, "my claims", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 // POST /v1/admin/campaigns — temporary way to create campaigns during UAT,
 // until the Admin console has a form. Requires ADMIN_TOKEN.
 func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +208,8 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		Capacity      int       `json:"capacity"`
 		OpensAt       time.Time `json:"opensAt"`
 		ClosesAt      time.Time `json:"closesAt"`
-		Status        string    `json:"status"` // draft | open (default open)
+		Status        string    `json:"status"`     // draft | open (default open)
+		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -258,6 +219,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Status != "draft" && in.Status != "open" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
+		return
+	}
+	if in.RedeemDays < 0 || in.RedeemDays > 3650 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
 	}
 	if !validImageURL(in.ImageURL) {
@@ -282,9 +247,9 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`,
-			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status,
+			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0)) RETURNING id::text`,
+			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
 		).Scan(&id)
 	})
 	if err != nil {

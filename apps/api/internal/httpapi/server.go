@@ -52,6 +52,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
+	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
 
 	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)
 	mux.HandleFunc("POST /v1/admin/auth/mfa", s.adminMFA)
@@ -65,6 +66,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/campaigns", s.requireAdmin(s.adminCreateCampaign))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.requireAdmin(s.adminUpdateCampaign))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.requireAdmin(s.adminClaims))
+	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.requireAdmin(s.adminUpdateWorkspace))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/claims/{claim}/redeem", s.requireAdmin(s.adminSetRedeemed))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/claims/{claim}/events", s.requireAdmin(s.adminRedeemEvents))
 	return s.logRequests(mux)
 }
 

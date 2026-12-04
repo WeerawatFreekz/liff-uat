@@ -385,7 +385,7 @@ async function campaignView() {
 
   btn.onclick = async () => {
     err.textContent = '';
-    busy(btn, true, 'กำลังเข้าคิว…');
+    busy(btn, true, c.claimMode === 'instant' ? 'กำลังรับสิทธิ์…' : 'กำลังเข้าคิว…');
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' }));
       if (st.status === 'queued') queueView(c, st);

@@ -12,6 +12,7 @@ type campaignRow struct {
 	Capacity, Granted                int
 	OpensAt, ClosesAt                time.Time
 	Status                           string
+	ClaimMode                        string // queue | instant
 }
 
 // rowCache keeps campaign rows in memory for a short time, so thousands of

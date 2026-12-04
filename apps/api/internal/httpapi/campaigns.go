@@ -23,8 +23,9 @@ type campaignView struct {
 	Remaining   int       `json:"remaining"`
 	OpensAt     time.Time `json:"opensAt"`
 	ClosesAt    time.Time `json:"closesAt"`
-	Phase       string    `json:"phase"` // upcoming | open | full | closed
-	Now         time.Time `json:"now"`   // server time, so the countdown is not off by the phone's clock
+	Phase       string    `json:"phase"`     // upcoming | open | full | closed
+	ClaimMode   string    `json:"claimMode"` // queue | instant
+	Now         time.Time `json:"now"`       // server time, so the countdown is not off by the phone's clock
 
 	Me *queue.State `json:"me,omitempty"`
 }
@@ -37,6 +38,7 @@ type campaignMeta struct {
 	OpensAt  time.Time
 	ClosesAt time.Time
 	Status   string
+	Mode     string // claim_mode: queue | instant
 }
 
 func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) {
@@ -45,17 +47,17 @@ func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) 
 		c, _ := strconv.Atoi(v["cap"])
 		o, _ := strconv.ParseInt(v["open"], 10, 64)
 		cl, _ := strconv.ParseInt(v["close"], 10, 64)
-		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"]}, nil
+		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"], Mode: v["mode"]}, nil
 	}
 	var m campaignMeta
 	err := s.DB.QueryRow(ctx,
-		`SELECT capacity, opens_at, closes_at, status FROM campaigns WHERE id = $1`, id,
-	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status)
+		`SELECT capacity, opens_at, closes_at, status, claim_mode FROM campaigns WHERE id = $1`, id,
+	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status, &m.Mode)
 	if err != nil {
 		return m, err
 	}
 	pipe := s.Redis.TxPipeline()
-	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status)
+	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status, "mode", m.Mode)
 	pipe.Expire(ctx, key, 10*time.Second)
 	_, _ = pipe.Exec(ctx)
 	return m, nil
@@ -89,7 +91,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	c := campaignView{
 		ID: row.ID, Title: row.Title, Description: row.Description, ImageURL: row.ImageURL,
-		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt,
+		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode,
 	}
 	granted, status := row.Granted, row.Status
 	c.Now = time.Now()
@@ -121,9 +123,9 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status
+		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode)
 	return r, err
 }
 
@@ -134,7 +136,9 @@ func (s *Server) forgetCampaign(ctx context.Context, id string) {
 	s.Redis.Del(ctx, "camp:"+id)
 }
 
-// POST /v1/campaigns/{id}/claim — the hot path: Redis only, no database.
+// POST /v1/campaigns/{id}/claim — the hot path. Queue campaigns: Redis only,
+// no database; the worker decides. Instant campaigns: the seat is handed out
+// here and the answer is the result (200 instead of 202).
 func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	if !sess.PhoneVerified {
@@ -159,6 +163,16 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	case now.Before(m.OpensAt):
 		writeErr(w, http.StatusConflict, "not_open", "ยังไม่ถึงเวลาเปิดรับสิทธิ์")
+		return
+	}
+
+	if m.Mode == "instant" {
+		st, err := s.Queue.ClaimNow(ctx, s.DB, id, sess.UserID)
+		if err != nil {
+			s.internal(w, "claim now", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
 		return
 	}
 
@@ -226,6 +240,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
 		ShowOnHome    *bool     `json:"showOnHome"` // default true
 		Category      string    `json:"category"`
+		ClaimMode     string    `json:"claimMode"` // queue (default) | instant
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -272,6 +287,13 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
 		return
 	}
+	if in.ClaimMode == "" {
+		in.ClaimMode = "queue"
+	}
+	if !validClaimMode(in.ClaimMode) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "วิธีรับสิทธิ์ต้องเป็น queue หรือ instant")
+		return
+	}
 	if !campaignCategories[in.Category] {
 		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
 		return
@@ -303,10 +325,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16) RETURNING id::text`,
+			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display, in.ShowOnHome, in.Category,
+			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode,
 		).Scan(&id); err != nil {
 			return err
 		}
@@ -322,6 +344,6 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.home.forget()
 	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status,
-		"codeMode": mode})
+		"codeMode": mode, "claimMode": in.ClaimMode})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})
 }

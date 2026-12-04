@@ -36,6 +36,8 @@ var (
 	code     = flag.String("code", "123456", "OTP_FIXED_CODE")
 	insecure = flag.Bool("k", true, "skip TLS verification (local Caddy certificates)")
 	conns    = flag.Int("conns", 200, "open connections at once (people pressing in the same instant)")
+	mode     = flag.String("mode", "queue", "claim mode: queue | instant")
+	human    = flag.String("human", "XXXX.DUMMY.TOKEN.XXXX", "Turnstile token (Cloudflare's test secret accepts this one)")
 )
 
 var client *http.Client
@@ -131,12 +133,12 @@ func main() {
 	var created struct{ ID string }
 	st, err := call("POST", "/v1/admin/campaigns", *admin, map[string]any{
 		"workspaceSlug": "loadtest", "title": fmt.Sprintf("Load test %d", run),
-		"capacity": *capacity, "opensAt": opens, "closesAt": opens.Add(time.Hour),
+		"capacity": *capacity, "opensAt": opens, "closesAt": opens.Add(time.Hour), "claimMode": *mode,
 	}, &created)
 	if err != nil || st != http.StatusCreated {
 		log.Fatalf("create campaign: %d %v", st, err)
 	}
-	log.Printf("campaign %s, %d seats, opens %s", created.ID, *capacity, opens.Format(time.TimeOnly))
+	log.Printf("campaign %s (%s), %d seats, opens %s", created.ID, *mode, *capacity, opens.Format(time.TimeOnly))
 
 	// 1. Sign in and verify a phone for every user (before the doors open).
 	tokens := make([]string, *users)
@@ -157,6 +159,12 @@ func main() {
 				prepWhy.add("auth", st, err)
 				return
 			}
+			// Turnstile, when on: the human pass also covers the claim later.
+			if st, err := call("POST", "/v1/human", s.Token, map[string]string{"token": *human}, nil); err != nil || st != 200 {
+				prepFail.Add(1)
+				prepWhy.add("human", st, err)
+				return
+			}
 			phone := fmt.Sprintf("09%08d", (phoneBase+int64(i))%100000000)
 			if st, err := call("POST", "/v1/phone/otp", s.Token, map[string]any{"phone": phone, "consent": true}, nil); err != nil || st != 200 {
 				prepFail.Add(1)
@@ -175,6 +183,10 @@ func main() {
 	log.Printf("prepared %d users in %s (%d failed)", *users-int(prepFail.Load()), time.Since(t0).Round(time.Millisecond), prepFail.Load())
 	if prepFail.Load() > 0 {
 		log.Printf("  failed because: %s", &prepWhy)
+	}
+
+	if prepFail.Load() == int64(*users) {
+		log.Fatal("nobody could be prepared")
 	}
 
 	// 2. Everyone presses "รับสิทธิ์" the moment it opens.

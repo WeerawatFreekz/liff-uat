@@ -7,6 +7,7 @@ import {
   setUnauthorizedHandler,
   type Campaign,
   type Claim,
+  type ClaimMode,
   type Me,
   type RedeemEvent,
   type Workspace,
@@ -303,6 +304,7 @@ function CampaignForm({
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
+  const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
   const seats = importSeats ?? Number(capacity);
@@ -364,6 +366,7 @@ function CampaignForm({
         if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         if (category !== campaign.category) body.category = category;
+        if (!locked && claimMode !== campaign.claimMode) body.claimMode = claimMode;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -383,6 +386,7 @@ function CampaignForm({
           status,
           showOnHome,
           category,
+          claimMode,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
@@ -457,7 +461,7 @@ function CampaignForm({
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1600×900)" />
 
-        {locked && <p className="notice">มีคนเข้าคิวแล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์และเวลาเปิดไม่ได้</p>}
+        {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
         <div className="grid2">
           <label className="field">
             จำนวนสิทธิ์ {importSeats != null && <span className="hint">= จำนวนรหัสที่นำเข้า</span>}
@@ -470,7 +474,18 @@ function CampaignForm({
               disabled={locked || importSeats != null}
             />
           </label>
-          <div />
+          <label className="field">
+            วิธีรับสิทธิ์{' '}
+            <span className="hint">
+              {claimMode === 'queue'
+                ? 'ได้เลขคิว แล้วระบบแจกตามลำดับ · เหมาะกับคนกดพร้อมกันเยอะ'
+                : 'กดแล้วได้คูปองทันที · เหมาะกับแคมเปญที่คนไม่แย่งกัน'}
+            </span>
+            <select value={claimMode} onChange={(e) => setClaimMode(e.target.value as ClaimMode)} disabled={locked}>
+              <option value="queue">เข้าคิว (Queue)</option>
+              <option value="instant">รับทันที (ไม่ใช้คิว)</option>
+            </select>
+          </label>
           <label className="field">
             เปิดรับ <span className="hint">เวลาไทย</span>
             <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={locked} />

@@ -36,7 +36,12 @@ export interface Campaign {
   codesAssigned: number;
   showOnHome: boolean; // listed on the LIFF Homepage's automatic shelves
   category: string; // one of categories; '' = not set
+  claimMode: ClaimMode;
 }
+
+// queue: presses join a queue and the worker hands out seats in order (big drops).
+// instant: the seat is handed out the moment the person presses.
+export type ClaimMode = 'queue' | 'instant';
 
 export type CodeMode = 'random' | 'shared' | 'import';
 export type CodeDisplay = 'all' | 'qr' | 'barcode' | 'text';

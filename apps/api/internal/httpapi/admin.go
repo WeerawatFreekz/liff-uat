@@ -59,10 +59,13 @@ type adminCampaign struct {
 	CodesAssigned int    `json:"codesAssigned"`
 	ShowOnHome    bool   `json:"showOnHome"` // listed on the LIFF Homepage shelves
 	Category      string `json:"category"`   // one of campaignCategories; "" = not set
+	ClaimMode     string `json:"claimMode"`  // queue | instant
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
 // Used by the Homepage "For you" shelf to find related campaigns.
+func validClaimMode(m string) bool { return m == "queue" || m == "instant" }
+
 var campaignCategories = map[string]bool{
 	"": true, "food": true, "drink": true, "dessert": true, "beauty": true,
 	"fashion": true, "travel": true, "lifestyle": true, "other": true,
@@ -95,12 +98,12 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category`
+	show_on_home, category, claim_mode`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -179,6 +182,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		RedeemDays  *int       `json:"redeemDays"` // 0 = no limit (until the campaign closes)
 		ShowOnHome  *bool      `json:"showOnHome"`
 		Category    *string    `json:"category"`
+		ClaimMode   *string    `json:"claimMode"` // queue | instant
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -204,6 +208,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	case in.RedeemDays != nil && (*in.RedeemDays < 0 || *in.RedeemDays > 3650):
 		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
 		return
+	case in.ClaimMode != nil && !validClaimMode(*in.ClaimMode):
+		writeErr(w, http.StatusBadRequest, "bad_request", "วิธีรับสิทธิ์ต้องเป็น queue หรือ instant")
+		return
 	case in.Category != nil && !campaignCategories[*in.Category]:
 		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
 		return
@@ -214,8 +221,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	wsID, id := r.PathValue("ws"), r.PathValue("id")
 	queued, _ := s.Redis.Get(ctx, "q:{"+id+"}:seq").Int64()
 	started := queued > 0
-	if started && (in.Capacity != nil || in.OpensAt != nil || codesChanged) {
-		writeErr(w, http.StatusConflict, "already_started", "มีคนเข้าคิวแล้ว แก้จำนวนสิทธิ์ เวลาเปิด หรือวิธีสร้างรหัสไม่ได้")
+	if started && (in.Capacity != nil || in.OpensAt != nil || codesChanged || in.ClaimMode != nil) {
+		writeErr(w, http.StatusConflict, "already_started", "มีคนกดรับสิทธิ์แล้ว แก้จำนวนสิทธิ์ เวลาเปิด วิธีรับสิทธิ์ หรือวิธีสร้างรหัสไม่ได้")
 		return
 	}
 	if started && in.Status != nil && *in.Status == "draft" {
@@ -262,11 +269,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  shared_code  = COALESCE($14, shared_code),
 			  code_display = COALESCE($15, code_display),
 			  show_on_home = COALESCE($16, show_on_home),
-			  category     = COALESCE($17, category)
+			  category     = COALESCE($17, category),
+			  claim_mode   = COALESCE($18, claim_mode)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category), &c); err != nil {
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode), &c); err != nil {
 			return err
 		}
 
@@ -315,6 +323,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Category != nil {
 		extra = append(extra, "category")
+	}
+	if in.ClaimMode != nil {
+		extra = append(extra, "claimMode")
 	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,

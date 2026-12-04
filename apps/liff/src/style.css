@@ -146,3 +146,12 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 .code-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; min-width: 0; }
 .btn.copy { width: auto; padding: 6px 14px; font-size: 0.9rem; }
 .copied { min-height: 1.2em; font-size: 0.85rem; color: var(--ok); }
+
+/* bot check: shown only when Cloudflare needs a tap */
+.human {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px)); z-index: 50;
+  background: var(--surface); border-radius: var(--radius); box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+  padding: 12px 14px; text-align: center;
+}
+.human p { margin: 0 0 8px; font-weight: 700; font-size: 0.95rem; }

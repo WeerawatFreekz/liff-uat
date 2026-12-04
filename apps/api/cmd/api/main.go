@@ -116,9 +116,15 @@ func run(log *slog.Logger) error {
 		OTP:          otp,
 		Queue:        &queue.Queue{R: rdb},
 		OTPFixedCode: cfg.OTPFixedCode,
-		AdminToken:   cfg.AdminToken,
-		AdminSealer:  sealer,
-		AdminIssuer:  cfg.AdminIssuer,
+		Turnstile: &httpapi.Turnstile{
+			SiteKey:  cfg.TurnstileSiteKey,
+			Secret:   cfg.TurnstileSecret,
+			Hostname: cfg.TurnstileHostname,
+			Client:   &http.Client{Timeout: 5 * time.Second},
+		},
+		AdminToken:  cfg.AdminToken,
+		AdminSealer: sealer,
+		AdminIssuer: cfg.AdminIssuer,
 	}
 
 	srv := &http.Server{

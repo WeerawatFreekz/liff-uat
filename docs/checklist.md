@@ -124,6 +124,9 @@
 - [ ] 🟡 แจ้งเตือนเมื่อระบบล่ม: uptime check, คิวค้าง (worker ยังไม่มี healthcheck), SMS ส่งไม่ออก, disk ใกล้เต็ม
 - [ ] 🟡 CI บน GitHub (รัน test + build ทุกครั้งที่ push) และสคริปต์ deploy
 - [ ] 🟡 Load test บน server จริง (ที่ผ่านมาทดสอบแค่ในเครื่อง: 3,000 คน / 100 สิทธิ์ ผ่าน) — ห้ามผ่าน LINE ดูกลุ่ม 6
+- [x] 🔴 กันบอทด้วย **Cloudflare Turnstile** ก่อนขอ OTP และกดรับสิทธิ์ (ดู docs/campaigns.md)
+- [ ] 🔴 สร้าง Turnstile widget ใน Cloudflare, ใส่ key ใน `.env` บน server แล้วทดสอบใน LINE จริงทั้ง iOS และ Android
+- [ ] 🟡 ระบุ Cloudflare Turnstile ในนโยบายความเป็นส่วนตัว
 - [ ] 🟡 ทำ VA scan / pentest ก่อนเปิดใช้จริง
 - [ ] 🟢 แยก production ออกจากเครื่อง playground ที่รัน apices อยู่
 - [ ] 🟢 Dependabot / อัปเดต dependency เป็นประจำ

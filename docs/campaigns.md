@@ -49,6 +49,42 @@ THAIBULKSMS_SECRET=<App Secret>
 (ฝั่งเราก็หมดอายุ 5 นาทีเช่นกัน). `OTP_PROVIDER=console` จะไม่ส่ง SMS แค่เขียนรหัสลง log (ทดสอบเท่านั้น
 และ server ไม่ยอมรันถ้า `APP_ENV=production`).
 
+## กันบอท (Cloudflare Turnstile)
+
+ก่อน **ขอ OTP** และก่อน **กดรับสิทธิ์** ต้องผ่านการตรวจว่าไม่ใช่บอท
+
+- หน้า LIFF ตรวจกับ Cloudflare เบื้องหลังตั้งแต่เปิดหน้า ส่วนใหญ่ผู้ใช้ไม่เห็นอะไร
+  ถ้า Cloudflare สงสัย จะมีกล่อง "ยืนยันว่าคุณเป็นมนุษย์" ให้แตะหนึ่งครั้งที่ด้านล่างจอ
+- ผ่านแล้ว API ให้ "บัตรผ่าน" 30 นาที (เก็บใน Redis) และต่ออายุเองระหว่างเปิดหน้าไว้
+  ตอนเปิดแคมเปญที่คนกดพร้อมกันเป็นหมื่น API อ่านแค่ Redis ไม่เรียก Cloudflare
+- ปิดอยู่ถ้าไม่ได้ตั้ง `TURNSTILE_SECRET_KEY` (เครื่อง dev)
+
+ตั้งค่า (ครั้งเดียว):
+
+1. Cloudflare dashboard → **Turnstile** → **Add widget**
+   - Hostname: โดเมน LIFF เช่น `liff-uat.sluxpop.com` (ไม่ต้องย้าย DNS มา Cloudflare)
+   - Widget mode: **Managed**
+2. ได้ **Site key** (เปิดเผยได้) และ **Secret key** (เก็บใน `.env` บน server เท่านั้น ห้ามส่งในแชต)
+3. บน server:
+
+```bash
+cd /opt/platform
+read -rsp "Turnstile secret key: " TS; echo
+sed -i '/^TURNSTILE_/d' .env
+printf 'TURNSTILE_SITE_KEY=%s
+TURNSTILE_SECRET_KEY=%s
+TURNSTILE_HOSTNAME=%s
+'   "<site key>" "$TS" "liff-uat.sluxpop.com" >> .env
+unset TS
+docker compose up -d --build api liff
+docker compose up -d --force-recreate caddy   # CSP ใหม่ให้โหลด challenges.cloudflare.com
+```
+
+- `TURNSTILE_HOSTNAME` บังคับว่า token ต้องมาจากโดเมนนี้ และมาจากหน้า LIFF เท่านั้น (action `liff`)
+- ทดสอบในเครื่องใช้ key ทดสอบของ Cloudflare ได้ (ดู `.env.example`) — API ไม่ยอมให้ใช้ key ทดสอบเมื่อ `APP_ENV=production`
+- นโยบายความเป็นส่วนตัวต้องระบุว่าใช้ Cloudflare Turnstile ตรวจอุปกรณ์เพื่อกันบอท
+  (LINE ห้ามติดตามผู้ใช้โดยไม่แจ้ง)
+
 ## จัดการแคมเปญ (หน้า Admin)
 
 เปิด `https://<ADMIN_DOMAIN>` แล้วเข้าสู่ระบบด้วย **อีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator**

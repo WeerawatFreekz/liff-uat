@@ -133,6 +133,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	ctx := r.Context()
+	if !s.isHuman(ctx, sess.UserID) { // one Redis read; Cloudflare was asked earlier
+		writeHumanRequired(w)
+		return
+	}
 	m, err := s.loadMeta(ctx, id)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")

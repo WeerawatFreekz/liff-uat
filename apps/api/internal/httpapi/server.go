@@ -30,7 +30,8 @@ type Server struct {
 	Queue    *queue.Queue
 
 	OTPFixedCode string
-	AdminToken   string // optional: lets scripts call /v1/admin/* with a bearer token
+	Turnstile    *Turnstile // bot check; nil or no secret = off
+	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
 	AdminIssuer  string // name shown in the authenticator app
 
@@ -45,6 +46,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("POST /v1/auth/line", s.authLine)
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
+	mux.HandleFunc("POST /v1/human", s.requireUser(s.human))
 	mux.HandleFunc("POST /v1/phone/otp", s.requireUser(s.requestOTP))
 	mux.HandleFunc("POST /v1/phone/verify", s.requireUser(s.verifyOTP))
 

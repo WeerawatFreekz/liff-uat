@@ -25,6 +25,8 @@ type sessionView struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	User      userView  `json:"user"`
+	// Cloudflare Turnstile site key ("" = no bot check); public by design.
+	TurnstileSiteKey string `json:"turnstileSiteKey"`
 }
 
 // POST /v1/auth/line {idToken} -> session. Creates the user on first visit.
@@ -65,7 +67,14 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, exp := s.Sessions.Issue(userID, u.PhoneVerified)
-	writeJSON(w, http.StatusOK, sessionView{Token: token, ExpiresAt: exp, User: u})
+	writeJSON(w, http.StatusOK, sessionView{Token: token, ExpiresAt: exp, User: u, TurnstileSiteKey: s.turnstileSiteKey()})
+}
+
+func (s *Server) turnstileSiteKey() string {
+	if !s.Turnstile.Enabled() {
+		return ""
+	}
+	return s.Turnstile.SiteKey
 }
 
 // GET /v1/me
@@ -101,6 +110,11 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !in.Consent {
 		writeErr(w, http.StatusBadRequest, "consent_required", "กรุณายอมรับการเก็บข้อมูลเบอร์โทรศัพท์")
+		return
+	}
+	// Bots must not be able to spend our SMS credit.
+	if !s.isHuman(r.Context(), sess.UserID) {
+		writeHumanRequired(w)
 		return
 	}
 	e164, err := phone.Normalize(in.Phone)

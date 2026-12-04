@@ -7,6 +7,7 @@
 import liff from '@line/liff';
 import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
+import { startHuman, withHuman } from './human.js';
 import './style.css';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
@@ -119,6 +120,7 @@ async function api(path, { method = 'GET', body, retry = true } = {}) {
 function setSession(s) {
   state.token = s.token;
   state.user = s.user;
+  if (s.turnstileSiteKey !== undefined) state.turnstileSiteKey = s.turnstileSiteKey;
 }
 
 function devIdToken() {
@@ -216,7 +218,7 @@ function phoneView(prefill = '') {
     }
     busy(btn, true, 'กำลังส่งรหัส…');
     try {
-      const r = await api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } });
+      const r = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } }));
       otpView(input.value, r);
     } catch (x) {
       busy(btn, false);
@@ -285,7 +287,7 @@ function otpView(phoneInput, r) {
     resend.disabled = true;
     err.textContent = '';
     try {
-      const r2 = await api('/phone/otp', { method: 'POST', body: { phone: phoneInput, consent: true } });
+      const r2 = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: phoneInput, consent: true } }));
       sentTo.textContent = sentText(r2, true);
       input.value = '';
       left = r2.resendIn;
@@ -370,7 +372,7 @@ async function campaignView() {
     err.textContent = '';
     busy(btn, true, 'กำลังเข้าคิว…');
     try {
-      const st = await api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' });
+      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' }));
       if (st.status === 'queued') queueView(c, st);
       else resultView(c, st);
     } catch (x) {
@@ -773,6 +775,8 @@ async function boot() {
     }
     state.campaignId = new URLSearchParams(location.search).get('c');
     await login();
+    // Bot check: solved in the background while the person reads the page.
+    startHuman(state.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
     route();
   } catch (e) {
     errorView(e);

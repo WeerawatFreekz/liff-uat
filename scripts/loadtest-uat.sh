@@ -22,6 +22,7 @@ P=loadtest
 PORT=8091
 ENVF=.env.loadtest
 STATS=$(mktemp)
+VMSTAT=$(mktemp)
 DC=(docker compose -p "$P" --env-file "$ENVF" -f compose.yaml -f compose.behind-nginx.yaml)
 
 [ -f .env ] || { echo "run from the platform folder (needs .env)"; exit 1; }
@@ -31,9 +32,9 @@ fi
 
 cleanup() {
   echo "== cleaning up"
-  [ -n "${SAMPLER:-}" ] && kill "$SAMPLER" 2>/dev/null || true
+  [ -n "${SAMPLER:-}" ] && kill "$SAMPLER" "$VMPID" 2>/dev/null || true
   "${DC[@]}" down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
-  rm -f "$ENVF" "$STATS"
+  rm -f "$ENVF" "$STATS" "$VMSTAT"
 }
 trap cleanup EXIT
 
@@ -74,18 +75,30 @@ done
 curl -fs -H "Host: loadtest-api.localhost" "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "API did not come up"; "${DC[@]}" logs --tail 30 api; exit 1; }
 "${DC[@]}" ps --format "table {{.Name}}\t{{.Status}}" | grep -E "api|worker|redis|caddy|postgres"
 
-# CPU of each container, sampled while the test runs.
+# CPU / RAM of each container and of the whole machine, sampled while the test runs.
 ( while true; do docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep "^$P-" ; done ) > "$STATS" 2>/dev/null &
 SAMPLER=$!
+vmstat 1 > "$VMSTAT" 2>/dev/null &
+VMPID=$!
 
 echo "== load test: $USERS people, $SEATS seats, $CONNS at once"
-docker run --rm --network host -v "$PWD/apps/api":/src:ro -w /src \
-  -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod \
-  golang:1.26-alpine go run ./cmd/loadtest \
-  -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN" \
-  -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false
+RC=0
+docker run --rm --network host -v "$PWD/apps/api":/src:ro -w /src   -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod   golang:1.26-alpine go run ./cmd/loadtest   -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN"   -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false || RC=$?
 
-kill "$SAMPLER" 2>/dev/null || true
+kill "$SAMPLER" "$VMPID" 2>/dev/null || true
 SAMPLER=
-echo "== peak CPU per container during the test (100% = 1 core)"
-awk '{ gsub("%","",$2); if ($2+0 > max[$1]) max[$1] = $2+0 } END { for (n in max) printf "  %-22s %6.1f%%\n", n, max[n] }' "$STATS" | sort
+echo "== peak CPU / RAM per container during the test (100% = 1 core)"
+awk '{ gsub("%","",$2); m=$3+0; if ($3 ~ /GiB/) m*=1024; else if ($3 ~ /KiB/) m/=1024; else if ($3 !~ /MiB/) m/=1048576
+       if ($2+0 > cpu[$1]) cpu[$1]=$2+0; if (m > mem[$1]) mem[$1]=m; lim[$1]=$5 }
+     END { for (n in cpu) printf "  %-22s %6.1f%%  %7.0f MiB / %s\n", n, cpu[n], mem[n], lim[n] }' "$STATS" | sort
+awk 'NR>2 && $15 ~ /^[0-9]+$/ { if (min == "" || $15 < min) min=$15 } END { if (min != "") printf "  whole machine: lowest idle CPU %s%% (0%% = every core busy, the test itself included)\n", min }' "$VMSTAT"
+
+echo "== container restarts / out-of-memory kills"
+for c in $("${DC[@]}" ps -aq); do
+  docker inspect -f '{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$c"
+done | sed 's#^/##' | grep -v 'restarts=0 oom=false exit=0' || echo "  none"
+
+echo "== most common warnings / errors in the api and caddy logs"
+"${DC[@]}" logs --no-log-prefix api caddy 2>&1 | grep -iE '"level":"(warn|error)"|panic'   | grep -vE 'SMS not sent|TEST MODE|skipped because it requires TLS|only on the HTTP port|input is not formatted' \
+  | grep -oE '"(msg|err|error)":"[^"]{0,140}' | sort | uniq -c | sort -rn | head -15 || true
+exit "$RC"

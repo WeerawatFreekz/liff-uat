@@ -66,6 +66,43 @@ func call(method, path, token string, in, out any) (int, error) {
 	return resp.StatusCode, nil
 }
 
+// tally counts failures by step and reason ("claim 502", "auth timeout").
+type tally struct {
+	mu sync.Mutex
+	m  map[string]int
+}
+
+func (t *tally) add(step string, st int, err error) {
+	why := fmt.Sprint(st)
+	if err != nil {
+		why = err.Error()
+		if i := strings.LastIndex(why, ": "); i >= 0 {
+			why = why[i+2:] // "Post ...: context deadline exceeded" -> the reason
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.m == nil {
+		t.m = map[string]int{}
+	}
+	t.m[step+" "+why]++
+}
+
+func (t *tally) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	keys := make([]string, 0, len(t.m))
+	for k := range t.m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(a, b int) bool { return t.m[keys[a]] > t.m[keys[b]] })
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = fmt.Sprintf("%s ×%d", k, t.m[k])
+	}
+	return strings.Join(parts, ", ")
+}
+
 type state struct {
 	QueueNo int64  `json:"queueNo"`
 	Status  string `json:"status"`
@@ -106,6 +143,7 @@ func main() {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, *conns)
 	var prepFail atomic.Int64
+	var prepWhy tally
 	t0 := time.Now()
 	for i := range *users {
 		wg.Add(1)
@@ -116,15 +154,18 @@ func main() {
 			var s struct{ Token string }
 			if st, err := call("POST", "/v1/auth/line", "", map[string]string{"idToken": fmt.Sprintf("dev:Ult%d_%d", run, i)}, &s); err != nil || st != 200 {
 				prepFail.Add(1)
+				prepWhy.add("auth", st, err)
 				return
 			}
 			phone := fmt.Sprintf("09%08d", (phoneBase+int64(i))%100000000)
 			if st, err := call("POST", "/v1/phone/otp", s.Token, map[string]any{"phone": phone, "consent": true}, nil); err != nil || st != 200 {
 				prepFail.Add(1)
+				prepWhy.add("otp", st, err)
 				return
 			}
 			if st, err := call("POST", "/v1/phone/verify", s.Token, map[string]string{"code": *code}, &s); err != nil || st != 200 {
 				prepFail.Add(1)
+				prepWhy.add("verify", st, err)
 				return
 			}
 			tokens[i] = s.Token
@@ -132,6 +173,9 @@ func main() {
 	}
 	wg.Wait()
 	log.Printf("prepared %d users in %s (%d failed)", *users-int(prepFail.Load()), time.Since(t0).Round(time.Millisecond), prepFail.Load())
+	if prepFail.Load() > 0 {
+		log.Printf("  failed because: %s", &prepWhy)
+	}
 
 	// 2. Everyone presses "รับสิทธิ์" the moment it opens.
 	time.Sleep(time.Until(opens) + time.Second) // margin for clock skew between this machine and the server
@@ -139,6 +183,7 @@ func main() {
 	lat := make([]time.Duration, 0, *users)
 	var latMu sync.Mutex
 	var claimFail atomic.Int64
+	var claimWhy tally
 	start := make(chan struct{})
 	t1 := time.Now()
 	for i, tok := range tokens {
@@ -156,7 +201,7 @@ func main() {
 			latMu.Unlock()
 			if err != nil || (st != 200 && st != 202) {
 				claimFail.Add(1)
-				log.Printf("claim %d: %d %v", i, st, err)
+				claimWhy.add("claim", st, err)
 			}
 		}(i, tok)
 	}
@@ -167,6 +212,9 @@ func main() {
 	log.Printf("%d claims in %s = %.0f claims/s; latency p50 %s p95 %s p99 %s; %d failed", len(lat),
 		took.Round(time.Millisecond), float64(len(lat))/took.Seconds(),
 		lat[len(lat)/2], lat[len(lat)*95/100], lat[len(lat)*99/100], claimFail.Load())
+	if claimFail.Load() > 0 {
+		log.Printf("  failed because: %s", &claimWhy)
+	}
 
 	// 3. Poll until the worker has decided everyone.
 	deadline := time.Now().Add(60 * time.Second)

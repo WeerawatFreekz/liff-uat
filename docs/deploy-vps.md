@@ -163,7 +163,7 @@ docker compose exec redis valkey-cli info memory | grep -E "used_memory_human|ma
 | ตัวแปร | ค่าเริ่มต้น | ตัวอย่างเครื่อง 8 core / 10 GB ที่มีเว็บอื่นอยู่ด้วย |
 |---|---|---|
 | `API_CPUS` / `API_MEM_LIMIT` | `1.0` / `512M` | `3.0` / `1G` |
-| `CADDY_CPUS` / `CADDY_MEM_LIMIT` | `0.50` / `256M` | `1.0` / `256M` |
+| `CADDY_CPUS` / `CADDY_MEM_LIMIT` | `0.50` / `256M` | `2.0` / `256M` |
 | `WORKER_CPUS` / `WORKER_MEM_LIMIT` | `1.0` / `512M` | `1.0` / `512M` |
 | `POSTGRES_CPUS` / `POSTGRES_MEM_LIMIT` | `2.0` / `2G` | `2.0` / `2G` |
 
@@ -171,6 +171,35 @@ docker compose exec redis valkey-cli info memory | grep -E "used_memory_human|ma
 - เป็น "เพดาน" ไม่ใช่การจองไว้ ตอนว่าง container ไม่ได้กิน CPU ตามนี้ แต่ถ้าตั้งรวมกันเกินจำนวน core ช่วงพีคจะแย่ง CPU กับเว็บอื่นในเครื่อง
 - API (Go 1.26) ปรับจำนวน thread ตามเพดาน CPU เอง ไม่ต้องตั้งอย่างอื่นเพิ่ม
 - ดูการใช้จริงช่วงทดสอบด้วย `docker stats` ถ้า `api` ชนเพดานตลอด ค่อยเพิ่มทีละ 1 core
+
+## nginx บนเครื่อง (โหมดหลัง nginx): รับคนพร้อมกันเยอะ
+
+ค่าตั้งต้นของ Ubuntu (`worker_connections 768`) รับคนพร้อมกันได้ราว 3,000 คน (ทุกคนใช้ 2 connection: ฝั่งมือถือและฝั่ง Caddy) เกินจากนั้นได้ error แทนหน้า "เต็มแล้ว" ตั้งไว้ก่อนเปิดแคมเปญใหญ่:
+
+```bash
+cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak.$(date +%F)
+sed -i 's/worker_connections 768;/worker_connections 16384;/' /etc/nginx/nginx.conf
+sed -i 's/^worker_processes auto;/worker_processes auto;
+worker_rlimit_nofile 65535;/' /etc/nginx/nginx.conf
+nginx -t && systemctl reload nginx
+# ทุก worker ของ nginx เครื่องนี้ต้องได้ 65535 (pgrep -f อาจเจอ nginx ใน container อื่น)
+for p in $(pgrep -P $(cat /run/nginx.pid)); do grep 'open files' /proc/$p/limits; done
+```
+
+## Load test
+
+`scripts/loadtest-uat.sh [คน] [ที่นั่ง] [กดพร้อมกัน]` รันบนเครื่อง server สร้างชุดระบบชั่วคราว (project `loadtest`, ฐานข้อมูลใหม่, เปิดได้แค่ 127.0.0.1:8091, ไม่ผ่าน LINE ไม่ส่ง SMS) ใช้ขนาด CPU / RAM จาก `.env` เดียวกัน แล้วลบทิ้งเมื่อจบ รันช่วงคนใช้น้อย เพราะแย่ง CPU กับเว็บอื่นในเครื่อง
+
+ผลบน UAT (8 core, 4 ธ.ค. 2026, ตัวยิงอยู่เครื่องเดียวกัน, ไม่รวม HTTPS ของ nginx):
+
+| คน / ที่นั่ง | Caddy | claims/s | p99 | ทุกคนรู้ผลใน | ผล |
+|---|---|---|---|---|---|
+| 2,000 / 100 | 1 core | 2,007 | 0.96 s | 1.3 s | PASS |
+| 5,000 / 200 | 1 core | 1,957 | 2.48 s | 3.2 s | PASS |
+| 5,000 / 200 | 2 core | 3,464 | 1.40 s | 1.9 s | PASS |
+| 10,000 / 500 | 2 core | 3,731 | 2.48 s | 3.8 s | PASS |
+
+คอขวดคือ Caddy (Redis ~50%, worker ~2%); 20,000 คนกดในวินาทีเดียวกันคาดว่ารู้ผลภายใน ~6–7 วินาที
 
 ## อัปเดตเวอร์ชัน
 

@@ -1,6 +1,7 @@
 // Package auth verifies LINE ID tokens and issues the platform's own
 // short-lived session tokens. The browser's claimed LINE userId is never
-// trusted: identity always comes from LINE's verify endpoint.
+// trusted: identity always comes from an ID token signed by LINE, checked
+// here against LINE's published keys (see idtoken.go).
 package auth
 
 import (
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,13 +29,42 @@ type LineIdentity struct {
 }
 
 type LineVerifier struct {
-	ChannelIDs []string
+	ChannelIDs []string // each MINI App stage (Developing, Review, Published) has its own
 	DevBypass  bool
 	Client     *http.Client
+
+	CertsURL  string           // tests only; default LINE's JWK set
+	VerifyURL string           // tests only; default LINE's verify endpoint
+	Now       func() time.Time // tests only
+
+	keysOnce sync.Once
+	keySet   *keySet
+	// OnFallback, if set, is told when LINE's keys could not be loaded and
+	// the token went to LINE's verify endpoint instead.
+	OnFallback func(err error)
 }
 
-// Verify checks an ID token with LINE. Each MINI App stage has its own
-// channel ID, so each allowed ID is tried until LINE accepts one.
+func (v *LineVerifier) keys() *keySet {
+	v.keysOnce.Do(func() {
+		url := v.CertsURL
+		if url == "" {
+			url = lineCertsURL
+		}
+		v.keySet = &keySet{url: url, client: v.Client}
+	})
+	return v.keySet
+}
+
+func (v *LineVerifier) now() time.Time {
+	if v.Now != nil {
+		return v.Now()
+	}
+	return time.Now()
+}
+
+// Verify checks a LIFF ID token locally (signature, issuer, channel, expiry).
+// Only if LINE's keys cannot be loaded at all does it ask LINE's verify
+// endpoint, so a LINE outage of the key URL does not stop logins.
 func (v *LineVerifier) Verify(ctx context.Context, idToken string) (LineIdentity, error) {
 	if v.DevBypass && strings.HasPrefix(idToken, "dev:") {
 		id := strings.TrimPrefix(idToken, "dev:")
@@ -42,10 +73,25 @@ func (v *LineVerifier) Verify(ctx context.Context, idToken string) (LineIdentity
 	if idToken == "" {
 		return LineIdentity{}, ErrInvalidToken
 	}
+	id, err := v.verifyLocal(ctx, idToken)
+	if !errors.Is(err, errNoKeys) {
+		return id, err
+	}
+	if v.OnFallback != nil {
+		v.OnFallback(err)
+	}
+	return v.verifyRemote(ctx, idToken)
+}
+
+// verifyRemote asks LINE's verify endpoint, trying each allowed channel ID.
+func (v *LineVerifier) verifyRemote(ctx context.Context, idToken string) (LineIdentity, error) {
 	for _, channelID := range v.ChannelIDs {
 		form := url.Values{"id_token": {idToken}, "client_id": {channelID}}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost,
-			"https://api.line.me/oauth2/v2.1/verify", strings.NewReader(form.Encode()))
+		endpoint := v.VerifyURL
+		if endpoint == "" {
+			endpoint = "https://api.line.me/oauth2/v2.1/verify"
+		}
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		resp, err := v.Client.Do(req)
 		if err != nil {

@@ -1,0 +1,277 @@
+openapi: 3.1.0
+info:
+  title: Partner API Standard
+  version: 1.0.0-draft
+  description: |
+    The API a partner (brand CRM / points system) exposes for the platform to call.
+    Full rules (signing, idempotency, retries, sandbox data): see v1.md.
+servers:
+  - url: https://partner.example.com/platform
+    description: Example base URL; each partner gives a sandbox and a production base URL.
+security:
+  - platformHmac: []
+paths:
+  /v1/health:
+    get:
+      operationId: health
+      summary: Partner availability check (called every minute)
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  time: { type: string, format: date-time }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/members/lookup:
+    post:
+      operationId: lookupMember
+      summary: Find a member by OTP-verified phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { $ref: '#/components/schemas/Phone' }
+      responses:
+        '200':
+          description: Member found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Error' }
+  /v1/members/{memberId}/points:
+    get:
+      operationId: getPoints
+      summary: Current points balance
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: Balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [memberId, balance]
+                properties:
+                  memberId: { type: string }
+                  balance: { type: integer, minimum: 0 }
+                  asOf: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Error' }
+  /v1/redemptions:
+    post:
+      operationId: createRedemption
+      summary: Redeem a coupon (idempotent on redemptionId)
+      description: |
+        Sending the same redemptionId again must return the original result without burning
+        points twice. The same id with different data returns 409 IDEMPOTENCY_CONFLICT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RedemptionRequest' }
+      responses:
+        '200':
+          description: Result (also for a repeated request)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redemption' }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redemption' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/redemptions/{redemptionId}:
+    get:
+      operationId: getRedemption
+      summary: Redemption result (after a timeout or a pending status)
+      parameters:
+        - $ref: '#/components/parameters/RedemptionId'
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redemption' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Error' }
+  /v1/redemptions/{redemptionId}/cancel:
+    post:
+      operationId: cancelRedemption
+      summary: Cancel a redemption and return its points (idempotent)
+      parameters:
+        - $ref: '#/components/parameters/RedemptionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, requestedAt]
+              properties:
+                reason: { type: string, examples: [admin_revert] }
+                requestedAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Cancelled (also for a repeated request)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redemptionId, status, pointsReturned]
+                properties:
+                  redemptionId: { type: string }
+                  status: { type: string, enum: [cancelled] }
+                  pointsReturned: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Error' }
+webhooks:
+  redemptionUpdated:
+    post:
+      summary: Optional; partner -> platform at {platformWebhookUrl}/v1/partner-events, signed the same way
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, type, data, occurredAt]
+              properties:
+                eventId: { type: string }
+                type: { type: string, enum: [redemption.updated] }
+                data: { $ref: '#/components/schemas/Redemption' }
+                occurredAt: { type: string, format: date-time }
+      responses:
+        '2XX': { description: Accepted (duplicate eventId is ignored) }
+components:
+  securitySchemes:
+    platformHmac:
+      type: apiKey
+      in: header
+      name: X-Platform-Signature
+      description: |
+        v1=hex(HMAC-SHA256(secret, timestamp + "\n" + METHOD + "\n" + pathWithQuery + "\n" + hex(SHA256(body)))).
+        Also sent: X-Platform-Key-Id, X-Platform-Timestamp (Unix seconds, reject if off by > 300 s), X-Request-Id.
+  parameters:
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema: { type: string }
+    RedemptionId:
+      name: redemptionId
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    Phone:
+      type: string
+      pattern: '^\+[1-9][0-9]{6,14}$'
+      examples: ['+66812345678']
+    Member:
+      type: object
+      required: [memberId, status]
+      properties:
+        memberId: { type: string }
+        status: { type: string, enum: [active, suspended] }
+        tier: { type: string }
+    RedemptionRequest:
+      type: object
+      required: [redemptionId, memberId, couponCode, pointsToBurn, campaign, requestedAt]
+      properties:
+        redemptionId: { type: string, description: Idempotency key created by the platform }
+        memberId: { type: string }
+        couponCode: { type: string }
+        pointsToBurn: { type: integer, minimum: 0, description: 0 means no points are burned }
+        campaign:
+          type: object
+          required: [id, title]
+          properties:
+            id: { type: string }
+            title: { type: string }
+        branchCode: { type: [string, 'null'] }
+        requestedAt: { type: string, format: date-time }
+    Redemption:
+      type: object
+      required: [redemptionId, status]
+      properties:
+        redemptionId: { type: string }
+        status: { type: string, enum: [completed, pending, failed, cancelled] }
+        partnerRef: { type: string }
+        pointsBurned: { type: integer, minimum: 0 }
+        balanceAfter: { type: integer, minimum: 0 }
+        completedAt: { type: string, format: date-time }
+        error: { $ref: '#/components/schemas/ErrorBody' }
+    ErrorBody:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          description: New codes may be added within v1; treat unknown codes by their retryable flag.
+          examples:
+            - INVALID_REQUEST
+            - INVALID_SIGNATURE
+            - MEMBER_NOT_FOUND
+            - REDEMPTION_NOT_FOUND
+            - IDEMPOTENCY_CONFLICT
+            - CANCEL_NOT_ALLOWED
+            - INSUFFICIENT_POINTS
+            - MEMBER_SUSPENDED
+            - COUPON_NOT_ELIGIBLE
+            - COUPON_INVALID
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+            - UNAVAILABLE
+        message: { type: string, description: Thai text that may be shown to the customer }
+        retryable: { type: boolean }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { $ref: '#/components/schemas/ErrorBody' }
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { $ref: '#/components/schemas/ErrorBody' }

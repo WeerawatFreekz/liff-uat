@@ -52,10 +52,9 @@
 
 **Partner API** (partner ทุกเจ้าทำตามมาตรฐานเดียวกัน — ไม่ทำตามแบบของแต่ละเจ้า)
 
-- [ ] 🔴 เขียนเอกสาร **Partner API Standard v1** + ไฟล์ OpenAPI + วิธีเซ็น HMAC + ตาราง error code
-  - `POST /v1/members/lookup`, `GET /v1/members/{id}/points`, `POST /v1/redemptions`,
-    `GET /v1/redemptions/{id}`, `POST /v1/redemptions/{id}/cancel`, `GET /v1/health`, webhook (ไม่บังคับ)
-  - บังคับ idempotency (`redemptionId` จากเรา), HMAC + timestamp, HTTPS, ตอบภายใน 5 วินาที, ต้องมี sandbox
+- [x] 🔴 เขียนเอกสาร **Partner API Standard v1** (ร่าง): [partner-api/v1.md](partner-api/v1.md) + [openapi.yaml](partner-api/openapi.yaml)
+  — HMAC + timestamp, idempotency ด้วย `redemptionId`, ตอบภายใน 5 วินาที, sandbox บังคับ, ตาราง error code
+  ยังเหลือตัดสินใจ 4 ข้อท้ายเอกสาร (ข้อ 10) ก่อนประกาศใช้จริง
 - [ ] 🟡 Mock partner server และชุดทดสอบให้ partner รันเอง
 - [ ] 🟡 Redeem worker: retry, idempotency, คุมจำนวน request ต่อ partner, ถามสถานะเมื่อ timeout, ยกเลิก/คืนแต้ม
 - [ ] 🟡 ตาราง `member_links` สำหรับผูกเบอร์กับ member id ของ partner
@@ -85,9 +84,9 @@
 
 **ข้อจำกัดที่กระทบระบบเรา**
 
-- [ ] 🔴 **ตรวจ ID token เองในเครื่อง** (ES256 + กุญแจจาก `https://api.line.me/oauth2/v2.1/certs` แคชไว้) แทนการเรียก
-  `/oauth2/v2.1/verify` ทุกครั้งที่มีคน login — LINE ไม่เปิดเผยเพดาน rate limit ของ LINE Login API ถ้าคนเข้าพร้อมกันเป็นหมื่นตอนเปิดแคมเปญ
-  อาจโดน `429` แล้ว login ไม่ได้ทั้งระบบ
+- [x] 🔴 **ตรวจ ID token เองในเครื่อง** (ES256 + กุญแจจาก `https://api.line.me/oauth2/v2.1/certs` แคช 12 ชม.) แทนการเรียก
+  `/oauth2/v2.1/verify` ทุกครั้งที่มีคน login — LINE ไม่เปิดเผยเพดาน rate limit ของ LINE Login API
+  (ถ้าโหลดกุญแจไม่ได้จะใช้ `/verify` แทนและเขียน warning ใน log) — **ยังต้องทดสอบ login จริงผ่าน LINE บน UAT**
 - [ ] 🔴 **ห้าม load test ผ่าน LINE** (เปิด `miniapp.line.me/...` / `liff.line.me/...` จำนวนมาก หรือยิง LIFF API / LINE Login API)
   — load test ต้องใช้สภาพแวดล้อมทดสอบที่ไม่เรียก LINE (เราใช้ `AUTH_DEV_BYPASS` บนเครื่องทดสอบเท่านั้น ห้ามเปิดบน production)
 - [ ] 🟡 เก็บ log การเรียก LINE API: เวลา, endpoint, status code และ `x-line-request-id` (LINE แนะนำ และไม่ให้ log ย้อนหลังเมื่อมีปัญหา)
@@ -108,9 +107,11 @@
 
 **ต้องตัดสินใจ**
 
-- [ ] 🔴 **SaaS หลายร้านใน MINI App เดียว ขัดนโยบายไหม**: LINE กำหนดให้ชื่อ Provider = ผู้ให้บริการ และนโยบายความเป็นส่วนตัวต้องเป็นของบริษัทเดียวกัน
-  ต้องอ่าน LINE MINI App Policy (terms2.line.me/LINE_MINI_App) หรือถาม LINE ว่า platform เดียวให้บริการหลายแบรนด์ได้ไหม
-  หรือแบรนด์ใหญ่ต้องมี MINI App ของตัวเอง — มีผลกับการออกแบบ Onboarding (กลุ่ม 3)
+- [x] 🔴 **SaaS หลายร้านใน MINI App เดียว ขัดนโยบายไหม** — อ่านนโยบายแล้ว: [line-mini-app-policy.md](line-mini-app-policy.md)
+  ไม่มีข้อห้ามหรือข้ออนุญาตตรงๆ ข้อเสนอ: เริ่มแบบ A (MINI App เดียวของเรา) + เปิดแบบ B (MINI App ต่อแบรนด์ แบบ partner/client) ให้แบรนด์ใหญ่
+- [ ] 🔴 ส่งคำถาม 5 ข้อในเอกสารนั้นให้ **LINE Thailand** และได้คำตอบก่อนยื่น Verified (รวมถึงขออนุมัติสร้าง MINI App channel ในไทย)
+- [ ] 🔴 แคมเปญต้องเป็น "ใครมาก่อนได้ก่อน" เท่านั้น — **ห้ามสุ่มจับรางวัล** จนกว่า LINE จะยืนยัน (นโยบายห้ามเนื้อหาเสี่ยงโชค)
+- [ ] 🔴 ห้ามส่ง LINE user ID ให้ partner (Platform Terms ข้อ 6.3) — Partner API ใช้เบอร์โทรแทนแล้ว
 
 ## 7. PDPA / กฎหมาย
 
@@ -141,7 +142,7 @@
 ## ลำดับที่แนะนำ
 
 1. ข้อ 🔴 ในกลุ่ม 1 บน server (backup, `.env`, Channel secret, `DATA_KEY`) และทดสอบ OTP ผ่าน BoostSMS
-2. ตรวจ ID token ในเครื่อง (กลุ่ม 6) — ต้องเสร็จก่อนแคมเปญใหญ่ครั้งแรก
-3. ตัดสินใจเรื่อง SaaS หลายร้านใน MINI App เดียว (กลุ่ม 6) ก่อนเริ่ม Onboarding
+2. Deploy แล้วทดสอบ login จริงผ่าน LINE บน UAT (ID token ตรวจในเครื่องแล้ว)
+3. ส่งคำถาม 5 ข้อให้ LINE Thailand (กลุ่ม 6) ก่อนเริ่ม Onboarding
 4. นโยบายความเป็นส่วนตัว / ข้อกำหนด + ยื่น Verified MINI App (ใช้เวลารอ 1–2 สัปดาห์ เริ่มเร็วดี)
-5. Partner API Standard
+5. ตัดสินใจ 4 ข้อท้าย Partner API Standard แล้วทำ mock partner + redeem worker

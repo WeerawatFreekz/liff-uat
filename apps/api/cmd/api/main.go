@@ -107,6 +107,9 @@ func run(log *slog.Logger) error {
 			ChannelIDs: cfg.LineChannelIDs,
 			DevBypass:  cfg.AuthDevBypass,
 			Client:     &http.Client{Timeout: 5 * time.Second},
+			OnFallback: func(err error) {
+				log.Warn("LINE keys unavailable; verifying ID token with LINE's endpoint", "err", err)
+			},
 		},
 		Sessions:     &auth.Sessions{Secret: cfg.SessionSecret, TTL: 12 * time.Hour},
 		Phone:        crypto,

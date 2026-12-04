@@ -34,6 +34,7 @@ export type CouponState = 'ready' | 'used' | 'expired';
 export interface Claim {
   id: string;
   queueNo: number;
+  code: string; // coupon code (QR / barcode in LIFF)
   status: 'granted' | 'full' | 'rejected';
   name: string;
   phone: string;

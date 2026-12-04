@@ -131,3 +131,18 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 @keyframes stamp-in { from { transform: rotate(-12deg) scale(1.8); opacity: 0; } }
 @keyframes stamp-glow { 50% { box-shadow: 0 0 0 10px var(--danger-soft); } }
 .clock { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* coupon code: QR / barcode / text */
+.code-card { text-align: center; }
+.seg { display: inline-flex; align-self: center; background: var(--bg); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { font: inherit; font-size: 0.9rem; border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-selected='true'] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }
+/* Always black on white, whatever the theme: scanners need the contrast. */
+.code-visual { background: #fff; border-radius: var(--radius-sm); display: grid; place-items: center; }
+.code-visual svg { display: block; fill: #000; }
+.code-visual.qr svg { width: min(220px, 70vw); height: auto; }
+.code-visual.barcode svg { width: 100%; max-width: 360px; height: 96px; }
+.code-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.code-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; -webkit-user-select: all; }
+.btn.copy { width: auto; padding: 6px 14px; font-size: 0.9rem; }
+.copied { min-height: 1.2em; font-size: 0.85rem; color: var(--ok); }

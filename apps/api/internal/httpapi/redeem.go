@@ -41,6 +41,7 @@ type myClaim struct {
 	ImageURL   string     `json:"imageUrl"`
 	ShopName   string     `json:"shopName"`
 	QueueNo    int64      `json:"queueNo"`
+	Code       string     `json:"code"` // shown as QR / barcode / text
 	ClaimedAt  time.Time  `json:"claimedAt"`
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	RedeemedAt *time.Time `json:"redeemedAt"`
@@ -48,14 +49,14 @@ type myClaim struct {
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.created_at, ` + expiresSQL + `, cl.redeemed_at
+	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, cl.created_at, ` + expiresSQL + `, cl.redeemed_at
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
 	WHERE cl.user_id = $1 AND cl.status = 'granted'`
 
 func scanMyClaim(row pgx.Row, m *myClaim, now time.Time) error {
-	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo,
+	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code,
 		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt); err != nil {
 		return err
 	}

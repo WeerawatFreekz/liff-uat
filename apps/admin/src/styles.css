@@ -109,3 +109,5 @@ details summary { cursor: pointer; }
 .pill.coupon-used { background: var(--danger-soft); color: var(--danger); }
 .pill.coupon-expired { background: var(--line); color: var(--muted); }
 tr.history td { background: var(--bg); }
+
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; white-space: nowrap; }

@@ -238,6 +238,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 type adminClaim struct {
 	ID         string     `json:"id"`
 	QueueNo    int64      `json:"queueNo"`
+	Code       string     `json:"code"`
 	Status     string     `json:"status"`
 	Name       string     `json:"name"`
 	Phone      string     `json:"phone"` // masked: 081-XXX-5678
@@ -249,7 +250,7 @@ type adminClaim struct {
 
 // $1 workspace, $2 filter: granted | full | used | unused | all.
 const adminClaimSelect = `
-	SELECT cl.id::text, cl.queue_no, cl.status, u.display_name, u.phone_enc, cl.created_at,
+	SELECT cl.id::text, cl.queue_no, cl.code, cl.status, u.display_name, u.phone_enc, cl.created_at,
 	       ` + expiresSQL + `, cl.redeemed_at
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
@@ -261,7 +262,7 @@ const adminClaimSelect = `
 
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
-	if err := row.Scan(&c.ID, &c.QueueNo, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt); err != nil {
+	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt); err != nil {
 		return err
 	}
 	c.Phone = "-"

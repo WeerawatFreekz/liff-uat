@@ -5,6 +5,8 @@
 // Every screen is built with DOM nodes and textContent (no innerHTML), so
 // campaign text can never inject markup.
 import liff from '@line/liff';
+import qrcode from 'qrcode-generator';
+import JsBarcode from 'jsbarcode';
 import './style.css';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
@@ -547,6 +549,101 @@ function fmtAgo(iso) {
 const fmtClock = () =>
   new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
 
+// ---------------------------------------------------------------------------
+// Coupon code: QR, barcode (Code 128) and text the customer can copy. All
+// drawn as SVG through the DOM, bundled locally (the CSP allows no CDN).
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const pad = 4; // quiet zone required by scanners
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + pad} ${r + pad}h1v1h-1z`;
+  }
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${n + pad * 2} ${n + pad * 2}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `QR code ${text}`);
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+function barcodeSvg(text) {
+  const svg = document.createElementNS(SVG, 'svg');
+  JsBarcode(svg, text, { format: 'CODE128', width: 2, height: 80, margin: 12, displayValue: false, background: '#fff' });
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Barcode ${text}`);
+  svg.removeAttribute('width'); // scale with CSS
+  svg.removeAttribute('height');
+  return svg;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older in-app browsers: copy through a selected, off-screen textarea.
+    const ta = h('textarea', { readOnly: true, style: 'position:fixed;top:-100px;opacity:0' }, text);
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    ta.remove();
+    return ok;
+  }
+}
+
+// "ABCDE FGHJK": easier to read aloud or type; copy and codes use the plain value.
+const groupCode = (c) => c.replace(/(.{5})(?=.)/g, '$1 ');
+
+let codeMode = 'qr'; // remembered while the app is open
+
+function codeCard(code) {
+  const visual = h('div', { class: 'code-visual' });
+  const tabs = h('div', { class: 'seg', role: 'tablist' });
+  const show = (mode) => {
+    codeMode = mode;
+    visual.className = `code-visual ${mode}`;
+    visual.replaceChildren(mode === 'qr' ? qrSvg(code) : barcodeSvg(code));
+    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  };
+  for (const [mode, label] of [['qr', 'QR Code'], ['barcode', 'Barcode']]) {
+    const b = h('button', { type: 'button', role: 'tab', onclick: () => show(mode) }, label);
+    b.dataset.mode = mode;
+    tabs.append(b);
+  }
+
+  const copied = h('span', { class: 'copied', 'aria-live': 'polite' });
+  const copy = h('button', { class: 'btn secondary copy', type: 'button' }, 'คัดลอก');
+  copy.onclick = async () => {
+    const ok = await copyText(code);
+    copied.textContent = ok ? 'คัดลอกแล้ว' : 'คัดลอกไม่ได้ กดค้างที่รหัสเพื่อคัดลอก';
+    later(2000, () => (copied.textContent = ''));
+  };
+
+  show(codeMode);
+  return h(
+    'section',
+    { class: 'card stack code-card' },
+    tabs,
+    visual,
+    h('div', { class: 'muted small' }, 'รหัสคูปอง'),
+    h('div', { class: 'code-row' }, h('span', { class: 'code-text' }, groupCode(code)), copy),
+    copied,
+  );
+}
+
 // One coupon. Ready: staff confirm with the shop's code. Used: a stamp with
 // the time it was used and a running clock, so staff can tell it from a screenshot.
 function couponView(it) {
@@ -580,6 +677,7 @@ function couponView(it) {
         h('p', null, h('strong', null, `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`)),
         ago,
         clock,
+        it.code ? h('p', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code)}`) : null,
       ),
     );
     tick();
@@ -645,7 +743,8 @@ function couponView(it) {
     topbar(back),
     ...head,
     h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
-    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน แล้วให้พนักงานเป็นคนกดยืนยัน'),
+    it.code ? codeCard(it.code) : null,
+    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
     open,
     form,
   );

@@ -494,6 +494,10 @@ function Claims({
 }) {
   const [status, setStatus] = useState('granted');
   const [rows, setRows] = useState<Claim[] | null>(null);
+  const [q, setQ] = useState('');
+  // Search by coupon code, as scanned or typed (spaces and case ignored).
+  const needle = q.replace(/\s+/g, '').toUpperCase();
+  const shown = needle ? rows?.filter((r) => r.code?.includes(needle)) : rows;
   const [err, setErr] = useState('');
   const [history, setHistory] = useState<{ id: string; events: RedeemEvent[] | null } | null>(null);
 
@@ -541,10 +545,11 @@ function Claims({
     if (!rows) return;
     const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
     const lines = [
-      ['คิว', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'หมดอายุ'].map(esc).join(','),
+      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'หมดอายุ'].map(esc).join(','),
       ...rows.map((r) =>
         [
           r.queueNo,
+          r.status === 'granted' ? r.code : '',
           r.status,
           r.name,
           r.phone,
@@ -613,6 +618,13 @@ function Claims({
             <option value="full">ไม่ได้ (เต็ม)</option>
             <option value="all">ทั้งหมด</option>
           </select>
+          <input
+            type="search"
+            placeholder="ค้นหารหัสคูปอง"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            style={{ width: 'auto', flex: 1, maxWidth: 220 }}
+          />
           <button className="btn ghost small" onClick={downloadCsv} disabled={!rows?.length}>
             ดาวน์โหลด CSV
           </button>
@@ -620,12 +632,14 @@ function Claims({
         {err && <p className="err">{err}</p>}
         {rows === null && !err && <p className="muted">กำลังโหลด…</p>}
         {rows?.length === 0 && <p className="muted">ยังไม่มีรายการ</p>}
-        {!!rows?.length && (
+        {!!rows?.length && shown?.length === 0 && <p className="muted">ไม่พบรหัสนี้</p>}
+        {!!shown?.length && (
           <div style={{ overflowX: 'auto' }}>
             <table>
               <thead>
                 <tr>
                   <th>คิว</th>
+                  <th>รหัสคูปอง</th>
                   <th>ชื่อ LINE</th>
                   <th>เบอร์</th>
                   <th>สถานะ</th>
@@ -635,10 +649,11 @@ function Claims({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {shown!.map((r) => (
                   <Fragment key={r.id}>
                     <tr>
                       <td className="num">{num(r.queueNo)}</td>
+                      <td className="mono">{r.status === 'granted' ? r.code : ''}</td>
                       <td>{r.name}</td>
                       <td className="num">{r.phone}</td>
                       <td>{r.status === 'granted' ? 'ได้สิทธิ์' : r.status === 'full' ? 'เต็ม' : 'ไม่ผ่าน'}</td>

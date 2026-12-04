@@ -35,6 +35,7 @@ cleanup() {
   [ -n "${SAMPLER:-}" ] && kill "$SAMPLER" "$VMPID" 2>/dev/null || true
   "${DC[@]}" down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
   rm -f "$ENVF" "$STATS" "$VMSTAT"
+  [ -n "${BIN:-}" ] && rm -rf "$BIN" || true
 }
 trap cleanup EXIT
 
@@ -75,6 +76,13 @@ done
 curl -fs -H "Host: loadtest-api.localhost" "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "API did not come up"; "${DC[@]}" logs --tail 30 api; exit 1; }
 "${DC[@]}" ps --format "table {{.Name}}\t{{.Status}}" | grep -E "api|worker|redis|caddy|postgres"
 
+# Build the test program first, so compiling is not counted as load.
+echo "== building the load test program"
+BIN=$(mktemp -d)
+docker run --rm -v "$PWD/apps/api":/src:ro -v "$BIN":/out -w /src \
+  -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod \
+  golang:1.26-alpine go build -o /out/loadtest ./cmd/loadtest
+
 # CPU / RAM of each container and of the whole machine, sampled while the test runs.
 ( while true; do docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep "^$P-" ; done ) > "$STATS" 2>/dev/null &
 SAMPLER=$!
@@ -84,10 +92,12 @@ VMPID=$!
 echo "== load test: $USERS people, $SEATS seats, $CONNS at once"
 RC=0
 # docker-proxy forwards 127.0.0.1:$PORT into Caddy; its CPU is not in docker stats.
-proxy_cpu() { ps -C docker-proxy -o times=,args= 2>/dev/null | awk -v p="-host-port $PORT( |$)" '$0 ~ p { s += $1 } END { print s+0 }'; }
+proxy_cpu() { { ps -C docker-proxy -o times=,args= 2>/dev/null || true; } | awk -v p="-host-port $PORT( |$)" '$0 ~ p { s += $1 } END { print s+0 }'; }
 PROXY0=$(proxy_cpu)
 T0=$(date +%s)
-docker run --rm --name "$P-client" --network host -v "$PWD/apps/api":/src:ro -w /src   -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod   golang:1.26-alpine go run ./cmd/loadtest   -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN"   -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false || RC=$?
+docker run --rm --name "$P-client" --network host -v "$BIN":/out:ro alpine:3 /out/loadtest \
+  -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN" \
+  -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false || RC=$?
 
 kill "$SAMPLER" "$VMPID" 2>/dev/null || true
 SAMPLER=

@@ -99,3 +99,8 @@ td.num { font-variant-numeric: tabular-nums; }
 /* login */
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .login .card { width: 100%; max-width: 380px; }
+
+input.code { text-align: center; font-size: 1.5rem; letter-spacing: 0.35em; font-variant-numeric: tabular-nums; }
+.codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); border-radius: 9px; padding: 12px; }
+.codes code { font-size: 0.95rem; text-align: center; letter-spacing: 0.05em; }
+details summary { cursor: pointer; }

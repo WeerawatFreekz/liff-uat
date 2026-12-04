@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/httpapi"
@@ -23,9 +25,22 @@ import (
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe /healthz on localhost and exit (for Docker HEALTHCHECK)")
 	runMigrate := flag.Bool("migrate", false, "apply database migrations (MIGRATE_DATABASE_URL, owner role) and exit")
+	invite := flag.String("admin-invite", "", "create an admin console account and print its setup link")
+	reset := flag.String("admin-reset", "", "wipe an admin's password and authenticator and print a new setup link")
+	disable := flag.String("admin-disable", "", "block an admin account and sign it out everywhere")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
+	}
+	for action, email := range map[string]string{"invite": *invite, "reset": *reset, "disable": *disable} {
+		if email == "" {
+			continue
+		}
+		if err := adminCLI(action, email); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -67,6 +82,10 @@ func run(log *slog.Logger) error {
 	rdb := platform.OpenRedis(cfg.RedisAddr, cfg.RedisPass)
 	defer rdb.Close()
 
+	sealer, err := adminauth.NewSealer(cfg.DataKey)
+	if err != nil {
+		return err
+	}
 	crypto, err := phone.NewCrypto(cfg.DataKey)
 	if err != nil {
 		return err
@@ -92,6 +111,8 @@ func run(log *slog.Logger) error {
 		Queue:        &queue.Queue{R: rdb},
 		OTPFixedCode: cfg.OTPFixedCode,
 		AdminToken:   cfg.AdminToken,
+		AdminSealer:  sealer,
+		AdminIssuer:  cfg.AdminIssuer,
 	}
 
 	srv := &http.Server{

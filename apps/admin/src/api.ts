@@ -1,5 +1,4 @@
 const API_URL = import.meta.env.VITE_API_URL ?? '';
-const TOKEN_KEY = 'adminToken';
 
 export type Phase = 'draft' | 'upcoming' | 'open' | 'full' | 'closed';
 export type Status = 'draft' | 'open' | 'closed';
@@ -45,36 +44,59 @@ export class ApiError extends Error {
   }
 }
 
-// The token lives only for this browser tab (sessionStorage), never in the URL.
-export const getToken = () => sessionStorage.getItem(TOKEN_KEY) ?? '';
-export const setToken = (t: string) => sessionStorage.setItem(TOKEN_KEY, t);
-export const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
+// Signed-in state is an HttpOnly cookie set by the API: this code never sees
+// it. A 401 from any call means "show the login page".
+let onUnauthorized: () => void = () => {};
+export const setUnauthorizedHandler = (fn: () => void) => {
+  onUnauthorized = fn;
+};
 
-async function call<T>(method: string, path: string, body?: unknown, token = getToken()): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/v1/admin${path}`, {
       method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
+      // JSON on every change: the API refuses cookie-authenticated changes
+      // without it (part of the cross-site request forgery guard).
+      headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
+      body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
     });
   } catch {
     throw new ApiError(0, 'network', 'เชื่อมต่อ API ไม่ได้');
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? `ผิดพลาด (${res.status})`);
+    const err = new ApiError(res.status, data?.error ?? 'error', data?.message ?? `ผิดพลาด (${res.status})`);
+    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
+    throw err;
   }
   return data as T;
 }
 
+const call = request;
+
+export interface Me {
+  email: string;
+  viaToken: boolean;
+  recoveryCodesLeft?: number;
+}
+
+export const auth = {
+  me: () => request<Me>('GET', '/auth/me'),
+  login: (email: string, password: string) =>
+    request<{ mfaToken: string; expiresIn: number }>('POST', '/auth/login', { email, password }),
+  mfa: (mfaToken: string, code: string) =>
+    request<{ email: string; recoveryCodesLeft: number }>('POST', '/auth/mfa', { mfaToken, code }),
+  logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
+  setupCheck: (token: string) => request<{ email: string; minPassword: number }>('POST', '/auth/setup/check', { token }),
+  setupStart: (token: string, password: string) =>
+    request<{ email: string; secret: string; otpauthUri: string }>('POST', '/auth/setup/start', { token, password }),
+  setupFinish: (token: string, code: string) =>
+    request<{ email: string; recoveryCodes: string[] }>('POST', '/auth/setup/finish', { token, code }),
+};
+
 export const api = {
-  // A wrong token answers 404 (the admin API hides itself), so a successful
-  // call here is how a token is checked.
-  checkToken: (token: string) => call<Workspace[]>('GET', '/workspaces', undefined, token),
   workspaces: () => call<Workspace[]>('GET', '/workspaces'),
   campaigns: () => call<Campaign[]>('GET', '/campaigns'),
   create: (body: Record<string, unknown>) => call<{ id: string; workspaceId: string }>('POST', '/campaigns', body),

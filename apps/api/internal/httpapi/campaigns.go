@@ -291,5 +291,6 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "create campaign", err)
 		return
 	}
+	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})
 }

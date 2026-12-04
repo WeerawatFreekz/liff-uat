@@ -34,7 +34,28 @@ THAIBULKSMS_SECRET=<App Secret>
 
 ## จัดการแคมเปญ (หน้า Admin)
 
-เปิด `https://<ADMIN_DOMAIN>` แล้วใส่ `ADMIN_TOKEN` จาก `.env` (token อยู่แค่ในแท็บนั้น ปิดแท็บก็ออกจากระบบ)
+เปิด `https://<ADMIN_DOMAIN>` แล้วเข้าสู่ระบบด้วย **อีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator**
+(Google Authenticator, Microsoft Authenticator, 1Password ฯลฯ)
+
+### เพิ่ม / รีเซ็ต / ปิดบัญชี Admin (รันบน server)
+
+```bash
+docker compose exec api /app/api -admin-invite you@example.com    # เพิ่มคนใหม่
+docker compose exec api /app/api -admin-reset you@example.com     # ลืมรหัสผ่านหรือมือถือหาย + recovery code หมด
+docker compose exec api /app/api -admin-disable you@example.com   # ปิดบัญชีและตัดทุก session ทันที
+```
+
+`-admin-invite` และ `-admin-reset` พิมพ์ลิงก์ตั้งค่า (ใช้ได้ 1 ชั่วโมง ครั้งเดียว) ส่งให้เจ้าตัวเปิดเอง:
+ตั้งรหัสผ่าน (อย่างน้อย 12 ตัว) → สแกน QR ในแอป → กรอกรหัส 6 หลัก → เก็บ **recovery codes 10 ชุด**
+(ใช้แทนรหัส 6 หลักเมื่อมือถือหาย ชุดละครั้ง เหลือน้อยกว่า 4 ชุดหน้าเว็บจะเตือน ให้ `-admin-reset` เพื่อออกชุดใหม่)
+
+ความปลอดภัย: รหัสผ่านเก็บแบบ Argon2id, secret ของแอปเข้ารหัสด้วย `DATA_KEY`, ใส่ผิด 5 ครั้งล็อก 15 นาที,
+session อยู่ใน cookie HttpOnly หมดอายุ 8 ชั่วโมง (ไม่ใช้งาน 1 ชั่วโมงต้องเข้าใหม่) และทุกการเข้าสู่ระบบ /
+การแก้แคมเปญถูกบันทึกในตาราง `admin_audit`:
+
+```bash
+docker compose exec postgres psql -U postgres -d platform   -c "select created_at, actor, action, target, ip from admin_audit order by id desc limit 20"
+```
 
 - **สร้างแคมเปญ**: เลือกร้าน (หรือสร้างร้านใหม่), ชื่อ, รายละเอียด, ลิงก์รูป `https://` (16:9),
   จำนวนสิทธิ์, เวลาเปิด–ปิดเป็นเวลาไทย แล้วกด **เผยแพร่** หรือ **บันทึกฉบับร่าง** (ลูกค้ายังมองไม่เห็น)
@@ -44,7 +65,7 @@ THAIBULKSMS_SECRET=<App Secret>
   แต่ **จำนวนสิทธิ์และเวลาเปิดแก้ไม่ได้เมื่อมีคนเข้าคิวแล้ว** (เพื่อไม่ให้คิวที่มีอยู่เสียความยุติธรรม)
 - ตัวเลขในหน้ารายการอัปเดตเองทุก 10 วินาที
 
-ยังสร้างผ่าน API ตรงได้ (เช่นทำเป็นสคริปต์):
+ยังสร้างผ่าน API ตรงได้ (เช่นทำเป็นสคริปต์) ถ้าตั้ง `ADMIN_TOKEN` ใน `.env` (เว้นว่าง = ปิดช่องทางนี้):
 
 ```bash
 curl -X POST https://api-uat.sluxpop.com/v1/admin/campaigns \

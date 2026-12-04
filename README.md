@@ -25,7 +25,7 @@ docs/         คู่มือ deploy
 Copy-Item .env.example .env
 ```
 
-ใน `.env` ใส่ `SESSION_SECRET`, `DATA_KEY`, `ADMIN_TOKEN` (คำสั่งสร้างอยู่ใน `.env.example`)
+ใน `.env` ใส่ `SESSION_SECRET`, `DATA_KEY` (คำสั่งสร้างอยู่ใน `.env.example`) แล้วเพิ่มบัญชี Admin ด้วย `docker compose exec api /app/api -admin-invite you@example.com`
 และสำหรับทดสอบบนเครื่อง: `APP_ENV=development`, `AUTH_DEV_BYPASS=true`, `OTP_FIXED_CODE=123456`
 
 ```powershell

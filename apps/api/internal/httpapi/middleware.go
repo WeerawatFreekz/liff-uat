@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -47,17 +46,6 @@ func (s *Server) optionalUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if sess, ok := s.parseBearer(r); ok {
 			r = r.WithContext(context.WithValue(r.Context(), sessionKey, sess))
-		}
-		next(w, r)
-	}
-}
-
-func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if s.AdminToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.AdminToken)) != 1 {
-			writeErr(w, http.StatusNotFound, "not_found", "ไม่พบ")
-			return
 		}
 		next(w, r)
 	}

@@ -218,6 +218,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetCampaign(ctx, id)
+	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
+		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.Status))
 	list := []adminCampaign{c}
 	s.fillLive(ctx, list)
 	writeJSON(w, http.StatusOK, list[0])
@@ -275,4 +277,20 @@ func (s *Server) adminClaims(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func changedFields(title, desc, image, capacity, opens, closes bool, status *string) map[string]any {
+	var f []string
+	for name, on := range map[string]bool{"title": title, "description": desc, "imageUrl": image,
+		"capacity": capacity, "opensAt": opens, "closesAt": closes} {
+		if on {
+			f = append(f, name)
+		}
+	}
+	sort.Strings(f)
+	d := map[string]any{"fields": f}
+	if status != nil {
+		d["status"] = *status
+	}
+	return d
 }

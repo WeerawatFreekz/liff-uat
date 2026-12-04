@@ -50,7 +50,9 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
       DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}
       LINE_CHANNEL_IDS: ${LINE_CHANNEL_IDS:-}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}          # optional, scripts only; the console uses email + password + authenticator
+      ADMIN_URL: https://${ADMIN_DOMAIN}
+      ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-Platform Admin}
       OTP_PROVIDER: ${OTP_PROVIDER:-console}
       THAIBULKSMS_KEY: ${THAIBULKSMS_KEY:-}
       THAIBULKSMS_SECRET: ${THAIBULKSMS_SECRET:-}

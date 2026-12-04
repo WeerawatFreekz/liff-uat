@@ -24,6 +24,13 @@ export default defineConfig({
         // Caddy's local certificates are self-signed; only skip checks for *.localhost.
         secure: !local,
         agent: local ? localAgent : undefined,
+        // changeOrigin rewrites Host to the API's; match Origin so the API's
+        // same-origin check (CSRF guard) sees what it would behind Caddy.
+        configure: (proxy) => {
+          proxy.on('proxyReq', (req) => {
+            if (req.getHeader('origin')) req.setHeader('origin', new URL(apiTarget).origin);
+          });
+        },
       },
     },
   },

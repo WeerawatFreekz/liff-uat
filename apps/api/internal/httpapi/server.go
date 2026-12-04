@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
@@ -29,7 +30,9 @@ type Server struct {
 	Queue    *queue.Queue
 
 	OTPFixedCode string
-	AdminToken   string
+	AdminToken   string // optional: lets scripts call /v1/admin/* with a bearer token
+	AdminSealer  *adminauth.Sealer
+	AdminIssuer  string // name shown in the authenticator app
 
 	campaigns rowCache
 }
@@ -50,6 +53,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 
+	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)
+	mux.HandleFunc("POST /v1/admin/auth/mfa", s.adminMFA)
+	mux.HandleFunc("POST /v1/admin/auth/setup/check", s.adminSetupCheck)
+	mux.HandleFunc("POST /v1/admin/auth/setup/start", s.adminSetupStart)
+	mux.HandleFunc("POST /v1/admin/auth/setup/finish", s.adminSetupFinish)
+	mux.HandleFunc("GET /v1/admin/auth/me", s.requireAdmin(s.adminMe))
+	mux.HandleFunc("POST /v1/admin/auth/logout", s.requireAdmin(s.adminLogout))
 	mux.HandleFunc("GET /v1/admin/workspaces", s.requireAdmin(s.adminWorkspaces))
 	mux.HandleFunc("GET /v1/admin/campaigns", s.requireAdmin(s.adminListCampaigns))
 	mux.HandleFunc("POST /v1/admin/campaigns", s.requireAdmin(s.adminCreateCampaign))

@@ -23,7 +23,9 @@ type Config struct {
 
 	SessionSecret []byte // signs session tokens
 	DataKey       []byte // 32 bytes: encrypts and hashes phone numbers
-	AdminToken    string // enables /v1/admin/* when set
+	AdminToken    string // optional: bearer token for scripts calling /v1/admin/*
+	AdminURL      string // admin console address, used in setup links
+	AdminIssuer   string // name shown in authenticator apps
 
 	// OTP delivery: console (logs the code, UAT only) |
 	// thaibulksms-otp (OTP Manager App Key/Secret) | thaibulksms-sms (SMS API key)
@@ -46,6 +48,8 @@ func Load() (Config, error) {
 		RedisAddr:       getenv("REDIS_ADDR", "redis:6379"),
 		RedisPass:       os.Getenv("REDIS_PASSWORD"),
 		AdminToken:      os.Getenv("ADMIN_TOKEN"),
+		AdminURL:        strings.TrimRight(getenv("ADMIN_URL", "https://admin.localhost"), "/"),
+		AdminIssuer:     getenv("ADMIN_TOTP_ISSUER", "Platform Admin"),
 		OTPProvider:     getenv("OTP_PROVIDER", "console"),
 		OTPFixedCode:    os.Getenv("OTP_FIXED_CODE"),
 		AuthDevBypass:   os.Getenv("AUTH_DEV_BYPASS") == "true",

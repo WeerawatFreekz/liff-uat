@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, ApiError, campaignLink, clearToken, getToken, setToken, type Campaign, type Claim, type Workspace } from './api';
+import { api, ApiError, auth, campaignLink, setUnauthorizedHandler, type Campaign, type Claim, type Me, type Workspace } from './api';
+import { Login, Setup } from './Auth';
 
 type View = { name: 'list' } | { name: 'form'; campaign?: Campaign } | { name: 'claims'; campaign: Campaign };
 
@@ -22,8 +23,11 @@ const phaseLabel: Record<Campaign['phase'], string> = {
   closed: 'ปิดแล้ว',
 };
 
+const setupToken = () => location.hash.match(/^#\/setup\/([\w-]+)$/)?.[1] ?? '';
+
 export function App() {
-  const [authed, setAuthed] = useState(() => getToken() !== '');
+  const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined = still checking
+  const [setup, setSetup] = useState(setupToken);
   const [view, setView] = useState<View>({ name: 'list' });
   const [toast, setToast] = useState('');
 
@@ -32,17 +36,37 @@ export function App() {
     window.setTimeout(() => setToast(''), 2500);
   }, []);
 
-  const onAuthError = useCallback((e: unknown) => {
-    // The admin API answers 404 to a wrong or revoked token.
-    if (e instanceof ApiError && e.status === 404 && e.code === 'not_found' && e.message === 'ไม่พบ') {
-      clearToken();
-      setAuthed(false);
-      return true;
-    }
-    return false;
+  // Any 401 (expired, idle or revoked session) sends the user back to sign-in.
+  const onAuthError = useCallback((e: unknown) => e instanceof ApiError && e.status === 401, []);
+
+  // A setup link pasted into a tab that already has the console open only changes the hash.
+  useEffect(() => {
+    const onHash = () => setSetup(setupToken());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+  useEffect(() => {
+    setUnauthorizedHandler(() => setMe(null));
+    if (setup) return;
+    auth
+      .me()
+      .then(setMe)
+      .catch(() => setMe(null));
+  }, [setup]);
+
+  if (setup)
+    return (
+      <Setup
+        token={setup}
+        onDone={() => {
+          history.replaceState(null, '', location.pathname); // drop the used link from the address bar
+          setSetup('');
+        }}
+      />
+    );
+  if (me === undefined) return <div className="login muted">กำลังโหลด…</div>;
+  if (me === null) return <Login onDone={setMe} />;
 
   return (
     <>
@@ -51,17 +75,28 @@ export function App() {
           <button className="btn link brand" onClick={() => setView({ name: 'list' })}>
             <span className="dot" /> Admin Console
           </button>
-          <button
-            className="btn ghost small"
-            onClick={() => {
-              clearToken();
-              setAuthed(false);
-            }}
-          >
-            ออกจากระบบ
-          </button>
+          <div className="row">
+            <span className="muted small">{me.email}</span>
+            <button
+              className="btn ghost small"
+              onClick={async () => {
+                await auth.logout().catch(() => undefined);
+                setMe(null);
+                setView({ name: 'list' });
+              }}
+            >
+              ออกจากระบบ
+            </button>
+          </div>
         </div>
       </nav>
+      {me.recoveryCodesLeft !== undefined && me.recoveryCodesLeft <= 3 && !me.viaToken && (
+        <div className="page" style={{ paddingBottom: 0 }}>
+          <p className="notice">
+            เหลือ recovery code {me.recoveryCodesLeft} ชุด ขอลิงก์ตั้งค่าใหม่ (-admin-reset) เพื่อออกชุดใหม่
+          </p>
+        </div>
+      )}
       {view.name === 'list' && <CampaignList go={setView} notify={notify} onAuthError={onAuthError} />}
       {view.name === 'form' && (
         <CampaignForm
@@ -77,50 +112,6 @@ export function App() {
       {view.name === 'claims' && <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} />}
       {toast && <div className="toast">{toast}</div>}
     </>
-  );
-}
-
-function Login({ onDone }: { onDone: () => void }) {
-  const [token, setTok] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setErr('');
-    setBusy(true);
-    try {
-      await api.checkToken(token.trim());
-      setToken(token.trim());
-      onDone();
-    } catch (x) {
-      setErr(x instanceof ApiError && x.status === 404 ? 'Admin token ไม่ถูกต้อง' : (x as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="login">
-      <form className="card form" onSubmit={submit}>
-        <div>
-          <h1>Admin Console</h1>
-          <p className="muted small">ใส่ ADMIN_TOKEN จากไฟล์ .env บน server</p>
-        </div>
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={token}
-          onChange={(e) => setTok(e.target.value)}
-          placeholder="Admin token"
-          autoFocus
-        />
-        {err && <p className="err">{err}</p>}
-        <button className="btn" disabled={busy || !token.trim()}>
-          {busy ? 'กำลังตรวจสอบ…' : 'เข้าสู่ระบบ'}
-        </button>
-      </form>
-    </div>
   );
 }
 

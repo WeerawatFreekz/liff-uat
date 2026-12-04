@@ -1,0 +1,547 @@
+package httpapi
+
+// Admin console sign-in: email + password, then a 6-digit code from an
+// authenticator app (or a one-time recovery code). A successful sign-in sets
+// an HttpOnly cookie that JavaScript cannot read; the session lives in
+// Postgres so it can be revoked.
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
+)
+
+const (
+	adminCookie      = "adm_session"
+	adminSessionTTL  = 8 * time.Hour
+	adminIdleTimeout = time.Hour
+	adminMFATTL      = 5 * time.Minute
+	adminSetupTTL    = 15 * time.Minute
+	adminMaxFailures = 5
+	adminLockFor     = 15 * time.Minute
+	adminIPLimit     = 30 // sign-in attempts per IP per 15 minutes
+)
+
+const adminKey ctxKey = 2
+
+type adminIdentity struct {
+	ID       string // empty for the script token
+	Email    string
+	ViaToken bool
+}
+
+func adminFrom(r *http.Request) adminIdentity {
+	a, _ := r.Context().Value(adminKey).(adminIdentity)
+	return a
+}
+
+// clientIP: Caddy is the only way in and replaces X-Forwarded-For from
+// untrusted senders, so its first entry is the real client.
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		ip, _, _ := strings.Cut(xff, ",")
+		return strings.TrimSpace(ip)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// allow counts one hit against key and reports whether it is within limit.
+func (s *Server) allow(ctx context.Context, key string, limit int64, window time.Duration) bool {
+	n, err := s.Redis.Incr(ctx, key).Result()
+	if err != nil {
+		return true // a Redis hiccup should not lock everyone out; the account lock still applies
+	}
+	if n == 1 {
+		s.Redis.Expire(ctx, key, window)
+	}
+	return n <= limit
+}
+
+func (s *Server) audit(ctx context.Context, r *http.Request, adminID, actor, action, target string, detail map[string]any) {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	raw, _ := json.Marshal(detail)
+	var id any
+	if adminID != "" {
+		id = adminID
+	}
+	if _, err := s.DB.Exec(context.WithoutCancel(ctx),
+		`INSERT INTO admin_audit (admin_id, actor, action, target, ip, detail) VALUES ($1, $2, $3, $4, $5, $6)`,
+		id, actor, action, target, clientIP(r), string(raw)); err != nil {
+		s.Log.Error("admin audit", "err", err, "action", action)
+	}
+}
+
+// auditAs records an action by whoever is signed in.
+func (s *Server) auditAs(r *http.Request, action, target string, detail map[string]any) {
+	a := adminFrom(r)
+	actor := a.Email
+	if a.ViaToken {
+		actor = "token"
+	}
+	s.audit(r.Context(), r, a.ID, actor, action, target, detail)
+}
+
+// requireAdmin accepts a signed-in admin (cookie) or, for scripts only, the
+// ADMIN_TOKEN bearer token when it is configured.
+func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			if s.AdminToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.AdminToken)) == 1 {
+				next(w, r.WithContext(context.WithValue(r.Context(), adminKey, adminIdentity{Email: "token", ViaToken: true})))
+				return
+			}
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบ")
+			return
+		}
+		c, err := r.Cookie(adminCookie)
+		if err != nil || c.Value == "" {
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบ")
+			return
+		}
+		// Cross-site request forgery: the cookie is SameSite=Strict, and
+		// changes must also come as JSON from our own origin.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !sameOrigin(r) {
+				writeErr(w, http.StatusForbidden, "forbidden", "คำขอไม่ถูกต้อง")
+				return
+			}
+		}
+		ctx := r.Context()
+		idHash := adminauth.HashToken(c.Value)
+		var a adminIdentity
+		var lastSeen time.Time
+		err = s.DB.QueryRow(ctx, `
+			SELECT u.id::text, u.email, s.last_seen_at
+			FROM admin_sessions s JOIN admin_users u ON u.id = s.admin_id
+			WHERE s.id_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'`,
+			idHash).Scan(&a.ID, &a.Email, &lastSeen)
+		if err != nil {
+			if !errors.Is(err, pgx.ErrNoRows) {
+				s.Log.Error("admin session", "err", err)
+			}
+			clearAdminCookie(w)
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบ")
+			return
+		}
+		if time.Since(lastSeen) > adminIdleTimeout {
+			s.DB.Exec(ctx, `UPDATE admin_sessions SET revoked_at = now() WHERE id_hash = $1`, idHash) //nolint:errcheck
+			clearAdminCookie(w)
+			writeErr(w, http.StatusUnauthorized, "session_idle", "ไม่ได้ใช้งานนานเกินไป กรุณาเข้าสู่ระบบใหม่")
+			return
+		}
+		if time.Since(lastSeen) > time.Minute {
+			s.DB.Exec(ctx, `UPDATE admin_sessions SET last_seen_at = now() WHERE id_hash = $1`, idHash) //nolint:errcheck
+		}
+		next(w, r.WithContext(context.WithValue(ctx, adminKey, a)))
+	}
+}
+
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // same-origin fetches from older browsers may omit it; SameSite still applies
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
+}
+
+func setAdminCookie(w http.ResponseWriter, value string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: adminCookie, Value: value, Path: "/v1/admin",
+		MaxAge: int(adminSessionTTL.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func clearAdminCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: adminCookie, Value: "", Path: "/v1/admin",
+		MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+const errBadLogin = "อีเมลหรือรหัสผ่านไม่ถูกต้อง"
+
+func (s *Server) tooManyFromIP(w http.ResponseWriter, r *http.Request) bool {
+	if s.allow(r.Context(), "adm:rl:"+clientIP(r), adminIPLimit, 15*time.Minute) {
+		return false
+	}
+	writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองหลายครั้งเกินไป กรุณารอ 15 นาที")
+	return true
+}
+
+// recordFailure counts a wrong password or code and locks the account after
+// adminMaxFailures in a row.
+func (s *Server) recordFailure(ctx context.Context, adminID string) {
+	_, err := s.DB.Exec(ctx, `
+		UPDATE admin_users SET
+		  failed_count = CASE WHEN failed_count + 1 >= $2 THEN 0 ELSE failed_count + 1 END,
+		  locked_until = CASE WHEN failed_count + 1 >= $2 THEN now() + $3::interval ELSE locked_until END
+		WHERE id = $1`, adminID, adminMaxFailures, fmt.Sprintf("%d seconds", int(adminLockFor.Seconds())))
+	if err != nil {
+		s.Log.Error("admin failure count", "err", err)
+	}
+}
+
+func lockedMessage(until time.Time) string {
+	return fmt.Sprintf("บัญชีถูกล็อกชั่วคราว ลองใหม่ใน %d นาที", int(time.Until(until).Minutes())+1)
+}
+
+// POST /v1/admin/auth/login {email, password} -> {mfaToken}
+func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &in) || s.tooManyFromIP(w, r) {
+		return
+	}
+	ctx := r.Context()
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+
+	var id string
+	var pwHash *string
+	var status string
+	var lockedUntil *time.Time
+	err := s.DB.QueryRow(ctx,
+		`SELECT id::text, password_hash, status, locked_until FROM admin_users WHERE email = $1`, email,
+	).Scan(&id, &pwHash, &status, &lockedUntil)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.internal(w, "admin login", err)
+		return
+	}
+	if err != nil || pwHash == nil || status != "active" {
+		adminauth.BurnTime(in.Password) // same cost as a real check: does not reveal which emails exist
+		s.audit(ctx, r, "", "-", "login_failed", email, map[string]any{"reason": "unknown_or_inactive"})
+		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
+		return
+	}
+	if lockedUntil != nil && lockedUntil.After(time.Now()) {
+		writeErr(w, http.StatusTooManyRequests, "locked", lockedMessage(*lockedUntil))
+		return
+	}
+	if !adminauth.VerifyPassword(in.Password, *pwHash) {
+		s.recordFailure(ctx, id)
+		s.audit(ctx, r, id, email, "login_failed", email, map[string]any{"reason": "password"})
+		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
+		return
+	}
+
+	token, hash, err := adminauth.NewToken()
+	if err != nil {
+		s.internal(w, "mfa token", err)
+		return
+	}
+	if err := s.Redis.Set(ctx, "adm:mfa:"+hex.EncodeToString(hash), id, adminMFATTL).Err(); err != nil {
+		s.internal(w, "mfa store", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"mfaToken": token, "expiresIn": int(adminMFATTL.Seconds())})
+}
+
+// POST /v1/admin/auth/mfa {mfaToken, code} -> sets the session cookie
+func (s *Server) adminMFA(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		MFAToken string `json:"mfaToken"`
+		Code     string `json:"code"`
+	}
+	if !readJSON(w, r, &in) || s.tooManyFromIP(w, r) {
+		return
+	}
+	ctx := r.Context()
+	key := "adm:mfa:" + hex.EncodeToString(adminauth.HashToken(in.MFAToken))
+	id, err := s.Redis.Get(ctx, key).Result()
+	if errors.Is(err, redis.Nil) {
+		writeErr(w, http.StatusUnauthorized, "mfa_expired", "หมดเวลา กรุณาเข้าสู่ระบบใหม่")
+		return
+	}
+	if err != nil {
+		s.internal(w, "mfa load", err)
+		return
+	}
+	if !s.allow(ctx, key+":tries", 5, adminMFATTL) {
+		s.Redis.Del(ctx, key)
+		writeErr(w, http.StatusUnauthorized, "mfa_expired", "กรอกผิดหลายครั้ง กรุณาเข้าสู่ระบบใหม่")
+		return
+	}
+
+	var email, status string
+	var totpEnc []byte
+	var lastStep int64
+	var lockedUntil *time.Time
+	if err := s.DB.QueryRow(ctx,
+		`SELECT email, status, totp_enc, totp_last_step, locked_until FROM admin_users WHERE id = $1`, id,
+	).Scan(&email, &status, &totpEnc, &lastStep, &lockedUntil); err != nil {
+		s.internal(w, "mfa user", err)
+		return
+	}
+	if status != "active" {
+		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
+		return
+	}
+	if lockedUntil != nil && lockedUntil.After(time.Now()) {
+		writeErr(w, http.StatusTooManyRequests, "locked", lockedMessage(*lockedUntil))
+		return
+	}
+
+	method := "totp"
+	ok := false
+	if adminauth.LooksLikeRecovery(in.Code) {
+		method = "recovery"
+		tag, err := s.DB.Exec(ctx, `UPDATE admin_recovery_codes SET used_at = now()
+			WHERE admin_id = $1 AND code_hash = $2 AND used_at IS NULL`, id, adminauth.HashRecovery(in.Code))
+		ok = err == nil && tag.RowsAffected() == 1
+	} else if secret, err := s.AdminSealer.Open(totpEnc); err == nil {
+		if step, valid := adminauth.VerifyTOTP(secret, in.Code, time.Now(), lastStep); valid {
+			// Only one request can move the step forward, so a code works once.
+			tag, err := s.DB.Exec(ctx, `UPDATE admin_users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2`, id, step)
+			ok = err == nil && tag.RowsAffected() == 1
+		}
+	} else {
+		s.Log.Error("open totp secret", "err", err) // DATA_KEY changed? the admin needs a reset
+	}
+	if !ok {
+		s.recordFailure(ctx, id)
+		s.audit(ctx, r, id, email, "mfa_failed", email, map[string]any{"method": method})
+		writeErr(w, http.StatusUnauthorized, "bad_code", "รหัสไม่ถูกต้อง")
+		return
+	}
+
+	s.Redis.Del(ctx, key, key+":tries")
+	sessToken, sessHash, err := adminauth.NewToken()
+	if err != nil {
+		s.internal(w, "session token", err)
+		return
+	}
+	ua := r.UserAgent()
+	if len(ua) > 300 {
+		ua = ua[:300]
+	}
+	if _, err := s.DB.Exec(ctx, `INSERT INTO admin_sessions (id_hash, admin_id, expires_at, ip, user_agent)
+		VALUES ($1, $2, now() + $3::interval, $4, $5)`,
+		sessHash, id, fmt.Sprintf("%d seconds", int(adminSessionTTL.Seconds())), clientIP(r), ua); err != nil {
+		s.internal(w, "session create", err)
+		return
+	}
+	s.DB.Exec(ctx, `UPDATE admin_users SET failed_count = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, id) //nolint:errcheck
+
+	var left int
+	s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_recovery_codes WHERE admin_id = $1 AND used_at IS NULL`, id).Scan(&left) //nolint:errcheck
+	s.audit(ctx, r, id, email, "login", email, map[string]any{"method": method})
+	setAdminCookie(w, sessToken)
+	writeJSON(w, http.StatusOK, map[string]any{"email": email, "recoveryCodesLeft": left})
+}
+
+// GET /v1/admin/auth/me
+func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
+	a := adminFrom(r)
+	out := map[string]any{"email": a.Email, "viaToken": a.ViaToken}
+	if a.ID != "" {
+		var left int
+		s.DB.QueryRow(r.Context(), `SELECT count(*) FROM admin_recovery_codes WHERE admin_id = $1 AND used_at IS NULL`, a.ID).Scan(&left) //nolint:errcheck
+		out["recoveryCodesLeft"] = left
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /v1/admin/auth/logout
+func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(adminCookie); err == nil {
+		s.DB.Exec(r.Context(), `UPDATE admin_sessions SET revoked_at = now() WHERE id_hash = $1`, adminauth.HashToken(c.Value)) //nolint:errcheck
+	}
+	s.auditAs(r, "logout", "", nil)
+	clearAdminCookie(w)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// Setup: set a password and pair the authenticator app, from an invite or
+// reset link (made with `api -admin-invite <email>`).
+
+type setupPending struct {
+	PasswordHash string `json:"p"`
+	Secret       string `json:"s"` // base32
+}
+
+// setupAdmin returns the admin the setup token belongs to, if it is unused and unexpired.
+func (s *Server) setupAdmin(ctx context.Context, token string) (id, email string, err error) {
+	err = s.DB.QueryRow(ctx, `
+		SELECT u.id::text, u.email FROM admin_setup_tokens t JOIN admin_users u ON u.id = t.admin_id
+		WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > now() AND u.status <> 'disabled'`,
+		adminauth.HashToken(token)).Scan(&id, &email)
+	return
+}
+
+func (s *Server) setupTokenOK(w http.ResponseWriter, r *http.Request, token string) (string, string, bool) {
+	id, email, err := s.setupAdmin(r.Context(), token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusBadRequest, "setup_invalid", "ลิงก์ตั้งค่าหมดอายุหรือถูกใช้ไปแล้ว ขอลิงก์ใหม่จากผู้ดูแลระบบ")
+		return "", "", false
+	}
+	if err != nil {
+		s.internal(w, "setup token", err)
+		return "", "", false
+	}
+	return id, email, true
+}
+
+// POST /v1/admin/auth/setup/check {token} -> {email}
+func (s *Server) adminSetupCheck(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token string `json:"token"`
+	}
+	if !readJSON(w, r, &in) || s.tooManyFromIP(w, r) {
+		return
+	}
+	if _, email, ok := s.setupTokenOK(w, r, in.Token); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"email": email, "minPassword": adminauth.MinPassword})
+	}
+}
+
+// POST /v1/admin/auth/setup/start {token, password} -> {otpauthUri, secret}
+func (s *Server) adminSetupStart(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &in) || s.tooManyFromIP(w, r) {
+		return
+	}
+	_, email, ok := s.setupTokenOK(w, r, in.Token)
+	if !ok {
+		return
+	}
+	if adminauth.CheckPasswordPolicy(in.Password) != nil {
+		writeErr(w, http.StatusBadRequest, "weak_password", fmt.Sprintf("รหัสผ่านต้องยาวอย่างน้อย %d ตัวอักษร", adminauth.MinPassword))
+		return
+	}
+	pwHash, err := adminauth.HashPassword(in.Password)
+	if err != nil {
+		s.internal(w, "hash password", err)
+		return
+	}
+	_, secretB32, err := adminauth.NewTOTPSecret()
+	if err != nil {
+		s.internal(w, "totp secret", err)
+		return
+	}
+	raw, _ := json.Marshal(setupPending{PasswordHash: pwHash, Secret: secretB32})
+	key := "adm:setup:" + hex.EncodeToString(adminauth.HashToken(in.Token))
+	if err := s.Redis.Set(r.Context(), key, raw, adminSetupTTL).Err(); err != nil {
+		s.internal(w, "setup store", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"email":      email,
+		"secret":     secretB32,
+		"otpauthUri": adminauth.TOTPURI(s.AdminIssuer, email, secretB32),
+	})
+}
+
+// POST /v1/admin/auth/setup/finish {token, code} -> {recoveryCodes}
+func (s *Server) adminSetupFinish(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token string `json:"token"`
+		Code  string `json:"code"`
+	}
+	if !readJSON(w, r, &in) || s.tooManyFromIP(w, r) {
+		return
+	}
+	ctx := r.Context()
+	id, email, ok := s.setupTokenOK(w, r, in.Token)
+	if !ok {
+		return
+	}
+	key := "adm:setup:" + hex.EncodeToString(adminauth.HashToken(in.Token))
+	raw, err := s.Redis.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		writeErr(w, http.StatusBadRequest, "setup_expired", "หมดเวลา กรุณาเริ่มตั้งรหัสผ่านใหม่")
+		return
+	}
+	if err != nil {
+		s.internal(w, "setup load", err)
+		return
+	}
+	var p setupPending
+	if err := json.Unmarshal(raw, &p); err != nil {
+		s.internal(w, "setup decode", err)
+		return
+	}
+	secret, err := adminauth.DecodeSecret(p.Secret)
+	if err != nil {
+		s.internal(w, "setup secret", err)
+		return
+	}
+	step, valid := adminauth.VerifyTOTP(secret, in.Code, time.Now(), 0)
+	if !valid {
+		writeErr(w, http.StatusBadRequest, "bad_code", "รหัสไม่ถูกต้อง ตรวจว่าเวลาในมือถือตรง แล้วลองรหัสล่าสุด")
+		return
+	}
+	enc, err := s.AdminSealer.Seal(secret)
+	if err != nil {
+		s.internal(w, "seal totp", err)
+		return
+	}
+	codes, err := adminauth.NewRecoveryCodes(10)
+	if err != nil {
+		s.internal(w, "recovery codes", err)
+		return
+	}
+
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE admin_setup_tokens SET used_at = now()
+			WHERE token_hash = $1 AND used_at IS NULL`, adminauth.HashToken(in.Token))
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return pgx.ErrNoRows // used by a parallel request
+		}
+		if _, err := tx.Exec(ctx, `UPDATE admin_users SET password_hash = $2, totp_enc = $3, totp_last_step = $4,
+			status = 'active', failed_count = 0, locked_until = NULL WHERE id = $1`, id, p.PasswordHash, enc, step); err != nil {
+			return err
+		}
+		// A reset signs out every existing session and replaces the recovery codes.
+		if _, err := tx.Exec(ctx, `UPDATE admin_sessions SET revoked_at = now() WHERE admin_id = $1 AND revoked_at IS NULL`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM admin_recovery_codes WHERE admin_id = $1`, id); err != nil {
+			return err
+		}
+		for _, c := range codes {
+			if _, err := tx.Exec(ctx, `INSERT INTO admin_recovery_codes (admin_id, code_hash) VALUES ($1, $2)`,
+				id, adminauth.HashRecovery(c)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusBadRequest, "setup_invalid", "ลิงก์ตั้งค่าถูกใช้ไปแล้ว")
+		return
+	}
+	if err != nil {
+		s.internal(w, "setup finish", err)
+		return
+	}
+	s.Redis.Del(ctx, key)
+	s.audit(ctx, r, id, email, "setup_completed", email, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"email": email, "recoveryCodes": codes})
+}

@@ -35,7 +35,7 @@ services:
     networks: [edge]
     deploy:
       resources:
-        limits: { cpus: "0.50", memory: 256M }
+        limits: { cpus: "${CADDY_CPUS:-0.50}", memory: "${CADDY_MEM_LIMIT:-256M}" }
 
   api:
     <<: *restart
@@ -76,7 +76,7 @@ services:
     networks: [edge, backend]
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 512M }
+        limits: { cpus: "${API_CPUS:-1.0}", memory: "${API_MEM_LIMIT:-512M}" }
 
   worker:
     <<: *restart
@@ -91,7 +91,7 @@ services:
     networks: [edge, backend]
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 512M }
+        limits: { cpus: "${WORKER_CPUS:-1.0}", memory: "${WORKER_MEM_LIMIT:-512M}" }
 
   # Applies database migrations as the owner role, then exits.
   # api and worker start only after it succeeds.
@@ -173,7 +173,7 @@ services:
     networks: [backend]
     deploy:
       resources:
-        limits: { cpus: "2.0", memory: 2G }
+        limits: { cpus: "${POSTGRES_CPUS:-2.0}", memory: "${POSTGRES_MEM_LIMIT:-2G}" }
 
   redis:
     <<: *restart

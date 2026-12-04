@@ -28,7 +28,7 @@
 - [x] 🟡 Login แบบจริงแทน token: อีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator, recovery codes, audit log
 - [ ] 🟡 อัปโหลดรูปเองได้ (ตอนนี้ต้องใส่ URL)
   - [x] สร้าง R2 bucket `sluxpop-img-uat` (APAC) · Prod ใช้ `sluxpop-img` แยก bucket (token ของ R2 จำกัดได้แค่ระดับ bucket)
-  - [ ] ย้าย DNS `sluxpop.com` จาก GoDaddy ไป Cloudflare (ทุก record เป็น DNS only, เช็ค MX / TXT ก่อนย้าย)
+  - [x] ย้าย DNS `sluxpop.com` จาก GoDaddy ไป Cloudflare (2026-12-04, ทุก record DNS only; โดเมนไม่มี MX, ไม่มี DNSSEC; ต่ออายุโดเมนยังทำที่ GoDaddy)
   - [ ] ผูก `img-uat.sluxpop.com` กับ bucket (ไม่เปิด `r2.dev`)
   - [ ] API: รับรูป → ตรวจชนิด / ขนาด → เข้ารหัสใหม่ (ลบ EXIF) → ย่อ → เก็บ R2 ชื่อไฟล์เป็น hash · token Object Read & Write เฉพาะ bucket ใส่ .env ด้วย `read -rsp`
   - [ ] Admin: ปุ่มอัปโหลดในหน้าแคมเปญ แล้วแคบ CSP `img-src` เหลือโดเมนรูป

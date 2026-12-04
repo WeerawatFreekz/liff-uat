@@ -2,7 +2,9 @@
 
 🔴 ทำก่อน · 🟡 ก่อนเปิดใช้จริง · 🟢 ทำภายหลัง
 
-อัปเดตล่าสุด: 2026-12-04 (Redeem ด้วยรหัสร้านบนมือถือลูกค้า เสร็จแล้ว)
+อัปเดตล่าสุด: 2026-12-04 (เปลี่ยน SMS เป็น BoostSMS, เพิ่มกฎของ LINE จาก line-developers-docs-source)
+
+ทุกงานที่เกี่ยวกับ LINE / LIFF / MINI App ให้อ่าน https://github.com/line/line-developers-docs-source ก่อน (ดูกลุ่ม 6)
 
 ## 1. ความปลอดภัยของ UAT ที่เปิดอยู่ตอนนี้
 
@@ -10,9 +12,13 @@
 - [ ] 🔴 กด **Issue** Channel secret ใหม่ใน LINE Console เพราะเคยวางในแชทไปแล้ว (ถ้ายังไม่ได้ทำ)
 - [ ] 🔴 สำรอง `DATA_KEY` ไว้นอก server เช่นใน password manager (ถ้าหาย จะอ่านเบอร์ที่เข้ารหัสไม่ได้อีก)
 - [ ] 🔴 ตั้ง backup Postgres อัตโนมัติ และลอง restore จริงสักครั้ง (สคริปต์พร้อมแล้ว: ตั้ง cron ตาม docs/deploy-vps.md)
-- [ ] 🟡 ตั้งเพดานจำนวน SMS ต่อวันของทั้งระบบ และแจ้งเตือนเมื่อเครดิต ThaiBulkSMS ใกล้หมด เพื่อกันคนใช้หลายบัญชี LINE ยิง OTP ผลาญเครดิต
+- [ ] 🔴 ทดสอบ OTP ผ่าน **BoostSMS** กับเบอร์คนอื่นบน UAT (ตั้ง `.env` แล้ว รอซื้อเครดิต / ลองจริง)
+- [ ] 🟡 เพิ่มเพดาน OTP ต่อนาทีในหน้า **SMS OTP** ของ BoostSMS (ค่าเริ่มต้น 5 ครั้ง/นาที/บัญชี) ก่อนเปิดแคมเปญใหญ่
+- [ ] 🟡 ตั้งเพดานจำนวน SMS ต่อวันของทั้งระบบ และแจ้งเตือนเมื่อเครดิต BoostSMS ใกล้หมด (`GET /api/v1/balance`) เพื่อกันคนใช้หลายบัญชี LINE ยิง OTP ผลาญเครดิต
+- [ ] 🟡 ปุ่ม "ล้างเบอร์" ในหน้า Admin (ช่วยลูกค้าที่เปลี่ยนเบอร์) — ตอนนี้ต้องแก้ในฐานข้อมูล
 - [ ] 🟡 จำกัดจำนวน request ต่อ IP สำหรับ `/v1/auth/line` และ `/v1/phone/otp`
-- [ ] 🔴 เชิญบัญชี Admin ของตัวเองบน server (`-admin-invite`) แล้วลบ `ADMIN_TOKEN` ออกจาก `.env` ถ้าไม่ได้ใช้สคริปต์
+- [x] 🔴 เชิญบัญชี Admin ของตัวเองบน server (`-admin-invite`) และเข้าระบบด้วย Authenticator ได้แล้ว
+- [ ] 🟡 ลบ `ADMIN_TOKEN` ออกจาก `.env` ถ้าไม่ได้ใช้สคริปต์ / load test
 - [ ] 🟢 (ทางเลือก) จำกัด IP ที่เข้า `ADMIN_DOMAIN` ได้ ที่ nginx
 
 ## 2. หน้า Admin (เจ้าของ platform)
@@ -68,26 +74,55 @@
   ถ้าคนรอเปิดพร้อมกันเป็นหมื่น ฐานข้อมูลจะรับไม่ไหว ต้องทำก่อนมีแคมเปญใหญ่
 - [ ] 🟡 ประเภทแคมเปญ: "แย่งคิว" (มีแล้ว) กับ "เก็บคูปองเข้า Wallet" (ไม่จำกัด ได้ทันที)
 - [ ] 🟡 เงื่อนไขผู้มีสิทธิ์: เฉพาะสมาชิกใหม่, แต้มขั้นต่ำ, ต้องเป็นเพื่อน LINE OA
-- [ ] 🟢 แจ้งผลผ่าน LINE OA (Messaging API ฝั่ง server ใช้ได้ แม้ sendMessages ใน LIFF จะใช้ไม่ได้)
+- [ ] 🟢 แจ้งผลการรับสิทธิ์ด้วย **Service message** ของ MINI App (ใช้ได้เฉพาะ Verified MINI App, เฉพาะตอบกลับสิ่งที่ผู้ใช้ทำ เช่นผลการรับสิทธิ์ ไม่เกิน 5 ข้อความต่อครั้ง, **ห้ามโฆษณา/โปรโมชัน/คูปอง**)
+- [ ] 🟢 ข่าวโปรโมชันส่งผ่าน LINE OA (Messaging API) เท่านั้น — ผู้ใช้ต้องเป็นเพื่อน OA และมีโควตาข้อความตามแพ็กเกจ OA
 - [ ] 🟢 หน้าห้องรอ (waiting room) ก่อนเวลาเปิด สำหรับแคมเปญที่คนเยอะมาก
 
-## 6. LINE MINI App
+## 6. LINE / LIFF / MINI App (ตามเอกสารของ LINE)
 
-- [ ] 🟡 ทำหน้า **นโยบายความเป็นส่วนตัว** และ **ข้อกำหนดการใช้งาน** (ต้องมีทั้งตอนยื่น Verified และตาม PDPA)
-- [ ] 🟡 ยื่นขอ Verified MINI App แล้วย้ายจาก Developing ไป Review และ Published
+ที่มา: `docs/en/docs/liff/development-guidelines`, `line-mini-app/development-guidelines`,
+`line-login/development-guidelines`, `line-mini-app/submit/submission-guide`, `reference/line-login` (rate limits)
+
+**ข้อจำกัดที่กระทบระบบเรา**
+
+- [ ] 🔴 **ตรวจ ID token เองในเครื่อง** (ES256 + กุญแจจาก `https://api.line.me/oauth2/v2.1/certs` แคชไว้) แทนการเรียก
+  `/oauth2/v2.1/verify` ทุกครั้งที่มีคน login — LINE ไม่เปิดเผยเพดาน rate limit ของ LINE Login API ถ้าคนเข้าพร้อมกันเป็นหมื่นตอนเปิดแคมเปญ
+  อาจโดน `429` แล้ว login ไม่ได้ทั้งระบบ
+- [ ] 🔴 **ห้าม load test ผ่าน LINE** (เปิด `miniapp.line.me/...` / `liff.line.me/...` จำนวนมาก หรือยิง LIFF API / LINE Login API)
+  — load test ต้องใช้สภาพแวดล้อมทดสอบที่ไม่เรียก LINE (เราใช้ `AUTH_DEV_BYPASS` บนเครื่องทดสอบเท่านั้น ห้ามเปิดบน production)
+- [ ] 🟡 เก็บ log การเรียก LINE API: เวลา, endpoint, status code และ `x-line-request-id` (LINE แนะนำ และไม่ให้ log ย้อนหลังเมื่อมีปัญหา)
+- [ ] 🟡 เมื่อมีฟีเจอร์ "ลบบัญชี" ต้องเรียก **Deauthorize** endpoint ของ LINE Login แทนผู้ใช้ และเขียนในข้อกำหนดว่าจะแจ้ง LY Corporation ให้ยกเลิกการเชื่อมต่อ
+- [ ] 🟡 ไม่ใช้ cookie / localStorage ติดตามผู้ใช้ หรือผูกข้อมูล LINE กับ session ภายนอกโดยไม่ขอความยินยอม (ตอนนี้ใช้ localStorage แค่ตอน dev)
+- [x] 🟢 LIFF เป็น https ทั้งหมด, ใช้ query string ไม่ใช้ hash routing, SDK v2.32 (≥ 2.13 ที่ Channel consent simplification ต้องการ)
+
+**ก่อนยื่นตรวจ Verified MINI App** (LY ตรวจประมาณ 1–2 สัปดาห์ ถ้าไม่ผ่านต้องแก้แล้วรอใหม่)
+
+- [ ] 🟡 ทำหน้า **นโยบายความเป็นส่วนตัว** และ **ข้อกำหนดการใช้งาน** — บริษัทที่เก็บข้อมูลในนโยบายต้องตรงกับชื่อ Provider
+- [ ] 🟡 ชื่อ Provider ต้องตรงกับ "ผู้ให้บริการ" และกรอก Channel description ให้ตรงกับบริการจริง
+- [ ] 🟡 ไอคอน MINI App, loading icon และ safe area แนวนอน ตามข้อกำหนดการออกแบบ
+- [ ] 🟡 ปุ่มแชร์ (custom action button / share message) ตามรูปแบบที่ LINE กำหนด
+- [ ] 🟡 คะแนน **Lighthouse Performance ≥ 50** วัดบน production โดยไม่ผ่าน LINE Login
+- [ ] 🟡 LIFF URL ของช่อง Review ต้องเป็นบริการเดียวกับช่อง Published (ตอนนี้ใช้ LIFF ID `2012859867-SbKaUysh`)
+- [ ] 🟡 ยื่นขอ Verified แล้วย้ายจาก Developing → Review → Published
 - [ ] 🟢 ผูก LINE OA เข้ากับ MINI App
+
+**ต้องตัดสินใจ**
+
+- [ ] 🔴 **SaaS หลายร้านใน MINI App เดียว ขัดนโยบายไหม**: LINE กำหนดให้ชื่อ Provider = ผู้ให้บริการ และนโยบายความเป็นส่วนตัวต้องเป็นของบริษัทเดียวกัน
+  ต้องอ่าน LINE MINI App Policy (terms2.line.me/LINE_MINI_App) หรือถาม LINE ว่า platform เดียวให้บริการหลายแบรนด์ได้ไหม
+  หรือแบรนด์ใหญ่ต้องมี MINI App ของตัวเอง — มีผลกับการออกแบบ Onboarding (กลุ่ม 3)
 
 ## 7. PDPA / กฎหมาย
 
 - [ ] 🟡 แก้ข้อความยินยอมให้ระบุการส่งเบอร์ให้ partner (เมื่อเริ่มใช้ Partner API)
 - [ ] 🟡 ให้ผู้ใช้ขอดูหรือลบข้อมูลของตัวเองได้ และกำหนดระยะเวลาเก็บข้อมูล
-- [ ] 🟡 ทำสัญญาประมวลผลข้อมูล (DPA) กับ ThaiBulkSMS และ partner แต่ละเจ้า
+- [ ] 🟡 ทำสัญญาประมวลผลข้อมูล (DPA) กับ BoostSMS และ partner แต่ละเจ้า
 
 ## 8. Infra / การดูแลระบบ
 
 - [ ] 🟡 แจ้งเตือนเมื่อระบบล่ม: uptime check, คิวค้าง (worker ยังไม่มี healthcheck), SMS ส่งไม่ออก, disk ใกล้เต็ม
 - [ ] 🟡 CI บน GitHub (รัน test + build ทุกครั้งที่ push) และสคริปต์ deploy
-- [ ] 🟡 Load test บน server จริง (ที่ผ่านมาทดสอบแค่ในเครื่อง: 3,000 คน / 100 สิทธิ์ ผ่าน)
+- [ ] 🟡 Load test บน server จริง (ที่ผ่านมาทดสอบแค่ในเครื่อง: 3,000 คน / 100 สิทธิ์ ผ่าน) — ห้ามผ่าน LINE ดูกลุ่ม 6
 - [ ] 🟡 ทำ VA scan / pentest ก่อนเปิดใช้จริง
 - [ ] 🟢 แยก production ออกจากเครื่อง playground ที่รัน apices อยู่
 - [ ] 🟢 Dependabot / อัปเดต dependency เป็นประจำ
@@ -105,7 +140,8 @@
 
 ## ลำดับที่แนะนำ
 
-1. ข้อ 🔴 ในกลุ่ม 1 (ทำได้ทันที ใช้เวลาไม่นาน)
-2. หน้า Admin + Cache หน้าแคมเปญ
-3. Redeem แบบ Native
-4. Partner API Standard
+1. ข้อ 🔴 ในกลุ่ม 1 บน server (backup, `.env`, Channel secret, `DATA_KEY`) และทดสอบ OTP ผ่าน BoostSMS
+2. ตรวจ ID token ในเครื่อง (กลุ่ม 6) — ต้องเสร็จก่อนแคมเปญใหญ่ครั้งแรก
+3. ตัดสินใจเรื่อง SaaS หลายร้านใน MINI App เดียว (กลุ่ม 6) ก่อนเริ่ม Onboarding
+4. นโยบายความเป็นส่วนตัว / ข้อกำหนด + ยื่น Verified MINI App (ใช้เวลารอ 1–2 สัปดาห์ เริ่มเร็วดี)
+5. Partner API Standard

@@ -2,7 +2,7 @@
 
 🔴 ทำก่อน · 🟡 ก่อนเปิดใช้จริง · 🟢 ทำภายหลัง
 
-อัปเดตล่าสุด: 2026-12-04 (เปลี่ยน SMS เป็น BoostSMS, เพิ่มกฎของ LINE จาก line-developers-docs-source)
+อัปเดตล่าสุด: 2026-12-04 (load test บน server จริง 20k คน, เปลี่ยน SMS เป็น BoostSMS, เพิ่มกฎของ LINE)
 
 ทุกงานที่เกี่ยวกับ LINE / LIFF / MINI App ให้อ่าน https://github.com/line/line-developers-docs-source ก่อน (ดูกลุ่ม 6)
 
@@ -129,7 +129,10 @@
 
 - [ ] 🟡 แจ้งเตือนเมื่อระบบล่ม: uptime check, คิวค้าง (worker ยังไม่มี healthcheck), SMS ส่งไม่ออก, disk ใกล้เต็ม
 - [ ] 🟡 CI บน GitHub (รัน test + build ทุกครั้งที่ push) และสคริปต์ deploy
-- [ ] 🟡 Load test บน server จริง (ที่ผ่านมาทดสอบแค่ในเครื่อง: 3,000 คน / 100 สิทธิ์ ผ่าน) — ห้ามผ่าน LINE ดูกลุ่ม 6
+- [x] 🟡 Load test บน server จริง (`scripts/loadtest-uat.sh`, ชุดชั่วคราว ไม่ผ่าน LINE): 20,000 คน / 1,000 สิทธิ์ ผ่าน 0 error ~2,900 TPS รู้ผลใน ~9 วินาที (ผลทุกรอบใน docs/deploy-vps.md)
+- [x] 🟡 ปรับ server ตามผล load test: Caddy 3 core / 512M, nginx `worker_connections 16384` + `worker_rlimit_nofile 65535`
+- [ ] 🟢 เป้า 3,000–4,000 TPS รวม HTTPS: ให้ nginx ส่ง `api-uat` ตรงไป API ไม่ผ่าน Caddy และวัด load test ผ่าน nginx + HTTPS
+- [ ] 🟢 (ถ้าต้องการ 5,000+) ตอบ "เต็มแล้ว" จากหน่วยความจำของ API โดยไม่ต้องไป Redis เมื่อคิวเต็ม
 - [x] 🔴 กันบอทด้วย **Cloudflare Turnstile** ก่อนขอ OTP และกดรับสิทธิ์ (ดู docs/campaigns.md)
 - [ ] 🔴 สร้าง Turnstile widget ใน Cloudflare, ใส่ key ใน `.env` บน server แล้วทดสอบใน LINE จริงทั้ง iOS และ Android
 - [ ] 🟡 ระบุ Cloudflare Turnstile ในนโยบายความเป็นส่วนตัว

@@ -228,7 +228,8 @@ function errorView(e) {
   );
 }
 
-function phoneView(prefill = '') {
+// change = a verified person moving to another number (from "สิทธิ์ของฉัน").
+function phoneView(prefill = '', change = false) {
   const input = h('input', {
     type: 'tel',
     inputmode: 'numeric',
@@ -252,23 +253,31 @@ function phoneView(prefill = '') {
     busy(btn, true, 'กำลังส่งรหัส…');
     try {
       const r = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } }));
-      otpView(input.value, r);
+      otpView(input.value, r, change);
     } catch (x) {
       busy(btn, false);
       if (x.code === 'otp_cooldown') {
         // A code was sent less than a minute ago: go enter it.
-        return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 });
+        return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 }, change);
       }
       err.textContent = x.message;
     }
   }
 
+  const intro = change
+    ? h(
+        'div',
+        null,
+        h('h1', null, 'เปลี่ยนเบอร์โทรศัพท์'),
+        h('p', { class: 'muted' }, 'เราจะส่งรหัส OTP ไปที่เบอร์ใหม่ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนได้วันละ 2 ครั้ง)'),
+      )
+    : h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกแคมเปญ และป้องกันการรับสิทธิ์ซ้ำ'));
   render(
-    topbar(null),
+    topbar(change ? { label: '‹ สิทธิ์ของฉัน', fn: walletView } : null),
     h(
       'div',
       { class: 'card stack' },
-      h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกแคมเปญ และป้องกันการรับสิทธิ์ซ้ำ')),
+      intro,
       h(
         'form',
         { class: 'stack', onsubmit: submit, novalidate: true },
@@ -287,7 +296,7 @@ function phoneView(prefill = '') {
   input.focus();
 }
 
-function otpView(phoneInput, r) {
+function otpView(phoneInput, r, change = false) {
   const input = h('input', {
     type: 'text',
     class: 'code',
@@ -339,7 +348,7 @@ function otpView(phoneInput, r) {
     busy(btn, true, 'กำลังตรวจสอบ…');
     try {
       setSession(await api('/phone/verify', { method: 'POST', body: { code } }));
-      route();
+      change ? walletView() : route();
     } catch (x) {
       busy(btn, false);
       err.textContent =
@@ -351,7 +360,7 @@ function otpView(phoneInput, r) {
   }
 
   render(
-    topbar({ label: 'เปลี่ยนเบอร์', fn: () => phoneView(phoneInput) }),
+    topbar({ label: 'เปลี่ยนเบอร์', fn: () => phoneView(phoneInput, change) }),
     h(
       'form',
       { class: 'card stack', onsubmit: submit, novalidate: true },
@@ -535,9 +544,9 @@ const couponPill = {
 
 async function walletView() {
   const alive = render(topbar(campaignLink()), spinner(), bottomNav('wallet'));
-  let items;
+  let items, me;
   try {
-    items = await api('/me/claims');
+    [items, me] = await Promise.all([api('/me/claims'), api('/me').catch(() => null)]);
   } catch (x) {
     return alive() && errorView(x);
   }
@@ -572,7 +581,16 @@ async function walletView() {
       })
     : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
 
-  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, bottomNav('wallet'));
+  const phoneRow = me?.phone
+    ? h(
+        'div',
+        { class: 'phone-row' },
+        h('span', { class: 'muted small' }, `เบอร์ที่ยืนยัน ${me.phone}`),
+        h('button', { class: 'link', type: 'button', onclick: () => phoneView('', true) }, 'เปลี่ยนเบอร์'),
+      )
+    : null;
+
+  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, phoneRow, bottomNav('wallet'));
 }
 
 function fmtAgo(iso) {

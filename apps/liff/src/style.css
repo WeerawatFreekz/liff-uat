@@ -214,3 +214,5 @@ div.banner { cursor: default; }
 .suggest + .suggest { border-top: 1px solid var(--line); }
 .result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .result-grid .shelf-card { flex: none; }
+
+.phone-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }

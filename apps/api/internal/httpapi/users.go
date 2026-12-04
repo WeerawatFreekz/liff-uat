@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"errors"
@@ -19,6 +20,7 @@ type userView struct {
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
 	PhoneVerified bool   `json:"phoneVerified"`
+	Phone         string `json:"phone,omitempty"` // masked, GET /v1/me only
 }
 
 type sessionView struct {
@@ -81,12 +83,18 @@ func (s *Server) turnstileSiteKey() string {
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var u userView
+	var enc []byte
 	err := s.DB.QueryRow(r.Context(),
-		`SELECT display_name, picture_url, phone_verified_at IS NOT NULL FROM users WHERE id = $1`,
-		sess.UserID).Scan(&u.Name, &u.Picture, &u.PhoneVerified)
+		`SELECT display_name, picture_url, phone_verified_at IS NOT NULL, phone_enc FROM users WHERE id = $1`,
+		sess.UserID).Scan(&u.Name, &u.Picture, &u.PhoneVerified, &enc)
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบใหม่")
 		return
+	}
+	if len(enc) > 0 {
+		if e164, err := s.Phone.Decrypt(enc); err == nil {
+			u.Phone = phone.Mask(e164)
+		}
 	}
 	writeJSON(w, http.StatusOK, u)
 }
@@ -96,7 +104,41 @@ const (
 	otpCooldown   = 60 * time.Second
 	otpMaxTries   = 5
 	otpDailyLimit = 5 // per user and per phone number
+
+	// A verified person may move to another number, but not over and over:
+	// at most this many changes in 24 hours.
+	phoneChangeLimit = 2
+	phoneChangeKey   = "phone:chg:"
 )
+
+// phoneChange says whether verifying hash would replace the person's current
+// number, and refuses (writes the reply, returns ok=false) when it is the
+// same number or the daily change limit is used up.
+func (s *Server) phoneChange(ctx context.Context, w http.ResponseWriter, userID string, hash []byte) (change, ok bool) {
+	var current []byte
+	if err := s.DB.QueryRow(ctx, `SELECT phone_hash FROM users WHERE id = $1`, userID).Scan(&current); err != nil {
+		s.internal(w, "load phone", err)
+		return false, false
+	}
+	if len(current) == 0 {
+		return false, true // first verification
+	}
+	if bytes.Equal(current, hash) {
+		writeErr(w, http.StatusConflict, "same_phone", "เบอร์นี้ยืนยันไว้แล้ว")
+		return false, false
+	}
+	n, err := s.Redis.Get(ctx, phoneChangeKey+userID).Int()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		s.internal(w, "phone change count", err)
+		return false, false
+	}
+	if n >= phoneChangeLimit {
+		writeErr(w, http.StatusTooManyRequests, "phone_change_limit",
+			fmt.Sprintf("เปลี่ยนเบอร์ได้วันละ %d ครั้ง กรุณาลองใหม่พรุ่งนี้", phoneChangeLimit))
+		return false, false
+	}
+	return true, true
+}
 
 // POST /v1/phone/otp {phone, consent}
 func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +177,10 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if taken {
 		writeErr(w, http.StatusConflict, "phone_taken", "เบอร์นี้ถูกใช้ยืนยันกับบัญชี LINE อื่นแล้ว")
+		return
+	}
+	// Changing number: refuse before spending an SMS when over the limit.
+	if _, ok := s.phoneChange(ctx, w, sess.UserID, hash); !ok {
 		return
 	}
 
@@ -271,6 +317,11 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	e164 := data["phone"]
+	change, ok := s.phoneChange(ctx, w, sess.UserID, s.Phone.Hash(e164))
+	if !ok {
+		s.Redis.Del(ctx, otpKey)
+		return
+	}
 	enc, err := s.Phone.Encrypt(e164)
 	if err != nil {
 		s.internal(w, "encrypt phone", err)
@@ -296,6 +347,13 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Redis.Del(ctx, otpKey)
+	if change {
+		key := phoneChangeKey + sess.UserID
+		if n, err := s.Redis.Incr(ctx, key).Result(); err == nil && n == 1 {
+			s.Redis.Expire(ctx, key, 24*time.Hour)
+		}
+		s.Log.Info("phone changed", "user", sess.UserID, "to", phone.Mask(e164))
+	}
 
 	u.PhoneVerified = true
 	token, exp := s.Sessions.Issue(sess.UserID, true)

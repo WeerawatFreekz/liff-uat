@@ -58,6 +58,7 @@ type adminCampaign struct {
 	CodeDisplay   string `json:"codeDisplay"` // all | qr | barcode | text
 	CodesTotal    int    `json:"codesTotal"`  // codes in the pool
 	CodesAssigned int    `json:"codesAssigned"`
+	ShowOnHome    bool   `json:"showOnHome"` // listed on the LIFF Homepage shelves
 }
 
 func (s *Server) listWorkspaces(ctx context.Context) ([]adminWorkspace, error) {
@@ -86,12 +87,13 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	(SELECT count(*) FROM claims x WHERE x.campaign_id = campaigns.id AND x.redeemed_at IS NOT NULL),
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
-	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL)`
+	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
+	show_on_home`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -176,6 +178,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		ClosesAt    *time.Time `json:"closesAt"`
 		Status      *string    `json:"status"`
 		RedeemDays  *int       `json:"redeemDays"` // 0 = no limit (until the campaign closes)
+		ShowOnHome  *bool      `json:"showOnHome"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -254,11 +257,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  code_prefix  = COALESCE($12, code_prefix),
 			  code_length  = COALESCE($13, code_length),
 			  shared_code  = COALESCE($14, shared_code),
-			  code_display = COALESCE($15, code_display)
+			  code_display = COALESCE($15, code_display),
+			  show_on_home = COALESCE($16, show_on_home)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			in.Mode, in.Prefix, in.Length, in.Shared, in.Display), &c); err != nil {
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome), &c); err != nil {
 			return err
 		}
 
@@ -300,9 +304,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetCampaign(ctx, id)
+	s.home.forget()
+	extra := in.codeSettings.changed()
+	if in.ShowOnHome != nil {
+		extra = append(extra, "showOnHome")
+	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,
-		in.codeSettings.changed()...))
+		extra...))
 	list := []adminCampaign{c}
 	s.fillLive(ctx, list)
 	writeJSON(w, http.StatusOK, list[0])

@@ -34,6 +34,7 @@ export interface Campaign {
   codeDisplay: CodeDisplay;
   codesTotal: number; // codes in the pool (random / import)
   codesAssigned: number;
+  showOnHome: boolean; // listed on the LIFF Homepage's automatic shelves
 }
 
 export type CodeMode = 'random' | 'shared' | 'import';
@@ -109,6 +110,33 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 const call = request;
 
+export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest';
+
+interface HomeItem {
+  id: string;
+  title: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  sort: number;
+  active: boolean;
+  views30: number; // people per day, summed over 30 days
+  clicks30: number;
+}
+export interface HomeBanner extends HomeItem {
+  imageUrl: string;
+  campaignId: string | null;
+}
+export interface HomeShelf extends HomeItem {
+  kind: ShelfKind;
+  maxItems: number;
+  campaignIds: string[];
+}
+export interface HomeStat {
+  day: string; // YYYY-MM-DD, Thai time
+  views: number;
+  clicks: number;
+}
+
 export interface Me {
   email: string;
   viaToken: boolean;
@@ -144,6 +172,14 @@ export const api = {
     call<PoolCode[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/codes`),
   redeemEvents: (workspaceId: string, claimId: string) =>
     call<RedeemEvent[]>('GET', `/workspaces/${workspaceId}/claims/${claimId}/events`),
+  home: () => call<{ banners: HomeBanner[]; shelves: HomeShelf[] }>('GET', '/home'),
+  // id null = create
+  homeBanner: (id: string | null, body: Record<string, unknown>) =>
+    call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/banners/${id}` : '/home/banners', body),
+  homeShelf: (id: string | null, body: Record<string, unknown>) =>
+    call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
+  homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
+  homeStats: (id: string, days: number) => call<HomeStat[]>('GET', `/home/stats/${id}?days=${days}`),
 };
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID ?? '';

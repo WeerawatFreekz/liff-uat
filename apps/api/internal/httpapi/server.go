@@ -36,6 +36,7 @@ type Server struct {
 	AdminIssuer  string // name shown in the authenticator app
 
 	campaigns rowCache
+	home      homeCache
 }
 
 func (s *Server) Routes() http.Handler {
@@ -53,6 +54,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
 	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
+	mux.HandleFunc("GET /v1/home", s.requireUser(s.homeFeed))
+	mux.HandleFunc("POST /v1/home/events", s.requireUser(s.homeEvents))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
 
@@ -69,6 +72,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.requireAdmin(s.adminUpdateCampaign))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.requireAdmin(s.adminClaims))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/codes", s.requireAdmin(s.adminCampaignCodes))
+	mux.HandleFunc("GET /v1/admin/home", s.requireAdmin(s.adminHome))
+	mux.HandleFunc("POST /v1/admin/home/banners", s.requireAdmin(s.adminSaveBanner))
+	mux.HandleFunc("PATCH /v1/admin/home/banners/{id}", s.requireAdmin(s.adminSaveBanner))
+	mux.HandleFunc("POST /v1/admin/home/shelves", s.requireAdmin(s.adminSaveShelf))
+	mux.HandleFunc("PATCH /v1/admin/home/shelves/{id}", s.requireAdmin(s.adminSaveShelf))
+	mux.HandleFunc("DELETE /v1/admin/home/{kind}/{id}", s.requireAdmin(s.adminDeleteHomeItem))
+	mux.HandleFunc("GET /v1/admin/home/stats/{id}", s.requireAdmin(s.adminHomeStats))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.requireAdmin(s.adminUpdateWorkspace))
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/claims/{claim}/redeem", s.requireAdmin(s.adminSetRedeemed))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/claims/{claim}/events", s.requireAdmin(s.adminRedeemEvents))

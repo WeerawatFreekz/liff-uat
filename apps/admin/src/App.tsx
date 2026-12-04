@@ -12,13 +12,15 @@ import {
   type Workspace,
 } from './api';
 import { Login, Setup } from './Auth';
+import { HomeAdmin } from './Home';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 
 type View =
   | { name: 'list' }
   | { name: 'form'; campaign?: Campaign }
   | { name: 'claims'; campaign: Campaign }
-  | { name: 'shops' };
+  | { name: 'shops' }
+  | { name: 'home' };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -92,6 +94,9 @@ export function App() {
             <span className="dot" /> Admin Console
           </button>
           <div className="row">
+            <button className="btn ghost small" onClick={() => setView({ name: 'home' })}>
+              หน้า Homepage
+            </button>
             <button className="btn ghost small" onClick={() => setView({ name: 'shops' })}>
               ร้านค้า / รหัสยืนยัน
             </button>
@@ -132,6 +137,7 @@ export function App() {
         <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />
       )}
       {view.name === 'shops' && <Shops back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
+      {view.name === 'home' && <HomeAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {toast && <div className="toast">{toast}</div>}
     </>
   );
@@ -293,6 +299,7 @@ function CampaignForm({
   );
   const [redeemDays, setRedeemDays] = useState(campaign?.redeemDays ? String(campaign.redeemDays) : '');
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
+  const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
   const seats = importSeats ?? Number(capacity);
@@ -352,6 +359,7 @@ function CampaignForm({
           body.opensAt = fromLocalInput(opensAt);
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
         if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
+        if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -369,6 +377,7 @@ function CampaignForm({
           closesAt: fromLocalInput(closesAt),
           redeemDays: Number(redeemDays) || 0,
           status,
+          showOnHome,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
@@ -474,6 +483,14 @@ function CampaignForm({
         </div>
 
         <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
+
+        <label className="check-line">
+          <input type="checkbox" checked={showOnHome} onChange={(e) => setShowOnHome(e.target.checked)} />
+          <span>
+            แสดงในหน้า Homepage
+            <span className="hint">ขึ้นใน Shelf อัตโนมัติ (เปิดรับอยู่ / เร็วๆ นี้ ฯลฯ) · ปิดไว้ถ้าแจกผ่านลิงก์อย่างเดียว</span>
+          </span>
+        </label>
 
         {err && <p className="err">{err}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>

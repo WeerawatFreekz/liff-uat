@@ -157,3 +157,32 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 .human p { margin: 0 0 8px; font-weight: 700; font-size: 0.95rem; }
 
 .staff-coupon { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg); }
+
+/* Homepage */
+.banners { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: var(--radius); overscroll-behavior-x: contain; }
+.banners::-webkit-scrollbar { display: none; }
+.banner { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 2 / 1; padding: 0; border: 0; background: var(--line); cursor: pointer; display: block; }
+.banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+div.banner { cursor: default; }
+.dots { display: flex; justify-content: center; gap: 6px; }
+.dots span { width: 6px; height: 6px; border-radius: 99px; background: var(--line); transition: width 0.2s ease, background 0.2s ease; }
+.dots span.on { width: 16px; background: var(--brand); }
+
+.shelf h2 { margin-bottom: 10px; }
+/* Cards run past the page padding so the next one peeks in. */
+.shelf-track { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 10px; scroll-padding: 0 16px; overscroll-behavior-x: contain; }
+.shelf-track::-webkit-scrollbar { display: none; }
+.shelf-card { flex: 0 0 156px; scroll-snap-align: start; font: inherit; color: inherit; text-align: left; border: 0; padding: 0; cursor: pointer; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
+.shelf-card:active { transform: scale(0.98); }
+.shelf-card img, .shelf-card .ph { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--brand-soft); display: grid; place-items: center; font-size: 2rem; }
+.shelf-card .body { padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.shelf-card .title { font-weight: 700; font-size: 0.92rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.7em; }
+.shelf-card .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-card .pill { font-size: 0.72rem; padding: 2px 8px; }
+
+/* bottom navigation: LINE MINI App safe area is 34px at the bottom */
+.nav-space { height: 72px; flex: none; }
+.bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
+.nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 8px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.nav-item.on { color: var(--brand); cursor: default; }
+.nav-icon { font-size: 1.3rem; line-height: 1; }

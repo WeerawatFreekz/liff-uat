@@ -121,3 +121,19 @@ fieldset.codes legend { font-weight: 700; padding: 0 6px; }
 .choice input { margin-top: 3px; }
 .choice span { display: flex; flex-direction: column; gap: 2px; }
 .choice .hint { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+
+/* Homepage management */
+.stack-lg { display: flex; flex-direction: column; gap: 10px; }
+.item.banner-item { grid-template-columns: 120px 1fr auto; }
+.thumb.wide { width: 120px; height: 60px; }
+.item.no-thumb { grid-template-columns: 1fr auto; }
+.item.dim { opacity: 0.6; }
+.banner-preview { aspect-ratio: 2 / 1; }
+.check-field { justify-content: flex-end; }
+.check-field input, .check-line input { width: auto; margin: 0 6px 0 0; }
+.check-line { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.check-line input { margin-top: 4px; }
+.check-line > span { display: flex; flex-direction: column; gap: 2px; }
+.check-line .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.pick { flex-wrap: nowrap; }
+@media (max-width: 760px) { .item.banner-item { grid-template-columns: 64px 1fr; } .thumb.wide { width: 64px; height: 32px; } .item.no-thumb { grid-template-columns: 1fr; } }

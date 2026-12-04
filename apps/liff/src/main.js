@@ -16,7 +16,9 @@ const app = document.getElementById('app');
 const state = {
   token: null,
   user: null, // { name, picture, phoneVerified }
-  campaignId: null,
+  campaignId: null, // the campaign on screen
+  linkCampaign: null, // the campaign the LINE link opened (?c=)
+  fromHome: false, // campaign opened from the Homepage
   clockOffset: 0, // server time - phone time, so countdowns match the server
 };
 
@@ -176,7 +178,20 @@ function topbar(action) {
 }
 
 const walletLink = () => ({ label: 'สิทธิ์ของฉัน', fn: walletView });
-const campaignLink = () => (state.campaignId ? { label: '‹ กลับ', fn: campaignView } : null);
+// Back to the campaign the LINE link opened (?c=), from the wallet.
+const campaignLink = () =>
+  state.linkCampaign
+    ? {
+        label: '‹ กลับ',
+        fn: () => {
+          state.campaignId = state.linkCampaign;
+          state.fromHome = false;
+          campaignView();
+        },
+      }
+    : null;
+// From the campaign page: back where the person came from.
+const campaignBack = () => (state.fromHome ? { label: '‹ หน้าแรก', fn: homeView } : walletLink());
 
 function errorView(e) {
   render(
@@ -335,7 +350,7 @@ function otpView(phoneInput, r) {
 }
 
 async function campaignView() {
-  const alive = render(topbar(walletLink()), spinner());
+  const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
   let c;
   try {
     c = await api(`/campaigns/${encodeURIComponent(state.campaignId)}`);
@@ -397,7 +412,7 @@ async function campaignView() {
   };
 
   render(
-    topbar(walletLink()),
+    topbar(campaignBack()),
     img ? h('img', { class: 'hero', src: img, alt: '' }) : null,
     h(
       'section',
@@ -416,6 +431,7 @@ async function campaignView() {
     btn,
     err,
     h('p', { class: 'muted small', style: 'text-align:center' }, 'ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์'),
+    bottomNav(null),
   );
   if (opening) {
     tick();
@@ -500,7 +516,7 @@ const couponPill = {
 };
 
 async function walletView() {
-  const alive = render(topbar(campaignLink()), spinner());
+  const alive = render(topbar(campaignLink()), spinner(), bottomNav('wallet'));
   let items;
   try {
     items = await api('/me/claims');
@@ -538,7 +554,7 @@ async function walletView() {
       })
     : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
 
-  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list);
+  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, bottomNav('wallet'));
 }
 
 function fmtAgo(iso) {
@@ -764,10 +780,188 @@ function staffView(it) {
   input.focus(); // still inside the tap, so the keyboard opens on iOS too
 }
 
+// ---------------------------------------------------------------------------
+// Homepage: banners and shelves of campaigns (after the phone check)
+
+// Reach statistics: each banner / shelf seen is reported once per app open;
+// the server counts each person once a day.
+const homeSeen = new Set();
+const homePending = [];
+let homeFlush = null;
+function homeSaw(kind, id) {
+  const k = `${kind}:${id}`;
+  if (homeSeen.has(k)) return;
+  homeSeen.add(k);
+  homePending.push({ kind, id });
+  clearTimeout(homeFlush);
+  homeFlush = setTimeout(() => {
+    const views = homePending.splice(0, 50);
+    if (views.length) api('/home/events', { method: 'POST', body: { views } }).catch(() => {});
+  }, 1500);
+}
+const homeTap = (kind, id) => api('/home/events', { method: 'POST', body: { click: { kind, id } } }).catch(() => {});
+
+// Default shelves (shown before the admin adds any) are not counted.
+const isDefaultShelf = (id) => id.startsWith('00000000-0000-0000-0000-');
+
+function watchSeen(el, kind, id) {
+  if (isDefaultShelf(id) || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        homeSaw(kind, id);
+        io.disconnect();
+      }
+    },
+    { threshold: 0.5 },
+  );
+  io.observe(el);
+}
+
+function openCampaign(id) {
+  state.campaignId = id;
+  state.fromHome = true;
+  campaignView();
+}
+
+function bottomNav(active) {
+  const item = (key, icon, label, fn) =>
+    h(
+      'button',
+      {
+        class: `nav-item${active === key ? ' on' : ''}`,
+        type: 'button',
+        'aria-current': active === key ? 'page' : null,
+        onclick: active === key ? null : fn,
+      },
+      h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
+      h('span', null, label),
+    );
+  return [
+    h('div', { class: 'nav-space' }),
+    h('nav', { class: 'bottomnav' }, item('home', '⌂', 'หน้าแรก', homeView), item('wallet', '🎟', 'สิทธิ์ของฉัน', walletView)),
+  ];
+}
+
+function bannerCarousel(banners) {
+  const track = h('div', { class: 'banners' });
+  const dots = h('div', { class: 'dots', 'aria-hidden': 'true' });
+  banners.forEach((b, i) => {
+    const img = safeImage(b.imageUrl);
+    const slide = h(
+      b.campaignId ? 'button' : 'div',
+      {
+        class: 'banner',
+        type: b.campaignId ? 'button' : null,
+        'aria-label': b.title,
+        onclick: b.campaignId
+          ? () => {
+              homeTap('banner', b.id);
+              openCampaign(b.campaignId);
+            }
+          : null,
+      },
+      img ? h('img', { src: img, alt: b.title, loading: i === 0 ? 'eager' : 'lazy', decoding: 'async' }) : null,
+    );
+    track.append(slide);
+    watchSeen(slide, 'banner', b.id);
+    if (banners.length > 1) dots.append(h('span', { class: i === 0 ? 'on' : null }));
+  });
+  if (banners.length < 2) return track;
+
+  const current = () => Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+  track.addEventListener(
+    'scroll',
+    () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === current())),
+    { passive: true },
+  );
+  // Turns every 5 s until the person touches it.
+  let touched = false;
+  track.addEventListener('pointerdown', () => (touched = true), { passive: true });
+  every(5000, () => {
+    if (touched || document.hidden) return;
+    const next = (current() + 1) % banners.length;
+    track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' });
+  });
+  return h('div', { class: 'stack', style: 'gap:8px' }, track, dots);
+}
+
+function homeCard(c, shelfId) {
+  const img = safeImage(c.imageUrl);
+  const badge = c.claimed
+    ? h('span', { class: 'pill' }, '✓ รับแล้ว')
+    : {
+        upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
+        open: h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`),
+        full: h('span', { class: 'pill off' }, 'เต็มแล้ว'),
+        closed: h('span', { class: 'pill off' }, 'ปิดแล้ว'),
+      }[c.phase];
+  const when = c.phase === 'upcoming' ? `เปิด ${fmtDate(c.opensAt)}` : `ถึง ${fmtDate(c.closesAt)}`;
+  return h(
+    'button',
+    {
+      class: 'shelf-card',
+      type: 'button',
+      onclick: () => {
+        if (!isDefaultShelf(shelfId)) homeTap('shelf', shelfId);
+        openCampaign(c.id);
+      },
+    },
+    img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'ph' }, '🎁'),
+    h(
+      'div',
+      { class: 'body' },
+      h('div', null, badge),
+      h('div', { class: 'title' }, c.title),
+      h('div', { class: 'muted small one' }, c.shopName),
+      h('div', { class: 'muted small one' }, when),
+    ),
+  );
+}
+
+async function homeView() {
+  state.fromHome = false;
+  const alive = render(topbar(null), spinner(), bottomNav('home'));
+  let feed;
+  try {
+    feed = await api('/home');
+  } catch (x) {
+    return alive() && errorView(x);
+  }
+  if (!alive()) return;
+  state.clockOffset = Date.parse(feed.now) - Date.now();
+
+  const shelves = feed.shelves.map((s) => {
+    const el = h(
+      'section',
+      { class: 'shelf' },
+      h('h2', null, s.title),
+      h('div', { class: 'shelf-track' }, s.items.map((c) => homeCard(c, s.id))),
+    );
+    watchSeen(el, 'shelf', s.id);
+    return el;
+  });
+  const empty =
+    !feed.banners.length && !shelves.length
+      ? h(
+          'div',
+          { class: 'empty' },
+          h('div', { style: 'font-size:2.5rem' }, '🎁'),
+          h('p', null, 'ยังไม่มีแคมเปญตอนนี้'),
+          h('p', { class: 'small' }, 'แวะมาดูใหม่เร็วๆ นี้'),
+        )
+      : null;
+
+  // render() first: it stops the old screen's timers, and the carousel's
+  // timer belongs to this one.
+  render(topbar(null), empty, ...shelves, bottomNav('home'));
+  if (feed.banners.length) app.firstChild.after(bannerCarousel(feed.banners));
+}
+
 function route() {
   if (!state.user.phoneVerified) return phoneView();
   if (state.campaignId) return campaignView();
-  return walletView();
+  return homeView();
 }
 
 // ---------------------------------------------------------------------------
@@ -782,6 +976,7 @@ async function boot() {
       }
     }
     state.campaignId = new URLSearchParams(location.search).get('c');
+    state.linkCampaign = state.campaignId;
     await login();
     // Bot check: solved in the background while the person reads the page.
     startHuman(state.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));

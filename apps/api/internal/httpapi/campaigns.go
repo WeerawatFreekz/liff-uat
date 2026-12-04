@@ -214,6 +214,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		ClosesAt      time.Time `json:"closesAt"`
 		Status        string    `json:"status"`     // draft | open (default open)
 		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
+		ShowOnHome    *bool     `json:"showOnHome"` // default true
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -287,10 +288,10 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14) RETURNING id::text`,
+			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true)) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display,
+			mode, prefix, length, shared, display, in.ShowOnHome,
 		).Scan(&id); err != nil {
 			return err
 		}
@@ -304,6 +305,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "create campaign", err)
 		return
 	}
+	s.home.forget()
 	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status,
 		"codeMode": mode})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})

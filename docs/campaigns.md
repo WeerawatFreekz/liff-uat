@@ -71,10 +71,7 @@ THAIBULKSMS_SECRET=<App Secret>
 cd /opt/platform
 read -rsp "Turnstile secret key: " TS; echo
 sed -i '/^TURNSTILE_/d' .env
-printf 'TURNSTILE_SITE_KEY=%s
-TURNSTILE_SECRET_KEY=%s
-TURNSTILE_HOSTNAME=%s
-'   "<site key>" "$TS" "liff-uat.sluxpop.com" >> .env
+printf 'TURNSTILE_SITE_KEY=%s\nTURNSTILE_SECRET_KEY=%s\nTURNSTILE_HOSTNAME=%s\n' "<site key>" "$TS" "liff-uat.sluxpop.com" >> .env
 unset TS
 docker compose up -d --build api liff
 docker compose up -d --force-recreate caddy   # CSP ใหม่ให้โหลด challenges.cloudflare.com

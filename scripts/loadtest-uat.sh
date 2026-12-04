@@ -83,15 +83,22 @@ VMPID=$!
 
 echo "== load test: $USERS people, $SEATS seats, $CONNS at once"
 RC=0
-docker run --rm --network host -v "$PWD/apps/api":/src:ro -w /src   -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod   golang:1.26-alpine go run ./cmd/loadtest   -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN"   -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false || RC=$?
+# docker-proxy forwards 127.0.0.1:$PORT into Caddy; its CPU is not in docker stats.
+proxy_cpu() { ps -C docker-proxy -o times=,args= 2>/dev/null | awk -v p="-host-port $PORT( |$)" '$0 ~ p { s += $1 } END { print s+0 }'; }
+PROXY0=$(proxy_cpu)
+T0=$(date +%s)
+docker run --rm --name "$P-client" --network host -v "$PWD/apps/api":/src:ro -w /src   -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod   golang:1.26-alpine go run ./cmd/loadtest   -base "http://loadtest-api.localhost:$PORT" -admin "$TOKEN"   -users "$USERS" -capacity "$SEATS" -conns "$CONNS" -k=false || RC=$?
 
 kill "$SAMPLER" "$VMPID" 2>/dev/null || true
 SAMPLER=
+PROXY1=$(proxy_cpu)
 echo "== peak CPU / RAM per container during the test (100% = 1 core)"
 awk '{ gsub("%","",$2); m=$3+0; if ($3 ~ /GiB/) m*=1024; else if ($3 ~ /KiB/) m/=1024; else if ($3 !~ /MiB/) m/=1048576
        if ($2+0 > cpu[$1]) cpu[$1]=$2+0; if (m > mem[$1]) mem[$1]=m; lim[$1]=$5 }
      END { for (n in cpu) printf "  %-22s %6.1f%%  %7.0f MiB / %s\n", n, cpu[n], mem[n], lim[n] }' "$STATS" | sort
 awk 'NR>2 && $15 ~ /^[0-9]+$/ { if (min == "" || $15 < min) min=$15 } END { if (min != "") printf "  whole machine: lowest idle CPU %s%% (0%% = every core busy, the test itself included)\n", min }' "$VMSTAT"
+awk -v a="$PROXY0" -v b="$PROXY1" -v t="$(( $(date +%s) - T0 ))" 'BEGIN { if (t > 0) printf "  docker-proxy (port %s): %.0f CPU-seconds over %ss = %.0f%% on average\n", '"$PORT"', b-a, t, 100*(b-a)/t }'
+echo "  (loadtest-client is the test itself: it shares this machine)"
 
 echo "== container restarts / out-of-memory kills"
 for c in $("${DC[@]}" ps -aq); do

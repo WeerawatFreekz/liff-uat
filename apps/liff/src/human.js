@@ -4,7 +4,9 @@
 // renewing its token while the page is open (tokens last 5 minutes). Each new
 // token is exchanged at POST /v1/human for a 30-minute "human pass", so when a
 // campaign opens, pressing the button needs no challenge at that moment.
-// Mode "interaction-only": nothing is shown unless Cloudflare needs a tap.
+// Mode "interaction-only": nothing is shown unless Cloudflare needs a tap;
+// then the check covers the screen and the page underneath can't be used
+// until it is done.
 
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const WAIT_MS = 25_000;
@@ -68,8 +70,8 @@ function mount() {
         language: 'th',
         'refresh-expired': 'auto',
         callback: onToken,
-        'before-interactive-callback': () => (box.hidden = false),
-        'after-interactive-callback': () => (box.hidden = true),
+        'before-interactive-callback': () => block(true),
+        'after-interactive-callback': () => block(false),
         'error-callback': (code) => {
           lastError = `ยืนยันไม่สำเร็จ (${code}) กรุณาลองใหม่`; // Turnstile retries by itself
         },
@@ -87,6 +89,16 @@ function mount() {
   return mounting;
 }
 
+// block shows the check over a dimmed screen and makes everything else
+// unusable (inert: no taps, typing or focus) until it is solved.
+function block(on) {
+  box.hidden = !on;
+  const app = document.getElementById('app');
+  if (app) app.inert = on;
+  document.body.classList.toggle('human-open', on);
+  if (on) box.focus();
+}
+
 // startHuman sets up the check and solves the first challenge in the background.
 // key "" = the server has the bot check off.
 export function startHuman(key, exchangeToken) {
@@ -96,10 +108,20 @@ export function startHuman(key, exchangeToken) {
   box = document.createElement('div');
   box.className = 'human';
   box.hidden = true;
+  box.tabIndex = -1;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'ยืนยันว่าไม่ใช่บอท');
+  const card = document.createElement('div');
+  card.className = 'human-card';
   const title = document.createElement('p');
   title.textContent = 'กรุณายืนยันว่าไม่ใช่บอท';
+  const hint = document.createElement('p');
+  hint.className = 'human-hint';
+  hint.textContent = 'แตะช่องด้านล่างเพื่อใช้งานต่อ';
   slot = document.createElement('div');
-  box.append(title, slot);
+  card.append(title, hint, slot);
+  box.append(card);
   document.body.append(box);
   mount();
 }

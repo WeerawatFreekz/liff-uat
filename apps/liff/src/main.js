@@ -10,6 +10,7 @@ import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import './style.css';
 import noImage from './no-image.svg';
+import { icon } from './icons.js';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
 const app = document.getElementById('app');
@@ -210,7 +211,7 @@ function topbar(action) {
       { class: 'top-actions' },
       action ? h('button', { class: 'link', type: 'button', onclick: action.fn }, action.label) : null,
       u.phoneVerified
-        ? h('button', { class: 'gear', type: 'button', 'aria-label': 'ตั้งค่า', onclick: settingsMenu }, '⚙')
+        ? h('button', { class: 'gear', type: 'button', 'aria-label': 'ตั้งค่า', onclick: settingsMenu }, icon('gear'))
         : null,
     ),
   );
@@ -305,7 +306,7 @@ function errorView(e) {
       h(
         'div',
         { class: 'stack' },
-        h('div', { class: 'icon no' }, '!'),
+        h('div', { class: 'icon no' }, icon('alert')),
         h('h2', null, 'เกิดข้อผิดพลาด'),
         h('p', { class: 'muted' }, e?.message || String(e)),
         h('button', { class: 'btn secondary', type: 'button', onclick: () => location.reload() }, 'ลองใหม่'),
@@ -626,7 +627,7 @@ function resultView(c, st) {
       h(
         'div',
         { class: 'card stack', style: 'width:100%' },
-        h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, granted ? '✓' : '✕'),
+        h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, icon(granted ? 'check' : 'cross')),
         h('h1', null, granted ? 'รับสิทธิ์สำเร็จ' : st.status === 'full' ? 'สิทธิ์เต็มแล้ว' : 'ไม่สามารถรับสิทธิ์ได้'),
         h('p', { class: 'muted' }, c.title),
         granted && st.queueNo ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
@@ -683,7 +684,7 @@ async function walletView() {
           couponPill[it.state](),
         );
       })
-    : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
+    : [h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('ticket')), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
 
   render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, bottomNav('wallet'));
 }
@@ -971,9 +972,9 @@ function bottomNav(active) {
     );
   return [
     h('div', { class: 'nav-space' }),
-    h('nav', { class: 'bottomnav' }, item('home', '⌂', 'หน้าแรก', homeView),
-      item('search', '🔍', 'ค้นหา', searchView),
-      item('wallet', '🎟', 'สิทธิ์ของฉัน', walletView),
+    h('nav', { class: 'bottomnav' }, item('home', icon('home'), 'หน้าแรก', homeView),
+      item('search', icon('search'), 'ค้นหา', searchView),
+      item('wallet', icon('ticket'), 'สิทธิ์ของฉัน', walletView),
     ),
   ];
 }
@@ -1025,7 +1026,7 @@ function homeCard(c, shelf, i) {
   const shelfId = shelf.id;
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
-    ? h('span', { class: 'pill' }, '✓ รับแล้ว')
+    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
     : {
         upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
         open: h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`),
@@ -1083,7 +1084,7 @@ async function homeView() {
       ? h(
           'div',
           { class: 'empty' },
-          h('div', { style: 'font-size:2.5rem' }, '🎁'),
+          h('div', { class: 'empty-icon' }, icon('gift')),
           h('p', null, 'ยังไม่มีแคมเปญตอนนี้'),
           h('p', { class: 'small' }, 'แวะมาดูใหม่เร็วๆ นี้'),
         )
@@ -1094,7 +1095,7 @@ async function homeView() {
   const searchBar = h(
     'button',
     { class: 'searchbar', type: 'button', onclick: () => searchView() },
-    h('span', { 'aria-hidden': 'true' }, '🔍'),
+    icon('search'),
     h('span', null, 'ค้นหาคูปอง ร้าน หรือสิ่งที่อยากได้'),
   );
   render(topbar(null), searchBar, empty, ...shelves, bottomNav('home'));
@@ -1136,7 +1137,7 @@ function rememberSearch(q) {
 function resultCard(c, q, searchId = '') {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
-    ? h('span', { class: 'pill' }, '✓ รับแล้ว')
+    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
     : c.phase === 'upcoming'
       ? h('span', { class: 'pill warn' }, 'เร็วๆ นี้')
       : h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`);
@@ -1249,7 +1250,7 @@ function searchView() {
     if (my !== seq) return;
     const rows = [
       ...s.queries.map((q) =>
-        h('button', { class: 'suggest', type: 'button', onclick: () => run(q) }, h('span', { 'aria-hidden': 'true' }, '🔍'), h('span', null, q)),
+        h('button', { class: 'suggest', type: 'button', onclick: () => run(q) }, icon('search'), h('span', null, q)),
       ),
       ...s.campaigns.map((c) =>
         h(
@@ -1264,7 +1265,7 @@ function searchView() {
               openCampaign(c.id, 'search');
             },
           },
-          h('span', { 'aria-hidden': 'true' }, '🎁'),
+          icon('gift'),
           h('span', null, c.title, h('span', { class: 'muted small' }, ` · ${c.shop}`)),
         ),
       ),
@@ -1326,7 +1327,7 @@ function searchView() {
         h(
           'div',
           { class: 'empty' },
-          h('div', { style: 'font-size:2rem' }, '🔍'),
+          h('div', { class: 'empty-icon' }, icon('search')),
           h(
             'p',
             null,
@@ -1373,7 +1374,7 @@ function searchView() {
         run(input.value);
       },
     },
-    h('span', { 'aria-hidden': 'true' }, '🔍'),
+    icon('search'),
     input,
   );
 

@@ -20,7 +20,8 @@ func TestCorrectTypos(t *testing.T) {
 		{ID: "dog", Title: "อาบน้ำตัดขน ลด 30%", Shop: "Happy Paws", Description: "ดูแลน้องหมาอย่างอ่อนโยน", // "หมา" is a real word here
 			OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)},
 		mk("iron", "Iron Gym ทดลองฟรี", "Iron Gym"),
-		mk("hot", "กาแฟร้อนหอมกรุ่น", "Warm"), // holds "ร้อน": "ไอรอน" must not become a piece of it
+		mk("kids", "บัตรเข้าเล่น เด็กเข้าฟรี", "Fun Park"), // "เดท" must not become "เด็" of "เด็ก"
+		mk("hot", "กาแฟร้อนหอมกรุ่น", "Warm"),              // holds "ร้อน": "ไอรอน" must not become a piece of it
 		{ID: "shirt", Title: "เสื้อยืด", Shop: "Street", Description: "สีสันสดใส", // holds "นสด" by chance
 			OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)},
 	}, [][]string{{"กาแฟ", "coffee", "อเมริกาโน่"}, {"นวด", "สปา", "massage"}, {"ฟิตเนส", "ยิม", "gym"}}, nil)
@@ -38,7 +39,7 @@ func TestCorrectTypos(t *testing.T) {
 			t.Errorf("Correct(%q) = %q, %v; want %q", typed, got, ok, want)
 		}
 	}
-	for _, fine := range []string{"กาแฟ", "นวด", "หมูกระทะ", "coffee", "o;f", "รถยนต์", "ประกันรถยนต์", "อยากผ่อนคลายหลังเลิกงาน", "หมา", "ไอรอน"} {
+	for _, fine := range []string{"กาแฟ", "นวด", "หมูกระทะ", "coffee", "o;f", "รถยนต์", "ประกันรถยนต์", "อยากผ่อนคลายหลังเลิกงาน", "หมา", "ไอรอน", "เดท"} {
 		if got, ok := s.Correct(fine); ok {
 			t.Errorf("Correct(%q) changed it to %q", fine, got)
 		}

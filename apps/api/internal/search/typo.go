@@ -103,8 +103,8 @@ func typoDistance(q, w []rune, inside bool) (cost float64, start, end int) {
 	startPrev2 := make([]int, n+1)
 	for j := 0; j <= n; j++ {
 		startPrev[j] = j
-		if inside && j < n && isMark(w[j]) {
-			prev[j] = 1e9 // a part never starts with a mark cut from its letter
+		if inside && j < n && (isMark(w[j]) || (j > 0 && leading(w[j-1]))) {
+			prev[j] = 1e9 // a part never starts with a mark cut from its letter, nor after a leading vowel
 		}
 		if !inside && j > 0 {
 			prev[j] = prev[j-1] + gapCost(w[j-1])
@@ -137,8 +137,8 @@ func typoDistance(q, w []rune, inside bool) (cost float64, start, end int) {
 	}
 	best, end := prev[0], 0
 	for j := 1; j <= n; j++ {
-		if j < n && isMark(w[j]) {
-			continue // nor ends before the marks of its last letter
+		if j < n && (isMark(w[j]) || unfinished(w[j-1])) {
+			continue // nor ends before the marks of its last letter, nor mid-syllable ("เด็" of "เด็ก")
 		}
 		if prev[j] < best {
 			best, end = prev[j], j
@@ -146,6 +146,13 @@ func typoDistance(q, w []rune, inside bool) (cost float64, start, end int) {
 	}
 	return best, startPrev[end], end
 }
+
+// leading: เ แ โ ใ ไ, written before the consonant they go with.
+func leading(r rune) bool { return r >= 'เ' && r <= 'ไ' }
+
+// unfinished: a syllable cannot end here: a leading vowel, or ั / ็, which
+// are always followed by a final consonant.
+func unfinished(r rune) bool { return leading(r) || r == 'ั' || r == '็' }
 
 func baseLen(rs []rune) int {
 	n := 0

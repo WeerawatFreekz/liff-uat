@@ -176,6 +176,7 @@ type Query struct {
 	Category string // filter chosen by the person; "" = any
 	Phase    string // filter: "" | open | upcoming
 	Hint     *Interpretation
+	Guess    bool      // the hint says what an unknown name is ("สตาบัค" = coffee): everything found is only related
 	Vector   []float32 // the text's meaning (unit length); nil = no embedding service
 	Personal Personal
 	Limit    int
@@ -198,10 +199,11 @@ type Result struct {
 }
 
 type variant struct {
-	text   string
-	w      float64
-	fuzz   bool // also try near misses (only for what the person typed)
-	direct bool // what the person typed (or the model read from it), not a synonym
+	text    string
+	w       float64
+	fuzz    bool // also try near misses (only for what the person typed)
+	direct  bool // what the person typed (or the model read from it), not a synonym
+	related bool // from a "related" word group: goes with it, is not it
 }
 
 // maxRelated: related campaigns shown under the matches.
@@ -216,8 +218,12 @@ const (
 	semAlone   = 0.07 // found by meaning alone from this far above average
 	semMinCos  = 0.40
 	semFullGap = 0.15 // full meaning bonus from here
-	semMax     = 3.0
-	semMinDocs = 5 // fewer campaigns than this: the average says nothing
+	// A word or two (not a sentence) found by meaning alone: measured on
+	// BGE-M3, brand names the model does not know stay below these.
+	semShortGap = 0.12
+	semShortCos = 0.47
+	semMax      = 3.0
+	semMinDocs  = 5 // fewer campaigns than this: the average says nothing
 )
 
 func (s *Snapshot) Search(q Query) Result {
@@ -320,7 +326,15 @@ func (s *Snapshot) Search(q Query) Result {
 		if c, ok := cos[d.ID]; ok {
 			gap = c - mean
 			sem = semMax * math.Min(1, math.Max(0, gap/semFullGap))
-			if lx.score == 0 && (gap < semAlone || c < semMinCos) {
+			// Meaning alone: a short word must stand out more. A name the
+			// model does not know ("สตาบัค" cos 0.40, "kfc" no clear
+			// winner) is near anything; "ของหวาน" (0.51) or "ปวดหลัง"
+			// (0.53) is near what it means.
+			alone, minCos := semAlone, semMinCos
+			if !sentence {
+				alone, minCos = semShortGap, semShortCos
+			}
+			if lx.score == 0 && (gap < alone || c < minCos) {
 				sem = 0
 			}
 		}
@@ -332,6 +346,8 @@ func (s *Snapshot) Search(q Query) Result {
 		// taste only order campaigns within the same tier.
 		tier := 1
 		switch {
+		case q.Guess:
+			// stays related: not what was asked for, the same kind of thing
 		case !searched:
 			tier = 2
 		case lx.coverage >= 1 && lx.direct:
@@ -446,7 +462,7 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 				if syn.related {
 					f = 0.4 // goes with it, is not it: below the real thing
 				}
-				g = append(g, variant{text: syn.text, w: f * v.w})
+				g = append(g, variant{text: syn.text, w: f * v.w, related: syn.related})
 				extra[syn.text] = true
 			}
 		}
@@ -571,11 +587,12 @@ func lexical(d *Doc, groups [][]variant) lexMatch {
 		for _, v := range g {
 			f, fuzzy := field(d, v)
 			if sc := v.w * f; sc > best {
-				best, bestDirect, bestBroad = sc, v.direct && !fuzzy && f >= 2.5, f == categoryScore
+				best, bestDirect, bestBroad = sc, v.direct && !fuzzy && f >= 2.5, f == categoryScore || v.related
 			}
 		}
 		// Only the campaign's category ("ทำเล็บ" is beauty, so is a
-		// massage): scored, but not a match of the word.
+		// massage) or a related word (สตาบัค ~ กาแฟ): scored, but not a
+		// match of the word.
 		if best > 0 && !bestBroad {
 			matched++
 			if bestDirect {

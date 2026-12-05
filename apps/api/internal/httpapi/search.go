@@ -187,10 +187,19 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	}
 	query := search.Query{Text: text, Category: category, Phase: phase, Personal: personal}
 	if q != "" {
-		query.Hint = s.interpret(ctx, text)
+		query.Hint = s.interpret(ctx, text, false)
 		query.Vector = s.queryVector(ctx, text)
 	}
 	res := snap.Search(query)
+	// A short name that finds nothing at all ("สตาบัค", a brand with no
+	// campaign here): the model says what kind of shop it is, and campaigns
+	// of that kind are shown as related. Cached like sentences.
+	if q != "" && query.Hint == nil && len(res.Hits) == 0 && len(res.Related) == 0 && fixed == "" && wordy(text) {
+		if hint := s.interpret(ctx, text, true); hint != nil {
+			query.Hint, query.Guess = hint, true
+			res = snap.Search(query)
+		}
+	}
 	if res.Keyboard == "" {
 		res.Keyboard = fixed // shown as "ค้นหาเป็น …"
 	}
@@ -301,8 +310,8 @@ func (s *Server) personal(ctx context.Context, userID string, snap *search.Snaps
 // the prompt version, server and model: a new prompt or model is asked
 // afresh. nil when not needed or not available (then the text is searched
 // as typed).
-func (s *Server) interpret(ctx context.Context, q string) *search.Interpretation {
-	if s.Interpreter == nil || !search.NeedsInterpretation(q) {
+func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Interpretation {
+	if s.Interpreter == nil || (!word && !search.NeedsInterpretation(q)) {
 		return nil
 	}
 	key := "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.URL+"\x00"+s.Interpreter.Model+"\x00"+q)

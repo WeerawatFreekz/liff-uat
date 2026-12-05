@@ -171,8 +171,8 @@ func TestSearchTiersAndIntent(t *testing.T) {
 	first(t, s, Query{Text: "บรูแล็บ"}, "brew") // alias, Thai spelling of the brand
 	first(t, s, Query{Text: "บรู"}, "brew")     // part of the alias
 
-	// Related words rank below the thing itself.
-	first(t, s, Query{Text: "ปิ้งย่าง"}, "kata")
+	// Related words are "ที่ใกล้เคียง", not matches.
+	related(t, s, Query{Text: "ปิ้งย่าง"}, "kata")
 	if r := s.Search(Query{Text: "หมูกระทะ"}); len(r.Hits) == 0 || r.Hits[0].Doc.ID != "kata" {
 		t.Errorf("หมูกระทะ: %v", ids(r))
 	}
@@ -205,7 +205,7 @@ func TestSearchTiersAndIntent(t *testing.T) {
 	}
 
 	// Letters typed many times count once.
-	first(t, s, Query{Text: "ถูกกก"}, "cheap")
+	related(t, s, Query{Text: "ถูกกก"}, "cheap") // ถูก ~ ส่วนลด is a related group
 
 	// Signs are not Thai on an English keyboard.
 	if r := s.Search(Query{Text: "' OR 1=1 --"}); len(r.Hits) != 0 || r.Keyboard != "" {
@@ -280,4 +280,28 @@ func TestSpelledAndPlus(t *testing.T) {
 		t.Errorf("b r e w: want only Brew Lab, got %d matches", len(r.Hits))
 	}
 	first(t, s, Query{Text: "1+1"}, "tea")
+}
+
+// A brand with no campaign of its own ("สตาบัค") finds other coffee as
+// related, through a related word group; never as a match.
+func TestBrandWithoutCampaign(t *testing.T) {
+	now := time.Now()
+	mk := func(id, title, shop string) *Doc {
+		return &Doc{ID: id, Title: title, Shop: shop, OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)}
+	}
+	s := NewSnapshotGroups([]*Doc{
+		mk("coffee", "กาแฟฟรี 1 แก้ว", "บ้านกาแฟ"),
+		mk("shabu", "ชาบูน้ำดำ ลด 100", "ชาบูดี"),
+	}, []Group{
+		{Words: []string{"สตาร์บัคส์", "สตาบัค", "starbucks", "กาแฟ", "คาเฟ่"}, Related: true},
+	}, nil)
+	r := related(t, s, Query{Text: "สตาบัค"}, "coffee")
+	if len(r.Hits) != 0 || len(r.Related) != 1 {
+		t.Errorf("สตาบัค: matches %v related %d", ids(r), len(r.Related))
+	}
+	// The model says what an unknown name is: what it finds is related.
+	r = s.Search(Query{Text: "แบล็คแคนยอน", Guess: true, Hint: &Interpretation{Keywords: []string{"แบล็คแคนยอน"}, Related: []string{"กาแฟ"}, Category: "drink"}})
+	if len(r.Hits) != 0 || len(r.Related) == 0 || r.Related[0].Doc.ID != "coffee" {
+		t.Errorf("guess: matches %v related %v", ids(r), r.Related)
+	}
 }

@@ -1228,6 +1228,20 @@ function searchView() {
     if (r.words.length && !r.fallback)
       notes.push(h('p', { class: 'muted small' }, `รวมคำที่เกี่ยวข้อง: ${r.words.slice(0, 6).join(' · ')}`));
     if (r.excluded?.length) notes.push(h('p', { class: 'muted small' }, `ไม่รวม: ${r.excluded.join(' · ')}`));
+    if (r.soft?.includes('cheap')) notes.push(h('p', { class: 'muted small' }, 'เรียงคูปองส่วนลดขึ้นก่อน'));
+    // "แมค": McDonald's or a Mac? One tap searches what was meant.
+    for (const a of r.ambiguous ?? [])
+      notes.push(
+        h(
+          'div',
+          { class: 'stack' },
+          h('p', { class: 'muted small' }, `“${a.text}” หมายถึง`),
+          h('div', { class: 'chips wrap' }, a.options.map((o) => chip(o, () => run(o)))),
+        ),
+      );
+    const missing = r.missing ?? [];
+    if (missing.length && !r.fallback)
+      notes.push(h('p', { class: 'notice' }, `ยังไม่มีคูปองของ “${missing.join('”, “')}” ตอนนี้ · แสดงร้านแนวเดียวกันแทน`));
     if (r.ignored?.length)
       notes.push(h('p', { class: 'notice' }, `ยังค้นตามราคาไม่ได้ (“${r.ignored.join('”, “')}”) จึงแสดงทุกราคา`));
     const grid = (list) => h('div', { class: 'result-grid' }, list.map((c) => resultCard(c, r.fallback ? '' : q, r.searchId)));
@@ -1248,11 +1262,16 @@ function searchView() {
       return;
     }
     const parts = [...notes];
+    if (r.browse) {
+      const label = searchCategories.find(([id]) => id === r.browse)?.[1] ?? '';
+      parts.push(h('h2', null, `แนะนำ${label ? ` ${label}` : ''} ยอดนิยม`));
+    }
     if (r.items.length) parts.push(grid(r.items));
-    else if (related.length)
+    else if (related.length && !missing.length)
       parts.push(h('div', { class: 'empty compact' }, h('p', null, q ? `ไม่พบคูปองที่ตรงกับ “${q}”` : 'ไม่พบคูปองในหมวดนี้')));
-    else parts.push(h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')));
-    if (related.length) parts.push(h('h2', { class: 'related-head' }, 'ที่ใกล้เคียง'), grid(related));
+    else if (!related.length) parts.push(h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')));
+    if (related.length)
+      parts.push(h('h2', { class: 'related-head' }, missing.length ? 'ร้านแนวเดียวกัน' : 'ที่ใกล้เคียง'), grid(related));
     body.replaceChildren(...parts);
   }
 

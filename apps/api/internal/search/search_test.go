@@ -305,3 +305,20 @@ func TestBrandWithoutCampaign(t *testing.T) {
 		t.Errorf("guess: matches %v related %v", ids(r), r.Related)
 	}
 }
+
+func TestParseSoftAndBrowse(t *testing.T) {
+	if p := parseQuery("บุฟเฟ่ต์ ไม่แพง"); len(p.soft) != 1 || len(p.alts) != 1 || p.alts[0] != "บุฟเฟ่ต์" {
+		t.Errorf("soft: %+v", p)
+	}
+	if p := parseQuery("ถูก"); len(p.soft) != 0 || p.alts[0] != "ถูก" {
+		t.Errorf("ถูก alone is searched: %+v", p)
+	}
+	for text, cat := range map[string]string{"กินอะไรดี": "food", "วันนี้กินไรดี": "food", "หิว": "food", "ดื่มอะไรดี": "drink", "เที่ยวไหนดี": "travel"} {
+		if p := parseQuery(text); p.browse != cat {
+			t.Errorf("%q: browse %q want %q", text, p.browse, cat)
+		}
+	}
+	if p := parseQuery("กินชาบู"); p.browse != "" {
+		t.Errorf("กินชาบู names a thing: %+v", p)
+	}
+}

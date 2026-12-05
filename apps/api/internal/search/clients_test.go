@@ -74,3 +74,22 @@ func TestNeedsInterpretation(t *testing.T) {
 		}
 	}
 }
+
+func TestParseInterpretationV4(t *testing.T) {
+	in, err := ParseInterpretation(`{"keywords":["สตาร์บัคส์","1 แถม 1"],"brands":["สตาร์บัคส์","เคเอฟซี"],
+		"related":["กาแฟ"],"category":"drink","intent":"browse","soft":["cheap","fast"],
+		"ambiguous":[{"text":"แมค","options":["แมคโดนัลด์","แมคบุ๊ก"]},{"text":"x","options":["only one"]}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A brand the model lists but did not read from the text is dropped.
+	if len(in.Brands) != 1 || in.Brands[0] != "สตาร์บัคส์" {
+		t.Errorf("brands %v", in.Brands)
+	}
+	if in.Intent != "browse" || len(in.Soft) != 1 || in.Soft[0] != "cheap" {
+		t.Errorf("intent %q soft %v", in.Intent, in.Soft)
+	}
+	if len(in.Ambiguous) != 1 || in.Ambiguous[0].Text != "แมค" || len(in.Ambiguous[0].Options) != 2 {
+		t.Errorf("ambiguous %+v", in.Ambiguous)
+	}
+}

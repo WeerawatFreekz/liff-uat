@@ -20,6 +20,7 @@ var retention = []struct{ table, cond string }{
 	{"search_events", "at < now() - interval '90 days'"},
 	{"search_refines", "last_at < now() - interval '180 days'"},
 	{"search_clicks", "last_at < now() - interval '180 days'"},
+	{"search_interpretations", "last_at < now() - interval '180 days'"},
 	{"search_stats", "day < current_date - 400"}, // a year, plus room to compare with last year
 }
 

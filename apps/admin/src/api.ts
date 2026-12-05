@@ -163,6 +163,33 @@ export interface SynonymGroup {
   words: string[];
   kind: SynonymKind; // same: names of one thing · related: goes together, ranks below
 }
+export interface SearchBrand {
+  id: string;
+  name: string;
+  aliases: string[]; // other ways to write it: same thing
+  sells: string[]; // what it offers: related
+  category: string;
+}
+export interface Interpretation {
+  keywords: string[];
+  brands?: string[];
+  related: string[];
+  exclude?: string[];
+  category: string;
+  phase: string;
+  intent?: string;
+  soft?: string[];
+  ambiguous?: { text: string; options: string[] }[];
+}
+export interface SearchInterp {
+  query: string;
+  result: Interpretation;
+  times: number;
+  clicked: number;
+  claimed: number;
+  model: string;
+  version: string;
+}
 export interface SearchRefine {
   prev: string; // searched, found nothing
   next: string; // searched right after
@@ -196,6 +223,8 @@ export interface SearchStat {
 }
 export interface SearchAdminData {
   synonyms: SynonymGroup[];
+  brands: SearchBrand[];
+  interpretations: SearchInterp[];
   top: SearchStat[];
   zero: SearchStat[];
   refines: SearchRefine[];
@@ -254,6 +283,11 @@ export const api = {
   saveSynonyms: (id: string | null, words: string[], kind: SynonymKind) =>
     call<SynonymGroup>(id ? 'PATCH' : 'POST', id ? `/search/synonyms/${id}` : '/search/synonyms', { words, kind }),
   deleteSynonyms: (id: string) => call<{ ok: boolean }>('DELETE', `/search/synonyms/${id}`),
+  saveBrand: (b: Omit<SearchBrand, 'id'> & { id: string | null }) =>
+    call<SearchBrand>(b.id ? 'PATCH' : 'POST', b.id ? `/search/brands/${b.id}` : '/search/brands', b),
+  deleteBrand: (id: string) => call<{ ok: boolean }>('DELETE', `/search/brands/${id}`),
+  markInterpretation: (query: string, status: 'promoted' | 'dismissed') =>
+    call<{ ok: boolean }>('PATCH', '/search/interpretations', { query, status }),
   homeStats: (id: string, days: number) => call<HomeStat[]>('GET', `/home/stats/${id}?days=${days}`),
 };
 

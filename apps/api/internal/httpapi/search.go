@@ -96,6 +96,18 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows, err = s.DB.Query(ctx, `SELECT name, aliases, sells, category FROM search_brands`)
+	if err != nil {
+		return nil, err
+	}
+	brands, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (search.Brand, error) {
+		var b search.Brand
+		return b, r.Scan(&b.Name, &b.Aliases, &b.Sells, &b.Category)
+	})
+	if err != nil {
+		return nil, err
+	}
+	syn = append(syn, search.BrandGroups(brands)...)
 	rows, err = s.DB.Query(ctx, `
 		SELECT query, campaign_id::text, clicks FROM search_clicks
 		WHERE last_at > now() - interval '90 days' ORDER BY clicks DESC LIMIT 20000`)
@@ -114,7 +126,9 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	}); err != nil {
 		return nil, err
 	}
-	s.search.snap, s.search.at = search.NewSnapshotGroups(docs, syn, clicks), time.Now()
+	snap := search.NewSnapshotGroups(docs, syn, clicks)
+	snap.SetBrands(brands)
+	s.search.snap, s.search.at = snap, time.Now()
 	return s.search.snap, nil
 }
 
@@ -141,16 +155,20 @@ func hashKey(s string) string {
 }
 
 type searchOut struct {
-	SearchID string     `json:"searchId"` // ties opening and claiming a result to this search (no person)
-	Query    string     `json:"query"`
-	Keyboard string     `json:"keyboard,omitempty"` // "ค้นหาเป็น: นวด" (keyboard on English, or a typo)
-	Words    []string   `json:"words"`              // also searched for
-	Category string     `json:"category,omitempty"` // a category the language model read from the text
-	Excluded []string   `json:"excluded"`           // "ไม่รวม: บุฟเฟ่ต์"
-	Ignored  []string   `json:"ignored"`            // asked for, can't be searched yet ("ไม่เกิน 500")
-	Items    []homeCard `json:"items"`              // match what was asked
-	Related  []homeCard `json:"related"`            // "ใกล้เคียง": part of it, or by meaning
-	Fallback bool       `json:"fallback"`           // nothing at all: items are popular campaigns instead
+	SearchID  string             `json:"searchId"` // ties opening and claiming a result to this search (no person)
+	Query     string             `json:"query"`
+	Keyboard  string             `json:"keyboard,omitempty"` // "ค้นหาเป็น: นวด" (keyboard on English, or a typo)
+	Words     []string           `json:"words"`              // also searched for
+	Category  string             `json:"category,omitempty"` // a category the language model read from the text
+	Excluded  []string           `json:"excluded"`           // "ไม่รวม: บุฟเฟ่ต์"
+	Ignored   []string           `json:"ignored"`            // asked for, can't be searched yet ("ไม่เกิน 500")
+	Missing   []string           `json:"missing"`            // brands asked for with no campaign here ("ยังไม่มีคูปองของ …")
+	Soft      []string           `json:"soft"`               // "cheap": discounts first
+	Browse    string             `json:"browse,omitempty"`   // "กินอะไรดี": the best of this category
+	Ambiguous []search.Ambiguity `json:"ambiguous"`          // "แมค": หมายถึง …
+	Items     []homeCard         `json:"items"`              // match what was asked
+	Related   []homeCard         `json:"related"`            // "ใกล้เคียง": part of it, or by meaning
+	Fallback  bool               `json:"fallback"`           // nothing at all: items are popular campaigns instead
 }
 
 // GET /v1/search?q=&category=&phase=
@@ -204,8 +222,12 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 		res.Keyboard = fixed // shown as "ค้นหาเป็น …"
 	}
 	out := searchOut{SearchID: newSearchID(), Query: q, Keyboard: res.Keyboard, Words: res.Words,
-		Excluded: res.Excluded, Ignored: res.Ignored, Items: []homeCard{}, Related: []homeCard{}}
-	for _, l := range []*[]string{&out.Words, &out.Excluded, &out.Ignored} {
+		Excluded: res.Excluded, Ignored: res.Ignored, Missing: res.Missing, Soft: res.Soft, Browse: res.Browse,
+		Ambiguous: res.Ambiguous, Items: []homeCard{}, Related: []homeCard{}}
+	if out.Ambiguous == nil {
+		out.Ambiguous = []search.Ambiguity{}
+	}
+	for _, l := range []*[]string{&out.Words, &out.Excluded, &out.Ignored, &out.Missing, &out.Soft} {
 		if *l == nil {
 			*l = []string{}
 		}
@@ -321,6 +343,7 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 		}
 		if in, err := search.ParseInterpretation(string(v)); err == nil {
 			s.metric(ctx, "llm_cached", 1)
+			go s.recordInterpretation(q, v)
 			return &in
 		}
 	}
@@ -346,11 +369,34 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 		}
 		if b, err := json.Marshal(in); err == nil {
 			s.Redis.Set(c, key, b, 7*24*time.Hour)
+			go s.recordInterpretation(q, b)
 		}
 		return &in
 	})
 	in, _ := v.(*search.Interpretation)
 	return in
+}
+
+// recordInterpretation keeps what the model made of a text, for the admin
+// to turn into a word group or a brand (then no model is needed for it).
+// Counted each time it answers a search, cached or not. No person in it.
+func (s *Server) recordInterpretation(q string, result []byte) {
+	if !storableQuery(q) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	model := ""
+	if s.Interpreter != nil {
+		model = s.Interpreter.Model
+	}
+	if _, err := s.DB.Exec(ctx, `
+		INSERT INTO search_interpretations (query, version, model, result) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (query) DO UPDATE SET times = search_interpretations.times + 1, last_at = now(),
+			version = EXCLUDED.version, model = EXCLUDED.model, result = EXCLUDED.result`,
+		q, search.PromptVersion, model, result); err != nil {
+		s.Log.Warn("record interpretation", "err", err)
+	}
 }
 
 // wordy: mostly letters. Signs and digits ("50%", "' OR 1=1 --") have no
@@ -586,6 +632,8 @@ func (s *Server) adminSearch(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out := struct {
 		Synonyms []synonymGroup `json:"synonyms"`
+		Brands   []searchBrand  `json:"brands"`
+		Interps  []searchInterp `json:"interpretations"` // what the model read, to turn into dictionary entries
 		Top      []searchStat   `json:"top"`
 		Zero     []searchStat   `json:"zero"`    // searched, nothing found: add synonyms, tags or campaigns
 		Refines  []searchRefine `json:"refines"` // searched X, found nothing, then Y: maybe a synonym
@@ -661,6 +709,13 @@ func (s *Server) adminSearch(w http.ResponseWriter, r *http.Request) {
 		out.Refines = []searchRefine{}
 	}
 	out.Health = s.searchHealth(ctx)
+	if out.Brands, err = s.adminBrands(r); err == nil {
+		out.Interps, err = s.adminInterpretations(r)
+	}
+	if err != nil {
+		s.internal(w, "search dictionary", err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

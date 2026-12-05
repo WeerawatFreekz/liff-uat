@@ -30,6 +30,7 @@ type Snapshot struct {
 	clicks   map[string]map[string]int // search text -> campaign -> clicks
 	byID     map[string]*Doc
 	vocab    []vocabWord // words to correct typos towards
+	brands   []brandNames
 }
 
 // Categories and the words that point at them (the admin form's list).
@@ -95,6 +96,18 @@ func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[stri
 
 func (s *Snapshot) Doc(id string) *Doc { return s.byID[id] }
 
+// offers: the campaign gives what a preference asks for.
+func (d *Doc) offers(pref string) bool {
+	switch pref {
+	case "cheap":
+		return strings.ContainsAny(d.title, "%") || strings.Contains(d.all, "ส่วนลด") ||
+			strings.Contains(d.title, "ลด") || strings.Contains(d.all, "แถม") || strings.Contains(d.all, "ราคาพิเศษ")
+	case "free":
+		return strings.Contains(d.all, "ฟรี") || strings.Contains(d.all, "free")
+	}
+	return false
+}
+
 // Shows: the text is in the title, shop name or tags (as typed, or with
 // the keyboard read as Thai), not only somewhere in the description.
 func (d *Doc) Shows(text string) bool {
@@ -156,11 +169,21 @@ func (d *Doc) fuzzy(term string) float64 {
 
 // Interpretation is what the language model made of a long search text.
 type Interpretation struct {
-	Keywords []string `json:"keywords"`
-	Related  []string `json:"related"`
-	Exclude  []string `json:"exclude,omitempty"`
-	Category string   `json:"category"`
-	Phase    string   `json:"phase"`
+	Keywords  []string    `json:"keywords"`
+	Brands    []string    `json:"brands,omitempty"` // of the keywords, the brand or shop names
+	Related   []string    `json:"related"`
+	Exclude   []string    `json:"exclude,omitempty"`
+	Category  string      `json:"category"`
+	Phase     string      `json:"phase"`
+	Intent    string      `json:"intent,omitempty"`    // "browse": nothing named, show the best ("กินอะไรดี")
+	Soft      []string    `json:"soft,omitempty"`      // "cheap", "free": order, never filter
+	Ambiguous []Ambiguity `json:"ambiguous,omitempty"` // "แมค": McDonald's or Mac
+}
+
+// Ambiguity: a word that can mean different things; the page offers them.
+type Ambiguity struct {
+	Text    string   `json:"text"`
+	Options []string `json:"options"`
 }
 
 // Personal is what we know of the person searching.
@@ -190,12 +213,16 @@ type Hit struct {
 
 // Result says what was searched, so the page can show it.
 type Result struct {
-	Hits     []Hit    // match what was asked: every word (some way), or clearly the meaning of a sentence
-	Related  []Hit    // match part of it, or only by meaning: shown apart as "ใกล้เคียง"
-	Keyboard string   // the text read as Thai typed on an English keyboard, when only that found something
-	Words    []string // words searched for besides the text itself (synonyms, the language model)
-	Excluded []string // words the person said they don't want
-	Ignored  []string // asked for but not searchable yet (a price limit)
+	Hits      []Hit    // match what was asked: every word (some way), or clearly the meaning of a sentence
+	Related   []Hit    // match part of it, or only by meaning: shown apart as "ใกล้เคียง"
+	Keyboard  string   // the text read as Thai typed on an English keyboard, when only that found something
+	Words     []string // words searched for besides the text itself (synonyms, the language model)
+	Excluded  []string // words the person said they don't want
+	Ignored   []string // asked for but not searchable yet (a price limit)
+	Missing   []string // brands asked for that have no campaign here: what was found is the same kind of thing
+	Soft      []string // preferences used to order: "cheap", "free"
+	Browse    string   // a category shown at its best, for "กินอะไรดี"
+	Ambiguous []Ambiguity
 }
 
 type variant struct {
@@ -239,6 +266,24 @@ func (s *Snapshot) Search(q Query) Result {
 		exclude = append(exclude, q.Hint.Exclude...)
 	}
 	res.Excluded = exclude
+	soft := p.soft
+	browse := p.browse
+	if q.Hint != nil {
+		soft = append(soft, q.Hint.Soft...)
+		res.Ambiguous = q.Hint.Ambiguous
+		if q.Hint.Intent == "browse" && q.Hint.Category != "" {
+			browse = q.Hint.Category
+		}
+	}
+	res.Soft = soft
+	if browse != "" {
+		res.Browse = browse
+		p.alts = nil
+		if q.Category == "" {
+			q.Category = browse
+		}
+	}
+	brands := s.mentioned(text, q.Hint)
 
 	// Each alternative ("กาแฟหรือชา": กาแฟ, ชา) is searched on its own; a
 	// campaign counts by the one it matches best. The model's keywords,
@@ -246,7 +291,9 @@ func (s *Snapshot) Search(q Query) Result {
 	type alt struct{ groups, kb [][]variant }
 	var alts []alt
 	var conv string
-	if q.Hint != nil && len(q.Hint.Keywords) > 0 {
+	if browse != "" {
+		// nothing to match: the category's best
+	} else if q.Hint != nil && len(q.Hint.Keywords) > 0 {
 		alts = append(alts, alt{groups: s.groups(text, q.Hint, &res)})
 	} else {
 		for _, a := range p.alts {
@@ -261,7 +308,14 @@ func (s *Snapshot) Search(q Query) Result {
 		}
 	}
 	searched := len(alts) > 0
-	sentence := NeedsInterpretation(text)
+	// A sentence, not a list of short names ("kfc หรือ mc" is two words).
+	sentence := false
+	for _, a := range p.alts {
+		sentence = sentence || NeedsInterpretation(a)
+	}
+	if q.Hint != nil && len(q.Hint.Keywords) > 0 {
+		sentence = NeedsInterpretation(text)
+	}
 
 	catHint := ""
 	if q.Hint != nil {
@@ -380,7 +434,26 @@ func (s *Snapshot) Search(q Query) Result {
 		if q.Personal.Claimed[d.ID] {
 			score -= 1 // already theirs: still listed, lower down
 		}
+		for _, p := range soft {
+			if d.offers(p) {
+				score += 0.8
+			}
+		}
 		hits = append(hits, Hit{Doc: d, Score: score, Tier: tier})
+	}
+	// A brand asked for that has no campaign here: say so, and what was
+	// found stands for it ("สตาบัค": other coffee).
+	for _, b := range brands {
+		owned := false
+		for _, d := range s.Docs {
+			if d.ownedBy(b) {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			res.Missing = append(res.Missing, b.name)
+		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
 		if hits[i].Tier != hits[j].Tier {
@@ -475,7 +548,9 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 	}
 	if hint != nil && len(out) > 0 {
 		for _, r := range hint.Related {
-			out[0] = append(out[0], variant{text: r, w: 0.7})
+			// With a brand named, the related words are what it sells:
+			// another shop's coffee is not the brand.
+			out[0] = append(out[0], variant{text: r, w: 0.7, related: len(hint.Brands) > 0})
 			extra[r] = true
 		}
 		for _, k := range hint.Keywords {

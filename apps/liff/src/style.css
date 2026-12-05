@@ -89,12 +89,15 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 /* campaign */
 /* pictures: coupons 1:1, banners 16:9; another shape is shown whole on a blurred copy */
 .frame { position: relative; overflow: hidden; background: var(--line); display: block; }
-.frame img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Shapes by padding, not aspect-ratio or inset: older phone browsers (iOS
+   before 15, old Android WebView) lack those and the frame had no height. */
+.frame.square::before, .frame.wide::before { content: ''; display: block; padding-top: 100%; }
+.frame.wide::before { padding-top: 56.25%; }
+.frame img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 .frame .bg { object-fit: cover; filter: blur(18px) saturate(1.2); transform: scale(1.15); opacity: 0.85; }
 .frame .fg { object-fit: contain; }
-.frame.square { aspect-ratio: 1 / 1; }
-.frame.wide { aspect-ratio: 16 / 9; }
-.hero { width: 100%; aspect-ratio: 1 / 1; max-height: 52vh; border-radius: var(--radius); }
+.hero { width: 100%; height: 340px; max-height: 52vh; border-radius: var(--radius); }
+@supports (aspect-ratio: 1 / 1) { .hero { height: auto; aspect-ratio: 1 / 1; } }
 .meter { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width 0.4s ease; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

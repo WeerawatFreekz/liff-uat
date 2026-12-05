@@ -2,6 +2,7 @@ package search
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -263,7 +264,11 @@ func (s *Snapshot) Search(q Query) Result {
 	res.Ignored = p.ignored
 	exclude := p.exclude
 	if q.Hint != nil {
-		exclude = append(exclude, q.Hint.Exclude...)
+		for _, w := range q.Hint.Exclude { // the text and the model often name the same
+			if !slices.Contains(exclude, w) {
+				exclude = append(exclude, w)
+			}
+		}
 	}
 	res.Excluded = exclude
 	soft := p.soft

@@ -401,10 +401,11 @@ func (s *Server) recordInterpretation(q, model string, result []byte) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := s.DB.Exec(ctx, `
-		INSERT INTO search_interpretations (query, version, model, result) VALUES ($1, $2, $3, $4)
+		INSERT INTO search_interpretations (query, version, model, result) VALUES ($1, $2, $3, $4::jsonb)
 		ON CONFLICT (query) DO UPDATE SET times = search_interpretations.times + 1, last_at = now(),
 			version = EXCLUDED.version, model = EXCLUDED.model, result = EXCLUDED.result`,
-		q, search.PromptVersion, model, result); err != nil {
+		// As text: through pgbouncer bytes would go as bytea, which is no JSON.
+		q, search.PromptVersion, model, string(result)); err != nil {
 		s.Log.Warn("record interpretation", "err", err)
 	}
 }

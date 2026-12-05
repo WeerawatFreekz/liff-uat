@@ -325,7 +325,7 @@ function BannerForm({
           ชื่อ <span className="hint">ใช้ในหน้านี้และเป็นข้อความแทนรูป</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 2:1 (เช่น 1600×800)" wide />
+        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080)" wide />
         <label className="field">
           แตะแล้วไปที่ <span className="hint">แคมเปญที่ปิดแล้ว แบนเนอร์จะหายเอง</span>
           <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>

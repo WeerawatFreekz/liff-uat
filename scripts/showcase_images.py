@@ -42,7 +42,7 @@ body{{background:linear-gradient(135deg,{c1} 0%,{c2} 100%);font-family:"Leelawad
 .ring{{position:absolute;border-radius:50%;background:rgba(255,255,255,.07)}}
 .r1{{width:{r1}px;height:{r1}px;right:-{o1}px;top:-{o1}px}}
 .r2{{width:{r2}px;height:{r2}px;left:-{o2}px;bottom:-{o2}px}}
-.wrap{{position:absolute;inset:0;display:flex;align-items:center;gap:{gap}px;padding:0 {pad}px}}
+.wrap{{position:absolute;inset:0;display:flex;flex-direction:{dir};align-items:center;justify-content:center;text-align:{align};gap:{gap}px;padding:0 {pad}px}}
 .emoji{{flex:0 0 auto;width:{e}px;height:{e}px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:{ef}px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}}
 .text{{min-width:0}}
 .shop{{font-size:{sf}px;font-weight:600;opacity:.88;letter-spacing:.3px}}
@@ -65,16 +65,19 @@ def chrome():
 
 
 def page(art, shop, w, h):
-    banner = w / h >= 1.9
-    s = h / 600 if banner else h / 800
+    # Banners 16:9: picture and words side by side. Coupons 1:1: one above
+    # the other, centred.
+    banner = w / h >= 1.5
+    s = h / 675 if banner else h / 1080
     return PAGE.format(
         w=w, h=h, c1=art["colors"][0], c2=art["colors"][1],
+        dir="row" if banner else "column", align="left" if banner else "center",
         r1=int(520 * s), o1=int(160 * s), r2=int(380 * s), o2=int(140 * s),
         # Coupon pictures are seen small (a card on a phone): big words.
-        gap=int(48 * s if banner else 40 * s), pad=int(90 * s if banner else 100 * s),
-        e=int(220 * s if banner else 230 * s), ef=int(130 * s if banner else 140 * s),
-        sf=int(30 * s if banner else 40 * s), hf=int(74 * s if banner else 112 * s), hm=int(14 * s),
-        bf=int(30 * s if banner else 44 * s), bp=int(8 * s if banner else 10 * s), bp2=int(22 * s if banner else 26 * s),
+        gap=int(48 * s if banner else 36 * s), pad=int(90 * s if banner else 80 * s),
+        e=int(240 * s if banner else 300 * s), ef=int(140 * s if banner else 180 * s),
+        sf=int(32 * s if banner else 48 * s), hf=int(80 * s if banner else 124 * s), hm=int(14 * s),
+        bf=int(32 * s if banner else 50 * s), bp=int(8 * s if banner else 12 * s), bp2=int(22 * s if banner else 30 * s),
         tr=int(28 * s), tb=int(20 * s), tf=int(20 * s),
         emoji=html.escape(art["emoji"]), shop=html.escape(shop),
         head=html.escape(art["headline"]), sub=html.escape(art["sub"]),
@@ -108,11 +111,11 @@ def main():
                 if "art" not in c:  # an M Card picture, downloaded when seeding
                     continue
                 names[c["key"]] = short
-                shoot(exe, tmp, c["key"], page(c["art"], short, 1200, 800), 1200, 800)
+                shoot(exe, tmp, c["key"], page(c["art"], short, 1080, 1080), 1080, 1080)
         for i, b in enumerate(data["banners"]):
             if "art" not in b:
                 continue
-            shoot(exe, tmp, f"banner-{i + 1}", page(b["art"], "", 1200, 600), 1200, 600)
+            shoot(exe, tmp, f"banner-{i + 1}", page(b["art"], "", 1200, 675), 1200, 675)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(len(list(OUT.glob("*.jpg"))), "pictures in", OUT)

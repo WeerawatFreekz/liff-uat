@@ -481,7 +481,7 @@ function CampaignForm({
           รายละเอียด / เงื่อนไข
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
         </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1600×900)" />
+        <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 (เช่น 1080×1080) รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
 
         {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
         <div className="grid2">

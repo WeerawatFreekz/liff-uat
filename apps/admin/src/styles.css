@@ -82,7 +82,7 @@ input, textarea, select { font: inherit; font-weight: 400; padding: 10px 12px; b
 input:focus, textarea:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 input:disabled { background: var(--bg); color: var(--muted); }
 textarea { min-height: 90px; resize: vertical; }
-.preview { width: 100%; max-width: 360px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--line); }
+.preview { width: 100%; max-width: 240px; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 10px; background: var(--line); }
 .image-actions { display: flex; gap: 8px; }
 .err { color: var(--danger); font-size: 0.88rem; }
 .notice { background: var(--warn-soft); color: var(--warn); border-radius: 9px; padding: 10px 12px; font-size: 0.85rem; }
@@ -126,10 +126,10 @@ fieldset.codes legend { font-weight: 700; padding: 0 6px; }
 /* Homepage management */
 .stack-lg { display: flex; flex-direction: column; gap: 10px; }
 .item.banner-item { grid-template-columns: 120px 1fr auto; }
-.thumb.wide { width: 120px; height: 60px; }
+.thumb.wide { width: 112px; height: 63px; }
 .item.no-thumb { grid-template-columns: 1fr auto; }
 .item.dim { opacity: 0.6; }
-.banner-preview { aspect-ratio: 2 / 1; }
+.banner-preview { max-width: 360px; aspect-ratio: 16 / 9; }
 .check-field { justify-content: flex-end; }
 .check-field input, .check-line input { width: auto; margin: 0 6px 0 0; }
 .check-line { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
@@ -137,4 +137,4 @@ fieldset.codes legend { font-weight: 700; padding: 0 6px; }
 .check-line > span { display: flex; flex-direction: column; gap: 2px; }
 .check-line .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
 .pick { flex-wrap: nowrap; }
-@media (max-width: 760px) { .item.banner-item { grid-template-columns: 64px 1fr; } .thumb.wide { width: 64px; height: 32px; } .item.no-thumb { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .item.banner-item { grid-template-columns: 64px 1fr; } .thumb.wide { width: 64px; height: 36px; } .item.no-thumb { grid-template-columns: 1fr; } }

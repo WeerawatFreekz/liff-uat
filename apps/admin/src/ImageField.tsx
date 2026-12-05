@@ -46,7 +46,7 @@ export function ImageField({
   value: string;
   onChange: (url: string) => void;
   hint: string;
-  wide?: boolean; // banner (2:1) instead of campaign (16:9)
+  wide?: boolean; // banner (16:9) instead of campaign (1:1)
 }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);

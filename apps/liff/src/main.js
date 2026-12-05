@@ -92,12 +92,22 @@ function fmtCountdown(ms) {
 function safeImage(url) {
   // On a developer's machine (no picture bucket) the showcase keeps its
   // pictures in the page itself; a built app shows https pictures only.
-  if (import.meta.env.DEV && typeof url === 'string' && url.startsWith('data:image/jpeg;base64,')) return url;
+  if (import.meta.env.DEV && typeof url === 'string' && /^data:image\/(jpeg|png);base64,/.test(url)) return url;
   try {
     return new URL(url).protocol === 'https:' ? url : null;
   } catch {
     return null;
   }
+}
+
+// framed shows a picture whole in a fixed shape (coupon 1:1, banner 16:9):
+// a picture of another shape is not cut, it sits on a blurred copy of
+// itself, so the words merchants put in their pictures stay readable.
+function framed(url, cls, props = {}) {
+  const src = safeImage(url);
+  const bg = h('img', { class: 'bg', alt: '', 'aria-hidden': 'true', src: src || noImage, loading: props.loading });
+  bg.addEventListener('error', () => bg.remove());
+  return h('div', { class: `frame ${cls}` }, bg, pic(url, { ...props, class: 'fg' }));
 }
 
 // pic shows a picture, or the "no picture" image when there is no link or
@@ -452,7 +462,7 @@ async function campaignView() {
 
   render(
     topbar(campaignBack()),
-    pic(img, { class: 'hero' }),
+    framed(img, 'hero'),
     h(
       'section',
       { class: 'card stack' },
@@ -731,7 +741,7 @@ function codeCard(code, display = 'all', source = 'random') {
 function couponView(it) {
   const img = safeImage(it.imageUrl);
   const head = [
-    pic(img, { class: 'hero' }),
+    framed(img, 'hero'),
     h(
       'section',
       { class: 'card stack' },
@@ -925,7 +935,7 @@ function bannerCarousel(banners) {
             }
           : null,
       },
-      pic(img, { alt: b.title, loading: i === 0 ? 'eager' : 'lazy', decoding: 'async' }),
+      framed(img, 'wide', { alt: b.title, loading: i === 0 ? 'eager' : 'lazy', decoding: 'async' }),
     );
     track.append(slide);
     watchSeen(slide, 'banner', b.id);
@@ -972,7 +982,7 @@ function homeCard(c, shelf, i) {
         openCampaign(c.id);
       },
     },
-    pic(img, { loading: 'lazy', decoding: 'async' }),
+    framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
     shelf.kind === 'popular' && i < 10 ? h('span', { class: `rank${i < 3 ? ' top' : ''}` }, `#${i + 1}`) : null,
     h(
       'div',
@@ -1083,7 +1093,7 @@ function resultCard(c, q, searchId = '') {
         openCampaign(c.id, 'search');
       },
     },
-    pic(img, { loading: 'lazy', decoding: 'async' }),
+    framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
     h(
       'div',
       { class: 'body' },

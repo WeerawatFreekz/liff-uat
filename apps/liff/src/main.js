@@ -205,8 +205,75 @@ function topbar(action) {
       pic ? h('img', { class: 'avatar', src: pic, alt: '' }) : h('div', { class: 'avatar' }),
       h('span', { class: 'name' }, u.name || ''),
     ),
-    action ? h('button', { class: 'link', type: 'button', onclick: action.fn }, action.label) : null,
+    h(
+      'div',
+      { class: 'top-actions' },
+      action ? h('button', { class: 'link', type: 'button', onclick: action.fn }, action.label) : null,
+      u.phoneVerified
+        ? h('button', { class: 'gear', type: 'button', 'aria-label': 'ตั้งค่า', onclick: settingsMenu }, '⚙')
+        : null,
+    ),
   );
+}
+
+// A sheet over the screen; render() of the next screen takes it away too.
+function sheet(build) {
+  const close = () => {
+    bg.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => e.key === 'Escape' && close();
+  const box = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' }, ...build(close));
+  const bg = h('div', { class: 'sheet-bg', onclick: (e) => e.target === bg && close() }, box);
+  document.addEventListener('keydown', onKey);
+  app.append(bg);
+  return close;
+}
+
+// The gear: the verified number and logging out (verify a number again, as
+// when changing it).
+function settingsMenu() {
+  const phone = h('span', { class: 'value' }, 'กำลังโหลด…');
+  sheet((close) => [
+    h('h2', null, 'ตั้งค่า'),
+    h('div', { class: 'menu-row' }, h('span', { class: 'muted' }, 'เบอร์ที่ยืนยัน'), phone),
+    h(
+      'button',
+      {
+        class: 'menu-row danger',
+        type: 'button',
+        onclick: () => {
+          close();
+          confirmLogout();
+        },
+      },
+      'ออกจากระบบ',
+    ),
+    h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ปิด'),
+  ]);
+  api('/me')
+    .then((me) => (phone.textContent = me.phone || '-'))
+    .catch(() => (phone.textContent = '-'));
+}
+
+function confirmLogout() {
+  sheet((close) => [
+    h('h2', null, 'ออกจากระบบ?'),
+    h('p', { class: 'muted' }, 'ต้องยืนยันเบอร์โทรศัพท์ด้วยรหัส OTP อีกครั้งจึงจะใช้งานต่อได้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ'),
+    h('button', { class: 'btn', type: 'button', onclick: close }, 'ยกเลิก'),
+    h(
+      'button',
+      {
+        class: 'btn secondary danger',
+        type: 'button',
+        onclick: () => {
+          close();
+          phoneView('', true);
+        },
+      },
+      'ออกจากระบบ',
+    ),
+  ]);
 }
 
 const walletLink = () => ({ label: 'สิทธิ์ของฉัน', fn: walletView });
@@ -247,7 +314,8 @@ function errorView(e) {
   );
 }
 
-// change = a verified person moving to another number (from "สิทธิ์ของฉัน").
+// change = a verified person verifying again (logged out from the gear menu),
+// with this number or another one.
 function phoneView(prefill = '', change = false) {
   const input = h('input', {
     type: 'tel',
@@ -275,6 +343,8 @@ function phoneView(prefill = '', change = false) {
       otpView(input.value, r, change);
     } catch (x) {
       busy(btn, false);
+      // Logged out, back in with the number already verified: nothing to do.
+      if (change && x.code === 'same_phone') return homeView();
       if (x.code === 'otp_cooldown') {
         // A code was sent less than a minute ago: go enter it.
         return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 }, change);
@@ -287,12 +357,12 @@ function phoneView(prefill = '', change = false) {
     ? h(
         'div',
         null,
-        h('h1', null, 'เปลี่ยนเบอร์โทรศัพท์'),
-        h('p', { class: 'muted' }, 'เราจะส่งรหัส OTP ไปที่เบอร์ใหม่ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนได้วันละ 2 ครั้ง)'),
+        h('h1', null, 'เข้าสู่ระบบด้วยเบอร์โทรศัพท์'),
+        h('p', { class: 'muted' }, 'เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)'),
       )
     : h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกแคมเปญ และป้องกันการรับสิทธิ์ซ้ำ'));
   render(
-    topbar(change ? { label: '‹ สิทธิ์ของฉัน', fn: walletView } : null),
+    topbar(change ? { label: '‹ หน้าแรก', fn: homeView } : null),
     h(
       'div',
       { class: 'card stack' },
@@ -367,7 +437,7 @@ function otpView(phoneInput, r, change = false) {
     busy(btn, true, 'กำลังตรวจสอบ…');
     try {
       setSession(await api('/phone/verify', { method: 'POST', body: { code } }));
-      change ? walletView() : route();
+      change ? homeView() : route();
     } catch (x) {
       busy(btn, false);
       err.textContent =
@@ -578,9 +648,9 @@ const couponPill = {
 
 async function walletView() {
   const alive = render(topbar(campaignLink()), spinner(), bottomNav('wallet'));
-  let items, me;
+  let items;
   try {
-    [items, me] = await Promise.all([api('/me/claims'), api('/me').catch(() => null)]);
+    items = await api('/me/claims');
   } catch (x) {
     return alive() && errorView(x);
   }
@@ -615,16 +685,7 @@ async function walletView() {
       })
     : [h('div', { class: 'empty' }, h('div', { style: 'font-size:2.5rem' }, '🎟'), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
 
-  const phoneRow = me?.phone
-    ? h(
-        'div',
-        { class: 'phone-row' },
-        h('span', { class: 'muted small' }, `เบอร์ที่ยืนยัน ${me.phone}`),
-        h('button', { class: 'link', type: 'button', onclick: () => phoneView('', true) }, 'เปลี่ยนเบอร์'),
-      )
-    : null;
-
-  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, phoneRow, bottomNav('wallet'));
+  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, bottomNav('wallet'));
 }
 
 function fmtAgo(iso) {

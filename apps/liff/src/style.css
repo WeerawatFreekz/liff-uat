@@ -226,4 +226,13 @@ div.banner { cursor: default; }
 .result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .result-grid .shelf-card { flex: none; }
 
-.phone-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
+
+/* gear menu (every screen once the phone is verified) */
+.top-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.gear { background: none; border: 0; font-size: 1.35rem; line-height: 1; padding: 6px; color: var(--muted); cursor: pointer; }
+.sheet-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgb(0 0 0 / 0.4); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--surface); width: 100%; max-width: 520px; border-radius: var(--radius) var(--radius) 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { margin: 0 0 4px; }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; }
+.menu-row .value { font-weight: 600; }
+.menu-row.danger, .btn.danger { color: var(--danger); cursor: pointer; }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,33 @@ func TestParseInterpretationV4(t *testing.T) {
 	}
 	if len(in.Ambiguous) != 1 || in.Ambiguous[0].Text != "แมค" || len(in.Ambiguous[0].Options) != 2 {
 		t.Errorf("ambiguous %+v", in.Ambiguous)
+	}
+}
+
+func TestParseInterpretationGuards(t *testing.T) {
+	// A wish left on a word is a preference.
+	in, err := ParseInterpretation(`{"keywords":["กาแฟฟรี","ชาบูราคาถูก","ฟรี","sugar free"],"category":"drink"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"กาแฟ", "ชาบู", "sugar free"}; !slices.Equal(in.Keywords, want) {
+		t.Errorf("keywords %v, want %v", in.Keywords, want)
+	}
+	if !slices.Contains(in.Soft, "free") || !slices.Contains(in.Soft, "cheap") || len(in.Soft) != 2 {
+		t.Errorf("soft %v", in.Soft)
+	}
+	if in.Category != "drink" {
+		t.Errorf("category %q", in.Category)
+	}
+	// Nothing named and not browsing: the category is not believed.
+	if in, _ := ParseInterpretation(`{"keywords":[],"category":"beauty"}`); in.Category != "" {
+		t.Errorf("injected category kept: %q", in.Category)
+	}
+	if in, _ := ParseInterpretation(`{"keywords":[],"category":"food","intent":"browse"}`); in.Category != "food" {
+		t.Errorf("browse category dropped: %q", in.Category)
+	}
+	// A wish cut must not leave half a syllable: "เถูก" stays.
+	if k, p := softOff("เถูก"); k != "เถูก" || p != "" {
+		t.Errorf("softOff(เถูก) = %q %q", k, p)
 	}
 }

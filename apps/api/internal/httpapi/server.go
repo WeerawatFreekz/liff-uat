@@ -35,10 +35,10 @@ type Server struct {
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
-	AdminIssuer  string              // name shown in the authenticator app
-	Images       *images.Store       // image uploads; nil = off (admins paste image links)
-	Embed        *search.Embedder    // search by meaning; nil = off
-	Interpreter  *search.Interpreter // a language model reads long search texts; nil = off
+	AdminIssuer  string           // name shown in the authenticator app
+	Images       *images.Store    // image uploads; nil = off (admins paste image links)
+	Embed        *search.Embedder // search by meaning; nil = off
+	Interpreter  *search.Chain    // language models, in order, read long search texts; nil = off
 
 	campaigns rowCache
 	home      homeCache

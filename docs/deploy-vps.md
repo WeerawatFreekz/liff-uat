@@ -293,6 +293,35 @@ docker compose up -d api
 - ดูจำนวนครั้งที่เรียก, tokens, เวลา, ล้มเหลว ได้ที่หน้า "การค้นหา" ใน Admin
 - ชื่อเดิม `TYPHOON_API_KEY` / `TYPHOON_MODEL` ยังใช้ได้ (อ่านเมื่อไม่มีค่า `LLM_*`)
 
+**หลายโมเดล (ตัวหลัก + ตัวสำรอง):** ตั้งได้สูงสุด 3 ตัว เรียงลำดับ ตัวแรกล่ม ช้า เกินโควตา หรือเครดิตหมด ตัวถัดไปตอบแทนในคำค้นเดียวกัน และพักตัวที่ล่มไว้ 1 นาที
+- ตัวที่ 1: `LLM_URL` / `LLM_API_KEY` / `LLM_MODEL` / `LLM_REASONING_EFFORT`
+- ตัวที่ 2, 3: `LLM_2_*`, `LLM_3_*` (ต้องมี URL และ MODEL ทุกตัว)
+- ตัวแรกได้เวลา 60% ของ 4 วินาทีเมื่อมีตัวสำรอง ที่เหลือเป็นของตัวถัดไป
+- หน้า "การค้นหา" ใน Admin แสดงลำดับโมเดล และจำนวนครั้งที่ "ใช้ตัวสำรอง"
+
+ตัวอย่าง: GPT-5 nano เป็นตัวหลัก, Typhoon สำรอง (ย้าย key Typhoon เดิมไปเป็นตัวที่ 2 โดยไม่แสดง key)
+
+```bash
+cd /opt/platform
+cp .env .env.bak
+sed -i -E '/^(LLM_URL|LLM_MODEL|LLM_2_URL|LLM_2_MODEL|LLM_2_API_KEY)=/d; s/^(LLM_API_KEY|TYPHOON_API_KEY)=/LLM_2_API_KEY=/' .env
+printf 'LLM_2_URL=https://api.opentyphoon.ai/v1
+LLM_2_MODEL=typhoon-v2.5-30b-a3b-instruct
+' >> .env
+read -rsp "OpenAI API key: " K; echo
+printf 'LLM_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-5-nano
+LLM_API_KEY=%s
+' "$K" >> .env; unset K
+grep -cE '^(LLM_API_KEY|LLM_2_API_KEY)=.+' .env   # ต้องได้ 2
+docker compose up -d --force-recreate api
+docker compose logs --tail 20 api | grep -i "search:"   # ต้องเห็น order 1 gpt-5-nano, order 2 typhoon
+```
+
+- key ของ OpenAI API ต่างจากแพ็กเกจ ChatGPT (Plus/Pro) ต้องสร้างที่ platform.openai.com และเติมเครดิต API แยก
+- โมเดลตระกูล gpt-5 และ o-series เป็นแบบ "คิดก่อนตอบ" ระบบส่ง `reasoning_effort=minimal` ให้เอง เพื่อให้ตอบทันใน 4 วินาที เปลี่ยนได้ด้วย `LLM_REASONING_EFFORT` (`low`, `medium`; `default` = ไม่ส่ง)
+- เปลี่ยนชุดโมเดลแล้ว cache เดิมจะไม่ใช้ ถามใหม่ตามชุดใหม่
+
 **ปิดทั้งสองส่วน:** ลบ `EMBED_URL` / `LLM_URL` / `LLM_API_KEY` / `TYPHOON_API_KEY` ออกจาก .env แล้วรัน `docker compose up -d api worker`
 - การค้นหายังทำงานต่อได้ เหลือแค่การค้นแบบตัวอักษร
 - ถ้าโมเดลล่ม ช้าเกิน 4 วินาที หรือเกินโควตา (ระบบจำกัดไว้ 150 ครั้ง/นาที) ระบบจะค้นแบบปกติให้อัตโนมัติ

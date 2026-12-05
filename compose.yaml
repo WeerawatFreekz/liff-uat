@@ -77,6 +77,16 @@ services:
       LLM_URL: ${LLM_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}   # gpt-5 / o-series; empty = minimal
+      # More models behind the first, asked when it is down or slow.
+      LLM_2_URL: ${LLM_2_URL:-}
+      LLM_2_API_KEY: ${LLM_2_API_KEY:-}
+      LLM_2_MODEL: ${LLM_2_MODEL:-}
+      LLM_2_REASONING_EFFORT: ${LLM_2_REASONING_EFFORT:-}
+      LLM_3_URL: ${LLM_3_URL:-}
+      LLM_3_API_KEY: ${LLM_3_API_KEY:-}
+      LLM_3_MODEL: ${LLM_3_MODEL:-}
+      LLM_3_REASONING_EFFORT: ${LLM_3_REASONING_EFFORT:-}
       TYPHOON_API_KEY: ${TYPHOON_API_KEY:-}  # older name for LLM_API_KEY, still read
       TYPHOON_MODEL: ${TYPHOON_MODEL:-typhoon-v2.5-30b-a3b-instruct}
       TYPHOON_URL: ${TYPHOON_URL:-}

@@ -209,6 +209,7 @@ export interface SearchHealth {
   llmCached: number;
   llmFailed: number;
   llmLimited: number;
+  llmBackup: number; // answered by a model behind the first
   llmTokens: number;
   searchP50: number; // ms
   searchP95: number;

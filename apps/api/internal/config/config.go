@@ -51,6 +51,11 @@ type Config struct {
 	// on our own machines (LLM_URL without a key). Off when neither a key nor
 	// LLM_URL is set. TYPHOON_* still work for older .env files.
 	LLMURL, LLMKey, LLMModel string
+	LLMEffort                string // reasoning models (gpt-5 nano): "" = minimal
+	// More models behind the first, asked in order when it is down or slow:
+	// LLM_2_URL / LLM_2_API_KEY / LLM_2_MODEL / LLM_2_REASONING_EFFORT, then
+	// LLM_3_*. Each needs its URL and model.
+	LLMMore []LLM
 
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
@@ -89,6 +94,8 @@ func Load() (Config, error) {
 		LLMURL:            strings.TrimRight(getenv("LLM_URL", os.Getenv("TYPHOON_URL")), "/"),
 		LLMKey:            getenv("LLM_API_KEY", os.Getenv("TYPHOON_API_KEY")),
 		LLMModel:          getenv("LLM_MODEL", getenv("TYPHOON_MODEL", "typhoon-v2.5-30b-a3b-instruct")),
+		LLMEffort:         os.Getenv("LLM_REASONING_EFFORT"),
+		LLMMore:           moreLLMs(),
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {
@@ -167,4 +174,23 @@ func getenv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// LLM: one more language model for search, behind the first.
+type LLM struct{ URL, Key, Model, Effort string }
+
+func moreLLMs() []LLM {
+	var out []LLM
+	for _, n := range []string{"2", "3"} {
+		m := LLM{
+			URL:    strings.TrimRight(os.Getenv("LLM_"+n+"_URL"), "/"),
+			Key:    os.Getenv("LLM_" + n + "_API_KEY"),
+			Model:  os.Getenv("LLM_" + n + "_MODEL"),
+			Effort: os.Getenv("LLM_" + n + "_REASONING_EFFORT"),
+		}
+		if m.URL != "" && m.Model != "" {
+			out = append(out, m)
+		}
+	}
+	return out
 }

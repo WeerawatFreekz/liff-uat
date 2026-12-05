@@ -150,7 +150,9 @@ func run(log *slog.Logger) error {
 	}
 	if llm := interpreter(cfg); llm != nil {
 		api.Interpreter = llm
-		log.Info("search: long texts read by a language model", "host", urlHost(llm.URL), "model", llm.Model)
+		for i, m := range llm.Models {
+			log.Info("search: long texts read by a language model", "order", i+1, "host", urlHost(m.URL), "model", m.Model)
+		}
 	}
 	if api.Embed != nil {
 		log.Info("search: by meaning", "model", cfg.EmbedModel)
@@ -219,18 +221,23 @@ func probe() int {
 }
 
 // embedder: the embeddings service for search by meaning; nil = off.
-// interpreter: the language model for long search texts. A key alone means
-// Typhoon's hosted API; LLM_URL alone (no key) means a model on our own
-// machines. Neither: off.
-func interpreter(cfg config.Config) *search.Interpreter {
+// interpreter: the language models for long search texts, in order. A key
+// alone means Typhoon's hosted API; LLM_URL alone (no key) means a model on
+// our own machines; LLM_2_*, LLM_3_* stand behind it. None: off.
+func interpreter(cfg config.Config) *search.Chain {
+	client := &http.Client{Timeout: 5 * time.Second}
+	var models []*search.Interpreter
 	url := cfg.LLMURL
 	if url == "" && cfg.LLMKey != "" {
 		url = "https://api.opentyphoon.ai/v1"
 	}
-	if url == "" {
-		return nil
+	if url != "" {
+		models = append(models, &search.Interpreter{URL: url, Key: cfg.LLMKey, Model: cfg.LLMModel, Effort: cfg.LLMEffort, Client: client})
 	}
-	return &search.Interpreter{URL: url, Key: cfg.LLMKey, Model: cfg.LLMModel, Client: &http.Client{Timeout: 5 * time.Second}}
+	for _, m := range cfg.LLMMore {
+		models = append(models, &search.Interpreter{URL: m.URL, Key: m.Key, Model: m.Model, Effort: m.Effort, Client: client})
+	}
+	return search.NewChain(models...)
 }
 
 func urlHost(raw string) string {

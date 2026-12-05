@@ -56,7 +56,7 @@ func TestLLMIntents(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	in := &Interpreter{URL: url, Key: os.Getenv("LLM_API_KEY"), Model: os.Getenv("LLM_MODEL"), Client: &http.Client{Timeout: 20 * time.Second}}
+	in := &Interpreter{URL: url, Key: os.Getenv("LLM_API_KEY"), Model: os.Getenv("LLM_MODEL"), Effort: os.Getenv("LLM_REASONING_EFFORT"), Client: &http.Client{Timeout: 20 * time.Second}}
 	pass, tokens := 0, 0
 	for _, c := range cases {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

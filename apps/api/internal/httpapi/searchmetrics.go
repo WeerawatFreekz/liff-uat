@@ -42,6 +42,7 @@ type searchHealth struct {
 	LLMCached  int64  `json:"llmCached"`
 	LLMFailed  int64  `json:"llmFailed"`
 	LLMLimited int64  `json:"llmLimited"`
+	LLMBackup  int64  `json:"llmBackup"` // answered by a model behind the first
 	LLMTokens  int64  `json:"llmTokens"`
 	SearchP50  int64  `json:"searchP50"` // milliseconds
 	SearchP95  int64  `json:"searchP95"`
@@ -59,6 +60,7 @@ func (s *Server) searchHealth(ctx context.Context) []searchHealth {
 		get := func(f string) int64 { n, _ := strconv.ParseInt(m[f], 10, 64); return n }
 		h.Searches, h.LLMCalls, h.LLMCached = get("searches"), get("llm_calls"), get("llm_cached")
 		h.LLMFailed, h.LLMLimited, h.LLMTokens = get("llm_failed"), get("llm_limited"), get("llm_tokens")
+		h.LLMBackup = get("llm_fallback")
 		h.SearchP50, h.SearchP95 = s.percentiles(ctx, "sm:t:search:"+day)
 		h.LLMP50, h.LLMP95 = s.percentiles(ctx, "sm:t:llm:"+day)
 		out = append(out, h)

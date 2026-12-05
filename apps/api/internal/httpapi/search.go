@@ -5,6 +5,7 @@ package httpapi
 // synonyms, tags, embeddings and the totals the admin console reports.
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -327,23 +328,24 @@ func (s *Server) personal(ctx context.Context, userID string, snap *search.Snaps
 	return p
 }
 
-// interpret asks the language model what a long text is after; the answer
+// interpret asks the language models what a long text is after; the answer
 // is kept a week, so the same sentence costs one call. The cache key holds
-// the prompt version, server and model: a new prompt or model is asked
-// afresh. nil when not needed or not available (then the text is searched
+// the prompt version and the chain of models (not which one answered): a new
+// prompt or another set of models is asked afresh. nil when not needed or not available (then the text is searched
 // as typed).
 func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Interpretation {
 	if s.Interpreter == nil || (!word && !search.NeedsInterpretation(q)) {
 		return nil
 	}
-	key := "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.URL+"\x00"+s.Interpreter.Model+"\x00"+q)
+	key := "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.Name()+"\x00"+q)
 	if v, err := s.Redis.Get(ctx, key).Bytes(); err == nil {
 		if len(v) == 0 {
 			return nil // failed recently: not asked again for a while
 		}
-		if in, err := search.ParseInterpretation(string(v)); err == nil {
+		model, answer := cachedAnswer(v)
+		if in, err := search.ParseInterpretation(string(answer)); err == nil {
 			s.metric(ctx, "llm_cached", 1)
-			go s.recordInterpretation(q, v)
+			go s.recordInterpretation(q, model, answer)
 			return &in
 		}
 	}
@@ -357,10 +359,13 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 		c, cancel := context.WithTimeout(context.Background(), llmTimeout)
 		defer cancel()
 		start := time.Now()
-		in, use, err := s.Interpreter.Interpret(c, q)
+		in, use, model, err := s.Interpreter.Interpret(c, q)
 		s.sample(c, "llm", time.Since(start))
 		s.metric(c, "llm_calls", 1)
 		s.metric(c, "llm_tokens", int64(use.Tokens))
+		if err == nil && len(s.Interpreter.Models) > 1 && model != s.Interpreter.Models[0].Model {
+			s.metric(c, "llm_fallback", 1) // the first model was down or slow
+		}
 		if err != nil {
 			s.metric(c, "llm_failed", 1)
 			s.Log.Warn("llm", "err", err) // the text itself is not logged
@@ -368,8 +373,8 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 			return (*search.Interpretation)(nil)
 		}
 		if b, err := json.Marshal(in); err == nil {
-			s.Redis.Set(c, key, b, 7*24*time.Hour)
-			go s.recordInterpretation(q, b)
+			s.Redis.Set(c, key, append([]byte(model+"\n"), b...), 7*24*time.Hour)
+			go s.recordInterpretation(q, model, b)
 		}
 		return &in
 	})
@@ -377,19 +382,24 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 	return in
 }
 
+// cachedAnswer: a cached answer is the model's name, a line break, then the
+// answer (JSON has no raw line breaks).
+func cachedAnswer(v []byte) (model string, answer []byte) {
+	if i := bytes.IndexByte(v, '\n'); i >= 0 {
+		return string(v[:i]), v[i+1:]
+	}
+	return "", v
+}
+
 // recordInterpretation keeps what the model made of a text, for the admin
 // to turn into a word group or a brand (then no model is needed for it).
 // Counted each time it answers a search, cached or not. No person in it.
-func (s *Server) recordInterpretation(q string, result []byte) {
+func (s *Server) recordInterpretation(q, model string, result []byte) {
 	if !storableQuery(q) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	model := ""
-	if s.Interpreter != nil {
-		model = s.Interpreter.Model
-	}
 	if _, err := s.DB.Exec(ctx, `
 		INSERT INTO search_interpretations (query, version, model, result) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (query) DO UPDATE SET times = search_interpretations.times + 1, last_at = now(),
@@ -644,7 +654,7 @@ func (s *Server) adminSearch(w http.ResponseWriter, r *http.Request) {
 		LLM      string         `json:"llm"`     // which: host and model
 	}{Meaning: s.Embed != nil, Typhoon: s.Interpreter != nil}
 	if s.Interpreter != nil {
-		out.LLM = s.Interpreter.Model
+		out.LLM = s.Interpreter.Name()
 	}
 	rows, err := s.DB.Query(ctx, `SELECT id::text, words, kind FROM search_synonyms ORDER BY kind DESC, words[1]`)
 	if err != nil {

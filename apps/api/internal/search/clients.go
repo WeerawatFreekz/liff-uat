@@ -73,6 +73,7 @@ type Interpreter struct {
 	URL    string // e.g. https://api.opentyphoon.ai/v1 or http://ollama:11434/v1
 	Key    string // "" for a local server without keys
 	Model  string
+	Effort string // reasoning models only: "" = minimal; "default" = not sent
 	Client *http.Client
 }
 
@@ -111,16 +112,47 @@ func NeedsInterpretation(text string) bool {
 	return utf8.RuneCountInString(compact(text)) >= 10 || len(strings.Fields(text)) >= 3
 }
 
-func (in *Interpreter) Interpret(ctx context.Context, text string) (Interpretation, Usage, error) {
-	body, _ := json.Marshal(map[string]any{
+// Reasoning reports whether the model thinks before it answers (OpenAI's
+// gpt-5 and o-series): those take max_completion_tokens, no temperature, and
+// a reasoning effort, kept low so the answer comes within the timeout.
+func Reasoning(model string) bool {
+	m := strings.ToLower(model)
+	for _, p := range []string{"gpt-5", "o1", "o3", "o4"} {
+		if strings.HasPrefix(m, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func (in *Interpreter) request(text string) map[string]any {
+	req := map[string]any{
 		"model": in.Model,
 		"messages": []map[string]string{
 			{"role": "system", "content": interpretPrompt},
 			{"role": "user", "content": "Search text: <<<" + strings.ReplaceAll(text, ">>>", "") + ">>>"},
 		},
-		"temperature": 0,
-		"max_tokens":  300,
-	})
+	}
+	if !Reasoning(in.Model) {
+		req["temperature"] = 0
+		req["max_tokens"] = 300
+		return req
+	}
+	// Room for its thinking as well as the answer.
+	req["max_completion_tokens"] = 1200
+	req["response_format"] = map[string]string{"type": "json_object"}
+	effort := in.Effort
+	if effort == "" {
+		effort = "minimal"
+	}
+	if effort != "default" {
+		req["reasoning_effort"] = effort
+	}
+	return req
+}
+
+func (in *Interpreter) Interpret(ctx context.Context, text string) (Interpretation, Usage, error) {
+	body, _ := json.Marshal(in.request(text))
 	var out struct {
 		Choices []struct {
 			Message struct {
@@ -132,7 +164,7 @@ func (in *Interpreter) Interpret(ctx context.Context, text string) (Interpretati
 		} `json:"usage"`
 	}
 	if err := postJSON(ctx, in.Client, strings.TrimRight(in.URL, "/")+"/chat/completions", in.Key, body, &out); err != nil {
-		return Interpretation{}, Usage{}, fmt.Errorf("llm: %w", err)
+		return Interpretation{}, Usage{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	u := Usage{Tokens: out.Usage.TotalTokens}
 	if len(out.Choices) == 0 {

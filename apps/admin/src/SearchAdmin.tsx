@@ -165,6 +165,7 @@ export function SearchAdmin({
       <td style={{ textAlign: 'right' }}>
         {num(h.llmFailed)} / {num(h.llmLimited)}
       </td>
+      <td style={{ textAlign: 'right' }}>{num(h.llmBackup)}</td>
       <td style={{ textAlign: 'right' }}>{num(h.llmTokens)}</td>
       <td style={{ textAlign: 'right' }}>
         {num(h.llmP50)} / {num(h.llmP95)}
@@ -550,7 +551,7 @@ export function SearchAdmin({
             <h2>ความเร็วและการใช้โมเดลภาษา</h2>
             <p className="muted small">
               เวลาเป็นมิลลิวินาที (p50 / p95) · โมเดลภาษาเรียกเฉพาะประโยคยาว คำที่เคยถามแล้วใช้คำตอบเดิม 7 วัน · ล้มเหลว / เกินโควตา
-              แล้วค้นแบบปกติแทน
+              แล้วค้นแบบปกติแทน · ตั้งหลายโมเดลได้ ตัวแรกล่มหรือช้า ตัวถัดไปตอบแทน (ใช้ตัวสำรอง)
             </p>
             <div className="card flat" style={{ padding: 0, overflowX: 'auto' }}>
               <table>
@@ -562,6 +563,7 @@ export function SearchAdmin({
                     <th style={{ textAlign: 'right' }}>เรียกโมเดล</th>
                     <th style={{ textAlign: 'right' }}>ใช้คำตอบเดิม</th>
                     <th style={{ textAlign: 'right' }}>ล้มเหลว / เกินโควตา</th>
+                    <th style={{ textAlign: 'right' }}>ใช้ตัวสำรอง</th>
                     <th style={{ textAlign: 'right' }}>tokens</th>
                     <th style={{ textAlign: 'right' }}>เวลาโมเดล</th>
                   </tr>

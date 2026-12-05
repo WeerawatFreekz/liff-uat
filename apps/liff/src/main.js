@@ -1253,7 +1253,16 @@ function searchView() {
           'div',
           { class: 'empty' },
           h('div', { style: 'font-size:2rem' }, '🔍'),
-          h('p', null, q ? `ไม่พบคูปองสำหรับ “${q}”` : 'ไม่พบคูปองในหมวดนี้'),
+          h(
+            'p',
+            null,
+            // A brand we know, with no campaign: say it by its name.
+            missing.length
+              ? `ยังไม่มีคูปองของ “${missing.join('”, “')}” ตอนนี้`
+              : q
+                ? `ไม่พบคูปองสำหรับ “${q}”`
+                : 'ไม่พบคูปองในหมวดนี้',
+          ),
           h('p', { class: 'small' }, 'ลองคำอื่น หรือดูแคมเปญยอดนิยมด้านล่าง'),
         ),
         r.items.length ? h('h2', null, 'แคมเปญยอดนิยม') : null,

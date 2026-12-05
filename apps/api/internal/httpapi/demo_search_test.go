@@ -247,4 +247,22 @@ func TestSearchShowcaseBuffetAndBrands(t *testing.T) {
 	if r := snap.Search(search.Query{Text: "kfc หรือ mc"}); len(r.Hits) != 0 || len(r.Missing) != 2 {
 		t.Errorf("kfc หรือ mc: matches %v missing %v", shops(r.Hits), r.Missing)
 	}
+	// Stores with no campaign and no store of the kind among the demo shops:
+	// said so, and nothing else shown.
+	for text, brand := range map[string]string{
+		"ไทยวัสดุ": "ไทวัสดุ", "ไทวัสดุ": "ไทวัสดุ", "บุญถาวร": "บุญถาวร", "Central": "เซ็นทรัล",
+		"homepro": "โฮมโปร", "ikea": "อิเกีย",
+	} {
+		q := search.Query{Text: text}
+		if f, ok := snap.Correct(text); ok {
+			q.Text = f
+		}
+		r := snap.Search(q)
+		if len(r.Hits)+len(r.Related) != 0 || !slices.Contains(r.Missing, brand) {
+			t.Errorf("%q: matches %v related %v missing %v", text, shops(r.Hits), shops(r.Related), r.Missing)
+		}
+	}
+	if r := snap.Search(search.Query{Text: "ไทวัสดุหรือบุญถาวร"}); len(r.Missing) != 2 {
+		t.Errorf("ไทวัสดุหรือบุญถาวร: missing %v", r.Missing)
+	}
 }

@@ -40,6 +40,8 @@ func TestChainFallsBackAndRests(t *testing.T) {
 		&Interpreter{URL: down.URL, Model: "local", Client: down.Client()},
 		&Interpreter{URL: up.URL, Model: "gpt-5-nano", Client: up.Client()},
 	)
+	var failed []string
+	c.OnFail = func(model string, err error) { failed = append(failed, model) }
 	if c.Name() != "local → gpt-5-nano" {
 		t.Errorf("name %q", c.Name())
 	}
@@ -50,6 +52,9 @@ func TestChainFallsBackAndRests(t *testing.T) {
 	// The first is resting: the next search goes straight to the second.
 	if _, _, model, _ = c.Interpret(context.Background(), "อยากกินกาแฟ"); model != "gpt-5-nano" || first.Load() != 1 || second.Load() != 2 {
 		t.Errorf("model %q, first asked %d, second %d", model, first.Load(), second.Load())
+	}
+	if len(failed) != 1 || failed[0] != "local" {
+		t.Errorf("failures heard: %v", failed)
 	}
 }
 

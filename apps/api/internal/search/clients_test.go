@@ -122,3 +122,16 @@ func TestParseInterpretationGuards(t *testing.T) {
 		t.Errorf("softOff(เถูก) = %q %q", k, p)
 	}
 }
+
+func TestInterpreterErrorDetail(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"bad value for ชาบูลับ","type":"invalid_request_error","param":"temperature","code":"unsupported_value"}}`)) //nolint:errcheck
+	}))
+	defer srv.Close()
+	in := &Interpreter{URL: srv.URL, Key: "k", Model: "m", Client: srv.Client()}
+	_, _, err := in.Interpret(context.Background(), "ชาบูลับ")
+	if err == nil || !strings.Contains(err.Error(), "400 Bad Request unsupported_value invalid_request_error temperature") || strings.Contains(err.Error(), "ชาบู") {
+		t.Fatalf("err %v", err)
+	}
+}

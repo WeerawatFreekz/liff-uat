@@ -150,6 +150,9 @@ func run(log *slog.Logger) error {
 	}
 	if llm := interpreter(cfg); llm != nil {
 		api.Interpreter = llm
+		llm.OnFail = func(model string, err error) {
+			log.Warn("llm model failed", "model", model, "err", err) // the text itself is not logged
+		}
 		for i, m := range llm.Models {
 			log.Info("search: long texts read by a language model", "order", i+1, "host", urlHost(m.URL), "model", m.Model)
 		}

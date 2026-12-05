@@ -19,6 +19,9 @@ var ErrUnavailable = errors.New("llm: unavailable")
 type Chain struct {
 	Models []*Interpreter
 	Rest   time.Duration // how long a failed model is skipped; 0 = a minute
+	// OnFail hears of each model that did not answer, even when the next
+	// did (for the log: why the backup answered). Never the text.
+	OnFail func(model string, err error)
 
 	mu   sync.Mutex
 	down map[int]time.Time
@@ -102,6 +105,9 @@ func (c *Chain) Interpret(ctx context.Context, text string) (Interpretation, Usa
 			return in, total, m.Model, nil
 		}
 		last = err
+		if c.OnFail != nil {
+			c.OnFail(m.Model, err)
+		}
 		if errors.Is(err, ErrUnavailable) {
 			c.rest(i, time.Now())
 		}

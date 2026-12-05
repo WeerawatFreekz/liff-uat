@@ -314,7 +314,19 @@ func postJSON(ctx context.Context, c *http.Client, url, key string, body []byte,
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s", resp.Status) // the body may echo our input: not logged
+		// The message may echo our input: only the error's code, type and
+		// the parameter it names are kept ("unsupported_value temperature").
+		var e struct {
+			Error struct{ Code, Type, Param any } `json:"error"`
+		}
+		json.Unmarshal(data, &e) //nolint:errcheck
+		detail := ""
+		for _, v := range []any{e.Error.Code, e.Error.Type, e.Error.Param} {
+			if w, ok := v.(string); ok && w != "" && len(w) <= 60 {
+				detail += " " + w
+			}
+		}
+		return fmt.Errorf("%s%s", resp.Status, detail)
 	}
 	return json.Unmarshal(data, out)
 }

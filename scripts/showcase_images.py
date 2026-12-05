@@ -105,9 +105,13 @@ def main():
         for shop in data["shops"]:
             short = shop["name"].split(" (")[0]
             for c in shop["campaigns"]:
+                if "art" not in c:  # an M Card picture, downloaded when seeding
+                    continue
                 names[c["key"]] = short
                 shoot(exe, tmp, c["key"], page(c["art"], short, 1200, 800), 1200, 800)
         for i, b in enumerate(data["banners"]):
+            if "art" not in b:
+                continue
             shoot(exe, tmp, f"banner-{i + 1}", page(b["art"], "", 1200, 600), 1200, 600)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

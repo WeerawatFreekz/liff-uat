@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -17,8 +20,9 @@ import (
 )
 
 // Showcase: a Homepage that looks lived in, for UAT and sales demos. Real
-// brand names with offers we made up (each says so), pictures we drew
-// (scripts/showcase_images.py), banners and shelves. Seeding it first
+// brand names, offer text we wrote (each says it is sample data), pictures
+// we drew (scripts/showcase_images.py) or M Card promotion pictures for the
+// M Card pitch (downloaded when seeding), banners and shelves. Seeding it first
 // deletes every campaign, banner and shelf on the platform, with the
 // claims of those campaigns; the shops themselves stay. Never on a
 // platform with real customers.
@@ -35,11 +39,12 @@ type showcaseData struct {
 		Slug, Name string
 		Campaigns  []struct {
 			Key, Title, Desc, Category, Mode string
+			Picture                          string // an M Card picture; empty: ours, in img/
 			Tags                             []string
 			Capacity, Opens, Days            int
 		}
 	}
-	Banners []struct{ Title, Campaign string }
+	Banners []struct{ Title, Campaign, Picture string }
 	Shelves []struct {
 		Title, Kind string
 		Items       []string
@@ -87,24 +92,58 @@ func workspaceIDs(ctx context.Context, db *pgxpool.Pool) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// showcasePicture: the picture's address. Uploaded to the bucket when there
-// is one; without (a developer's machine) it is kept in the page itself.
-func showcasePicture(ctx context.Context, store *images.Store, name string) (string, error) {
-	raw, err := showcaseFiles.ReadFile("showcase/img/" + name + ".jpg")
-	if err != nil {
-		return "", err
+// showcasePictureHost: the only place pictures are downloaded from (the
+// M Card promotion pictures the sales demo uses; they are not ours, so
+// they are fetched when seeding, never kept in git).
+const showcasePictureHost = "media-mapps.mcardmall.com"
+
+// showcasePicture: the picture's address. Ours come from img/ by name, the
+// others are downloaded from url. Uploaded to the bucket when there is
+// one; without (a developer's machine) it is kept in the page itself.
+func showcasePicture(ctx context.Context, store *images.Store, name, url string) (string, error) {
+	var raw []byte
+	var err error
+	if url == "" {
+		raw, err = showcaseFiles.ReadFile("showcase/img/" + name + ".jpg")
+	} else {
+		raw, err = downloadPicture(ctx, url)
 	}
-	if store == nil {
-		return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(raw), nil
-	}
-	img, err := images.Process(raw)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	img, err := images.Process(raw) // pixels only, at most images.MaxSide
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	if store == nil {
+		return "data:" + img.ContentType + ";base64," + base64.StdEncoding.EncodeToString(img.Data), nil
 	}
 	if err := store.Put(ctx, img); err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
 	return store.URL(img.Key), nil
+}
+
+func downloadPicture(ctx context.Context, raw string) ([]byte, error) {
+	u, err := neturl.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != showcasePictureHost {
+		return nil, fmt.Errorf("picture %q: only https://%s", raw, showcasePictureHost)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download %s: %s", u, res.Status)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, images.MaxBytes+1))
 }
 
 // SeedShowcase deletes every campaign, banner and shelf, then creates the
@@ -118,14 +157,14 @@ func SeedShowcase(ctx context.Context, db *pgxpool.Pool, store *images.Store) (i
 	pics := map[string]string{}
 	for _, shop := range data.Shops {
 		for _, c := range shop.Campaigns {
-			if pics[c.Key], err = showcasePicture(ctx, store, c.Key); err != nil {
+			if pics[c.Key], err = showcasePicture(ctx, store, c.Key, c.Picture); err != nil {
 				return 0, err
 			}
 		}
 	}
-	for i := range data.Banners {
+	for i, b := range data.Banners {
 		name := fmt.Sprintf("banner-%d", i+1)
-		if pics[name], err = showcasePicture(ctx, store, name); err != nil {
+		if pics[name], err = showcasePicture(ctx, store, name, b.Picture); err != nil {
 			return 0, err
 		}
 	}

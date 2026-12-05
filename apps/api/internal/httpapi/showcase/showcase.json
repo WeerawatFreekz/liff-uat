@@ -1,5 +1,5 @@
 {
-  "note": "Showcase data for UAT and sales demos: real brand names with offers we made up, never real promotions. Seeded by `api -seed-showcase`; pictures made by scripts/showcase_images.py from the `art` of each item.",
+  "note": "Showcase data for UAT and sales demos: real brand names, offer text written by us (not copied), each marked as sample data. Seeded by `api -seed-showcase`. An item with `art` gets a picture we drew (scripts/showcase_images.py); one with `picture` uses that M Card promotion picture, downloaded when seeding and never kept in git.",
   "shops": [
     {"slug": "demo-starbucks", "name": "สตาร์บัคส์ (Starbucks)", "campaigns": [
       {"key": "starbucks-bogo", "title": "ซื้อ 1 แถม 1 เครื่องดื่มขนาด Grande ทุกวันพุธ",
@@ -68,10 +68,22 @@
        "art": {"emoji": "🛒", "headline": "รับ 100.-", "sub": "ช้อปครบ 1,500 บาท", "colors": ["#6D8B3A", "#2F4A16"]}}
     ]},
     {"slug": "demo-the-mall", "name": "เดอะมอลล์ ไลฟ์สโตร์ (The Mall Lifestore)", "campaigns": [
-      {"key": "mall-cash", "title": "รับ Cash Coupon สูงสุด 800 บาท ทุกศุกร์-อาทิตย์",
-       "desc": "ช้อปสนุกทั้งศูนย์ฯ ทุกวันศุกร์ถึงอาทิตย์ ยอดซื้อครบตามขั้น รับ Cash Coupon สะสมได้สูงสุด 800 บาท จำนวนจำกัด กดรับสิทธิ์ก่อนได้ก่อน\nเงื่อนไข: แลกได้ที่จุดบริการลูกค้า แสดงใบเสร็จวันเดียวกัน",
-       "category": "fashion", "tags": ["ห้างสรรพสินค้า"], "capacity": 300, "opens": -1, "days": 10, "mode": "queue",
-       "art": {"emoji": "🛍️", "headline": "Cash Coupon 800.-", "sub": "ทุกศุกร์-อาทิตย์", "colors": ["#111111", "#C9A44C"]}}
+      {"key": "mall-new-year", "title": "The Great Happy New Year รับ Cash Coupon สูงสุด 7,600 บาท",
+       "desc": "ฉลองส่งท้ายปีกับ Mr. Men Little Miss ทุกศุกร์-เสาร์-อาทิตย์ ช้อปครบตามขั้นรับ M Cash Coupon สะสมได้สูงสุด 7,600 บาท ที่ศูนย์ฯ ในเครือที่ร่วมรายการ\nเงื่อนไข: แลกที่จุดบริการลูกค้า แสดงใบเสร็จวันเดียวกัน",
+       "category": "fashion", "tags": ["ห้างสรรพสินค้า", "ส่งท้ายปี"], "capacity": 500, "opens": -3, "days": 30, "mode": "queue",
+       "picture": "https://media-mapps.mcardmall.com/items/8341/bf03e9464938d729391b8cc78e15ecf95c21d1fd.jpg"},
+      {"key": "mall-big-thanks", "title": "Big Thanks Big Bonus แจก Cash Coupon รวม 800 บาท",
+       "desc": "ช้อปแฟชั่น สปอร์ต บิวตี้ ร้านอาหารและไลฟ์สไตล์ในศูนย์ฯ รับ Cash Coupon รวมสูงสุด 800 บาท ช้อปเท่าไหร่จ่ายแค่ครึ่งเดียว จำนวนจำกัดต่อรอบ\nเงื่อนไข: แลกที่จุดบริการลูกค้าตามรอบเวลาที่กำหนด",
+       "category": "fashion", "tags": ["ห้างสรรพสินค้า"], "capacity": 300, "opens": -1, "days": 6, "mode": "queue",
+       "picture": "https://media-mapps.mcardmall.com/items/8488/0252fb915301a622b06c36c37739dd385ec6c618.jpg"},
+      {"key": "mall-31m", "title": "ช้อปสนุก ลุ้นรางวัลรวมกว่า 31 ล้านบาท",
+       "desc": "ช้อปที่เดอะมอลล์ ไลฟ์สโตร์ทุกสาขา รับสิทธิ์ลุ้นรางวัลใหญ่ส่งท้ายปี ยิ่งช้อปยิ่งได้สิทธิ์มาก\nเงื่อนไข: ลงทะเบียนใบเสร็จในแอปภายในวันที่ซื้อ",
+       "category": "fashion", "tags": ["ห้างสรรพสินค้า", "ลุ้นรางวัล"], "capacity": 2000, "opens": -10, "days": 60, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/8331/6198d6a269761f1d3aa4a38e0ecdb63446358483.jpg"},
+      {"key": "mall-happiness", "title": "Happiness Headquarters กิจกรรมส่งท้ายปีทุกสาขา",
+       "desc": "พบกิจกรรม Mr. Men Little Miss ถ่ายรูปกับต้นคริสต์มาส และของรางวัลพิเศษสำหรับสมาชิก ที่เดอะมอลล์ ไลฟ์สโตร์ทุกสาขา\nเงื่อนไข: รับของที่ระลึกได้ 1 ชิ้นต่อท่าน จนกว่าของจะหมด",
+       "category": "lifestyle", "tags": ["กิจกรรม", "ส่งท้ายปี"], "capacity": 400, "opens": 2, "days": 30, "mode": "queue",
+       "picture": "https://media-mapps.mcardmall.com/items/8439/c0be4ed5830978c84e2fec326e97924ea0f2874c.png"}
     ]},
     {"slug": "demo-central", "name": "เซ็นทรัล (Central Department Store)", "campaigns": [
       {"key": "central-fashion", "title": "ลดเพิ่ม 10% แฟชั่นผู้หญิง",
@@ -114,26 +126,131 @@
        "desc": "พักผ่อนริมทะเลหรือกลางเมือง รับส่วนลดห้องพัก 35% พร้อมอาหารเช้าสำหรับ 2 ท่าน เมื่อจองล่วงหน้าอย่างน้อย 14 วัน\nเงื่อนไข: เข้าพักได้ถึงสิ้นเดือนหน้า ไม่รวมช่วงวันหยุดยาว",
        "category": "travel", "tags": ["โรงแรม", "ที่พัก"], "capacity": 150, "opens": -2, "days": 35, "mode": "queue",
        "art": {"emoji": "🏖️", "headline": "ห้องพักลด 35%", "sub": "จองล่วงหน้า 14 วัน", "colors": ["#0077C8", "#003A63"]}}
+    ]},
+    {"slug": "demo-friday-free-day", "name": "ชาจี · โอ้! จูซ · ไนซ์สโนว์ (CHAGEE, Oh! Juice, naisnow)", "campaigns": [
+      {"key": "fd-bogo", "title": "ซื้อ 1 แถม 1 เครื่องดื่มทุกวันศุกร์",
+       "desc": "Friday Free Day เครื่องดื่มแก้วโปรดจาก CHAGEE, Oh! Juice และ naisnow ซื้อ 1 แถม 1 ทุกวันศุกร์ ที่สาขาที่ร่วมรายการ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "drink", "tags": ["1 แถม 1"], "capacity": 600, "opens": -4, "days": 40, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7328/3167468ec24900b223177069295cff8ba619c591.jpg"}
+    ]},
+    {"slug": "demo-kofuku", "name": "โคฟุกุ (KOFUKU)", "campaigns": [
+      {"key": "kofuku-30", "title": "ข้าวหน้าหมูย่างราดไข่ตุ๋น ลด 30 บาท",
+       "desc": "Yaki Buta Don เมนูขายดี ข้าวหน้าหมูย่างราดไข่ตุ๋นนุ่ม ๆ จากปกติ 159 บาท เหลือ 129 บาท เฉพาะสาขาที่ร่วมรายการ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "food", "tags": ["อาหารญี่ปุ่น"], "capacity": 300, "opens": -6, "days": 30, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7691/19c83401c8b630701fd34e253e0ebd63c3a966af.png"}
+    ]},
+    {"slug": "demo-zen", "name": "เซ็น (ZEN Japanese Restaurant)", "campaigns": [
+      {"key": "zen-temaki", "title": "ฟรี แคลิฟอร์เนียเทมากิ เมื่อทานครบ 1,500 บาท",
+       "desc": "ทานอาหารญี่ปุ่นที่ ZEN ครบ 1,500 บาทต่อใบเสร็จ รับฟรีแคลิฟอร์เนียเทมากิ 1 ชิ้น มูลค่า 110 บาท\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "food", "tags": ["อาหารญี่ปุ่น", "ซูชิ"], "capacity": 300, "opens": -2, "days": 30, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7693/7d192a743804f22fe4b2e2630644d48d2f0167e0.png"}
+    ]},
+    {"slug": "demo-gourmet-eats", "name": "กูร์เมต์ อีทส์ (Gourmet Eats)", "campaigns": [
+      {"key": "geats-point", "title": "สะสม-แลกคะแนนได้ทุกร้านในกูร์เมต์ อีทส์",
+       "desc": "บอกเบอร์สมาชิกที่ร้านค้าร่วมรายการในฟู้ดฮอลล์กูร์เมต์ อีทส์ทุกสาขา สะสมคะแนนและใช้คะแนนแทนเงินสดได้ทันที\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "food", "tags": ["ฟู้ดฮอลล์", "สะสมแต้ม"], "capacity": 1000, "opens": -20, "days": 90, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/6234/2fab32509a6170187283ce7d6219c1c3ed71f770.png"}
+    ]},
+    {"slug": "demo-michelin", "name": "มิชลิน ไกด์ ฟู้ด เฟสติวัล (MICHELIN Guide)", "campaigns": [
+      {"key": "michelin-menu", "title": "เลือกรับฟรี 1 เมนูจากร้านระดับมิชลิน",
+       "desc": "งานรวมร้านอาหารแนะนำจากมิชลิน ไกด์ ที่ EM Market Hall ชั้น 6 เอ็มสเฟียร์ แลกคะแนนรับฟรีหนึ่งเมนู มูลค่าสูงสุด 500 บาท จำนวนจำกัดต่อวัน\nเงื่อนไข: 1 สิทธิ์ต่อท่านต่อวัน",
+       "category": "food", "tags": ["อาหารพรีเมียม"], "capacity": 100, "opens": 1, "days": 4, "mode": "queue",
+       "picture": "https://media-mapps.mcardmall.com/items/8474/0f6cc0612e85b6a7a34a3620c62ce94d58670dca.jpg"}
+    ]},
+    {"slug": "demo-sb-design", "name": "เอสบี ดีไซน์สแควร์ (SB Design Square)", "campaigns": [
+      {"key": "sb-1000", "title": "ลด 1,000 บาท เมื่อช้อปเฟอร์นิเจอร์ครบ 10,000 บาท",
+       "desc": "แต่งบ้านใหม่รับปีใหม่ ช้อปเฟอร์นิเจอร์ที่ SB Design Square ครบ 10,000 บาท รับส่วนลด 1,000 บาท สาขาที่ร่วมรายการ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "lifestyle", "tags": ["เฟอร์นิเจอร์", "แต่งบ้าน"], "capacity": 200, "opens": -5, "days": 60, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/8158/1f692637fac1e6d2672c9f39afa64c857bd3df99.jpg"}
+    ]},
+    {"slug": "demo-downtown", "name": "ดาวน์ทาวน์ (DOWNTOWN.TH)", "campaigns": [
+      {"key": "downtown-800", "title": "ช้อปครบ 800 บาท รับคืน 800 คะแนน",
+       "desc": "DOWNTOWN Pop-up Store ชั้น G เดอะมอลล์ไลฟ์สโตร์ บางกะปิ ช้อปครบ 800 บาท รับคะแนนคืน 800 คะแนน สแกนใบเสร็จในแอป\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "fashion", "tags": ["สตรีทแวร์"], "capacity": 200, "opens": -3, "days": 20, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/8417/5fb05b71971863ea50151336e9c407983b565263.jpg"}
+    ]},
+    {"slug": "demo-beauty-buffet", "name": "บิวตี้ บุฟเฟ่ต์ (Beauty Buffet)", "campaigns": [
+      {"key": "bb-sunscreen", "title": "แลก 1 คะแนน รับสิทธิพิเศษ Beauty Buffet",
+       "desc": "สกินแคร์และกันแดดจาก Beauty Buffet แลกเพียง 1 คะแนนรับสิทธิพิเศษที่ร้าน\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "beauty", "tags": ["สกินแคร์", "กันแดด"], "capacity": 500, "opens": -8, "days": 50, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7962/c4d7451a54bba13815e1cf111bdb4fc96fa2fc67.jpg"}
+    ]},
+    {"slug": "demo-drpong", "name": "ด็อกเตอร์ปอง (Dr.PONG)", "campaigns": [
+      {"key": "drpong-1pt", "title": "แลก 1 คะแนน รับสิทธิพิเศษ Dr.PONG",
+       "desc": "สกินแคร์สูตรแพทย์จาก Dr.PONG แลก 1 คะแนนรับสิทธิพิเศษ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "beauty", "tags": ["สกินแคร์"], "capacity": 300, "opens": -8, "days": 50, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7963/ac64fe2f440e1223b0978234b66f95bdae368ec7.jpg"}
+    ]},
+    {"slug": "demo-found-found", "name": "ฟาวด์ แอนด์ ฟาวด์ (found & found)", "campaigns": [
+      {"key": "found-1pt", "title": "แลก 1 คะแนน รับสิทธิพิเศษ found & found",
+       "desc": "ช้อปเครื่องสำอางและของใช้ความงามที่ found & found แลก 1 คะแนนรับสิทธิพิเศษ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "beauty", "tags": ["เครื่องสำอาง"], "capacity": 300, "opens": -8, "days": 50, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7964/7d7ec27269049906f5bc719add3fac0838a68ca9.jpg"}
+    ]},
+    {"slug": "demo-harnn", "name": "หาญ (HARNN)", "campaigns": [
+      {"key": "harnn-1pt", "title": "แลก 1 คะแนน รับสิทธิพิเศษ HARNN",
+       "desc": "ผลิตภัณฑ์ดูแลผิวและสปากลิ่นหอมจากธรรมชาติของ HARNN แลก 1 คะแนนรับสิทธิพิเศษ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "beauty", "tags": ["สปา", "ของขวัญ"], "capacity": 200, "opens": -8, "days": 50, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7965/3a96d69676d92f28a694466df12989253519bf07.jpg"}
+    ]},
+    {"slug": "demo-yves-rocher", "name": "อีฟ โรเช (Yves Rocher)", "campaigns": [
+      {"key": "yves-1pt", "title": "แลก 1 คะแนน รับสิทธิพิเศษ Yves Rocher",
+       "desc": "บิวตี้จากพืชพรรณธรรมชาติของ Yves Rocher France แลก 1 คะแนนรับสิทธิพิเศษ\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "beauty", "tags": ["สกินแคร์"], "capacity": 200, "opens": -8, "days": 50, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7966/14ea1247592650e54a017fe9fd75eda389d1f904.jpg"}
+    ]},
+    {"slug": "demo-sixt", "name": "ซิกซ์ท์ (SIXT)", "campaigns": [
+      {"key": "sixt-70", "title": "เช่ารถทั่วไทยและทั่วโลก ลดสูงสุด 70%",
+       "desc": "เช่ารถกับ SIXT ทั้งในไทยและต่างประเทศ รับส่วนลดสูงสุด 70% จองผ่านลิงก์ในคูปอง\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "travel", "tags": ["เช่ารถ"], "capacity": 300, "opens": -15, "days": 60, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7782/57994b16cf74887f16d7299ef7fa0dce9a18c965.jpg"}
+    ]},
+    {"slug": "demo-avis", "name": "เอวิส (AVIS)", "campaigns": [
+      {"key": "avis-airport", "title": "รถรับส่งสนามบิน 1,500 บาท เช่ารถขับเองลด 150 บาท",
+       "desc": "Airport Transfer ด้วยรถ Executive EV Van หรือ Toyota Camry เที่ยวละ 1,500 บาท หรือเช่ารถขับเอง 2 วันขึ้นไปรับส่วนลด 150 บาทต่อวัน\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "travel", "tags": ["เช่ารถ", "สนามบิน"], "capacity": 200, "opens": -10, "days": 60, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7492/be797ef351c82955579642f4b789b594c6211b8c.png"}
+    ]},
+    {"slug": "demo-beneat", "name": "บีนีท (BeNeat)", "campaigns": [
+      {"key": "beneat-15", "title": "แม่บ้านทำความสะอาด ลดสูงสุด 15%",
+       "desc": "จองแม่บ้านทำความสะอาดออนไลน์ผ่าน BeNeat รับส่วนลดสูงสุด 15% ครบจบในแอปเดียว\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "lifestyle", "tags": ["บริการบ้าน"], "capacity": 300, "opens": -7, "days": 90, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/8362/9c48c3d4c6b55b79322faee57a6835b6e29f327b.png"}
+    ]},
+    {"slug": "demo-biccamera", "name": "บิ๊กคาเมร่า (BicCamera)", "campaigns": [
+      {"key": "bic-7", "title": "ช้อปที่ญี่ปุ่น ลดสูงสุด 7%",
+       "desc": "ช้อปเครื่องใช้ไฟฟ้า กล้อง เครื่องสำอางที่ห้าง BicCamera ทุกสาขาในญี่ปุ่น แสดงคูปองก่อนชำระเงิน รับส่วนลดสูงสุด 7% ใช้ร่วมกับ Tax Refund ได้\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "travel", "tags": ["ญี่ปุ่น", "ช้อปต่างประเทศ"], "capacity": 500, "opens": -30, "days": 120, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7714/7efc2a835f2d1376065f6f3989686ea56bb2a2f2.png"}
+    ]},
+    {"slug": "demo-iqiyi", "name": "ไอฉีอี้ (iQIYI)", "campaigns": [
+      {"key": "iqiyi-vip", "title": "รหัส Standard VIP 1 เดือน แลกเพียง 99 คะแนน",
+       "desc": "ดูซีรีส์และอนิเมะไม่สะดุดกับ iQIYI Standard VIP 1 เดือน มูลค่า 149 บาท แลกเพียง 99 คะแนน\nเงื่อนไข: รับรหัสในแอปหลังกดรับสิทธิ์ 1 รหัสต่อท่าน",
+       "category": "lifestyle", "tags": ["สตรีมมิ่ง", "ซีรีส์"], "capacity": 1000, "opens": -5, "days": 60, "mode": "instant",
+       "picture": "https://media-mapps.mcardmall.com/items/7385/26c5caf716728ac7f77518885961b0a69ba96ca5.jpg"}
+    ]},
+    {"slug": "demo-ram-hero-run", "name": "แรม ฮีโร่ รัน 2027 (RAM HERO RUN)", "campaigns": [
+      {"key": "ramrun-100", "title": "ค่าสมัครวิ่ง RAM HERO RUN 2027 ลด 100 บาท",
+       "desc": "งานวิ่ง RAM HERO RUN 2027 ที่สวนหลวง ร.9 ทุกระยะ 2.1 / 5 / 10.5 / 21 กม. รับส่วนลดค่าสมัคร 100 บาท\nเงื่อนไข: กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน",
+       "category": "lifestyle", "tags": ["งานวิ่ง", "สุขภาพ"], "capacity": 400, "opens": 3, "days": 30, "mode": "queue",
+       "picture": "https://media-mapps.mcardmall.com/items/8266/d4f7b75edc07ba6ffa92201419c28b773b00123e.png"}
     ]}
   ],
   "banners": [
-    {"title": "สตาร์บัคส์ ซื้อ 1 แถม 1 ทุกวันพุธ", "campaign": "starbucks-bogo",
-     "art": {"emoji": "☕", "headline": "Grande ซื้อ 1 แถม 1", "sub": "ทุกวันพุธ · สตาร์บัคส์", "colors": ["#00704A", "#1E3932"]}},
-    {"title": "เดอะมอลล์ Cash Coupon สูงสุด 800 บาท", "campaign": "mall-cash",
-     "art": {"emoji": "🛍️", "headline": "Cash Coupon สูงสุด 800.-", "sub": "ทุกศุกร์-อาทิตย์ · เดอะมอลล์ ไลฟ์สโตร์", "colors": ["#111111", "#C9A44C"]}},
-    {"title": "เอ็มเค ลด 100 บาท", "campaign": "mk-800",
-     "art": {"emoji": "🍲", "headline": "อิ่มทั้งครอบครัว ลด 100.-", "sub": "เมื่อทานครบ 800 บาท · เอ็มเค", "colors": ["#C8102E", "#7A0A1C"]}},
-    {"title": "เซ็นทารา ห้องพักลด 35%", "campaign": "centara-35",
-     "art": {"emoji": "🏖️", "headline": "เที่ยวทะเล ห้องพักลด 35%", "sub": "จองล่วงหน้า 14 วัน · เซ็นทารา", "colors": ["#0077C8", "#003A63"]}},
-    {"title": "เมเจอร์ ตั๋วหนัง 120 บาท", "campaign": "major-wed",
-     "art": {"emoji": "🎬", "headline": "ตั๋วหนัง 2D 120.-", "sub": "ทุกวันพุธ · เมเจอร์ ซีนีเพล็กซ์", "colors": ["#8A1538", "#2A0712"]}}
+    {"title": "The Great Happy New Year รับ Cash Coupon สูงสุด 7,600 บาท", "campaign": "mall-new-year", "picture": "https://media-mapps.mcardmall.com/assets/image-hero-banner/6f99ffd97030eb16504d32e02c168c87a9da9c98.jpg"},
+    {"title": "Big Thanks Big Bonus แจก Cash Coupon รวม 800 บาท", "campaign": "mall-big-thanks", "picture": "https://media-mapps.mcardmall.com/assets/image-hero-banner/bb270cb11bac47dae98858bc40fc2899f50a83e0.jpg"},
+    {"title": "สะสม-แลกคะแนนที่กูร์เมต์ อีทส์", "campaign": "geats-point", "picture": "https://media-mapps.mcardmall.com/assets/image-hero-banner/2a69fef446b7f1e7c7265284b067a62bb1d07f40.png"},
+    {"title": "ช้อปลุ้นรางวัลรวมกว่า 31 ล้านบาท", "campaign": "mall-31m", "picture": "https://media-mapps.mcardmall.com/assets/image-hero-banner/f14dfa0be66750464ae158740e77118e2bb70d94.jpg"},
+    {"title": "Happiness Headquarters", "campaign": "mall-happiness", "picture": "https://media-mapps.mcardmall.com/assets/image-hero-banner/b03752d20fed496050a128d49d30db6e2dcd2470.png"}
   ],
   "shelves": [
     {"title": "ยอดนิยม", "kind": "popular"},
-    {"title": "กินดื่มคุ้ม ๆ", "kind": "manual", "items": ["starbucks-bogo", "mk-800", "kfc-199", "bbq-free-beef", "fuji-sushi", "amazon-iced", "swensens-scoop"]},
+    {"title": "แลกคะแนนคุ้ม ๆ", "kind": "manual", "items": ["fd-bogo", "kofuku-30", "zen-temaki", "iqiyi-vip", "sixt-70", "avis-airport", "beneat-15"]},
+    {"title": "กินดื่มคุ้ม ๆ", "kind": "manual", "items": ["fd-bogo", "zen-temaki", "kofuku-30", "geats-point", "starbucks-bogo", "mk-800", "kfc-199", "fuji-sushi"]},
     {"title": "แนะนำสำหรับคุณ", "kind": "for_you"},
+    {"title": "สวยครบจบที่เดียว", "kind": "manual", "items": ["bb-sunscreen", "drpong-1pt", "found-1pt", "harnn-1pt", "yves-1pt", "watsons-100"]},
     {"title": "ใกล้หมดเวลา", "kind": "ending_soon"},
-    {"title": "ช้อปปิ้งและไลฟ์สไตล์", "kind": "manual", "items": ["mall-cash", "central-fashion", "gourmet-cash", "homepro-500", "watsons-100", "major-wed", "centara-35"]},
+    {"title": "ช้อปปิ้งและไลฟ์สไตล์", "kind": "manual", "items": ["mall-new-year", "mall-31m", "downtown-800", "sb-1000", "bic-7", "central-fashion", "homepro-500", "major-wed"]},
     {"title": "เร็วๆ นี้", "kind": "upcoming"}
   ]
 }

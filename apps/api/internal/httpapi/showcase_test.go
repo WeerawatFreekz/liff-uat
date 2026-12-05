@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
@@ -33,18 +34,14 @@ func TestShowcaseData(t *testing.T) {
 			if c.Capacity <= 0 || c.Days <= 0 || c.Opens+c.Days <= 0 || c.Title == "" || c.Desc == "" {
 				t.Errorf("%s: %+v", c.Key, c)
 			}
-			if _, err := showcaseFiles.ReadFile("showcase/img/" + c.Key + ".jpg"); err != nil {
-				t.Errorf("%s: no picture (run scripts/showcase_images.py)", c.Key)
-			}
+			checkShowcasePicture(t, c.Key, c.Key, c.Picture)
 		}
 	}
 	for i, b := range d.Banners {
 		if !keys[b.Campaign] {
 			t.Errorf("banner %q: no campaign %q", b.Title, b.Campaign)
 		}
-		if _, err := showcaseFiles.ReadFile(fmt.Sprintf("showcase/img/banner-%d.jpg", i+1)); err != nil {
-			t.Errorf("banner %d: no picture", i+1)
-		}
+		checkShowcasePicture(t, b.Title, fmt.Sprintf("banner-%d", i+1), b.Picture)
 	}
 	kinds := map[string]bool{"manual": true, "open_now": true, "upcoming": true, "ending_soon": true, "newest": true, "popular": true, "for_you": true}
 	for _, s := range d.Shelves {
@@ -56,5 +53,19 @@ func TestShowcaseData(t *testing.T) {
 				t.Errorf("shelf %q: no campaign %q", s.Title, k)
 			}
 		}
+	}
+}
+
+// Ours in img/, or an address on the one host pictures are downloaded from.
+func checkShowcasePicture(t *testing.T, what, name, url string) {
+	t.Helper()
+	if url != "" {
+		if !strings.HasPrefix(url, "https://"+showcasePictureHost+"/") {
+			t.Errorf("%s: picture %q not on %s", what, url, showcasePictureHost)
+		}
+		return
+	}
+	if _, err := showcaseFiles.ReadFile("showcase/img/" + name + ".jpg"); err != nil {
+		t.Errorf("%s: no picture %s.jpg (run scripts/showcase_images.py)", what, name)
 	}
 }

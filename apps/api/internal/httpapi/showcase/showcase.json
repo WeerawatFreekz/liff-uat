@@ -1,0 +1,139 @@
+{
+  "note": "Showcase data for UAT and sales demos: real brand names with offers we made up, never real promotions. Seeded by `api -seed-showcase`; pictures made by scripts/showcase_images.py from the `art` of each item.",
+  "shops": [
+    {"slug": "demo-starbucks", "name": "สตาร์บัคส์ (Starbucks)", "campaigns": [
+      {"key": "starbucks-bogo", "title": "ซื้อ 1 แถม 1 เครื่องดื่มขนาด Grande ทุกวันพุธ",
+       "desc": "ชวนเพื่อนมาจิบด้วยกัน สั่งเครื่องดื่มขนาด Grande 1 แก้ว รับฟรีอีก 1 แก้วในราคาเท่ากันหรือน้อยกว่า ใช้ได้ทุกวันพุธ ร่วมรายการทุกสาขาในกรุงเทพฯ\nเงื่อนไข: แสดงคูปองที่แคชเชียร์ก่อนชำระเงิน 1 สิทธิ์ต่อ 1 ใบเสร็จ ไม่ร่วมกับโปรโมชั่นอื่น",
+       "category": "drink", "tags": ["1 แถม 1"], "capacity": 500, "opens": -2, "days": 30, "mode": "instant",
+       "art": {"emoji": "☕", "headline": "ซื้อ 1 แถม 1", "sub": "เครื่องดื่ม Grande ทุกวันพุธ", "colors": ["#00704A", "#1E3932"]}}
+    ]},
+    {"slug": "demo-cafe-amazon", "name": "คาเฟ่ อเมซอน (Café Amazon)", "campaigns": [
+      {"key": "amazon-iced", "title": "ลด 15 บาท เมนูเย็นทุกแก้ว",
+       "desc": "คลายร้อนด้วยกาแฟเย็นและชาเย็นแก้วโปรด รับส่วนลด 15 บาททันทีเมื่อแสดงคูปอง ใช้ได้ที่ร้านในปั๊มและในห้างที่ร่วมรายการ\nเงื่อนไข: 1 คูปองต่อ 1 แก้ว ใช้ได้ภายใน 30 วันหลังรับสิทธิ์",
+       "category": "drink", "tags": [], "capacity": 1000, "opens": -5, "days": 45, "mode": "instant",
+       "art": {"emoji": "🧋", "headline": "ลด 15.-", "sub": "เมนูเย็นทุกแก้ว", "colors": ["#3E6B3A", "#1F3D1C"]}}
+    ]},
+    {"slug": "demo-chatramue", "name": "ชาตรามือ (ChaTraMue)", "campaigns": [
+      {"key": "chatramue-second", "title": "ชาไทยเย็น แก้วที่ 2 ลดครึ่งราคา",
+       "desc": "ชาไทยสูตรต้นตำรับ หอม เข้ม หวานมัน สั่ง 2 แก้ว แก้วที่ 2 ลด 50% ใช้ได้ทั้งหน้าร้านและเคาน์เตอร์ในห้าง\nเงื่อนไข: ส่วนลดคิดจากแก้วที่ราคาต่ำกว่า หมดเขตตามวันที่ระบุ",
+       "category": "drink", "tags": ["ชานม"], "capacity": 300, "opens": -20, "days": 21, "mode": "instant",
+       "art": {"emoji": "🥤", "headline": "แก้วที่ 2 ลด 50%", "sub": "ชาไทยเย็น", "colors": ["#E8711A", "#B5420E"]}}
+    ]},
+    {"slug": "demo-mk", "name": "เอ็มเค เรสโตรองต์ (MK Restaurants)", "campaigns": [
+      {"key": "mk-800", "title": "ลด 100 บาท เมื่อทานครบ 800 บาท",
+       "desc": "สุกี้ร้อน ๆ เป็ดย่างหอม ๆ อิ่มกันทั้งครอบครัว รับส่วนลด 100 บาทเมื่อยอดอาหารครบ 800 บาทต่อบิล ทานที่ร้านเท่านั้น\nเงื่อนไข: 1 สิทธิ์ต่อ 1 บิล ไม่ร่วมกับชุดเซ็ตราคาพิเศษ",
+       "category": "food", "tags": ["สุกี้"], "capacity": 400, "opens": -3, "days": 30, "mode": "queue",
+       "art": {"emoji": "🍲", "headline": "ลด 100.-", "sub": "เมื่อทานครบ 800 บาท", "colors": ["#C8102E", "#7A0A1C"]}}
+    ]},
+    {"slug": "demo-bbq-plaza", "name": "บาร์บีคิวพลาซ่า (Bar B Q Plaza)", "campaigns": [
+      {"key": "bbq-free-beef", "title": "ฟรี! เนื้อสไลซ์ 1 จาน เมื่อสั่งชุดใหญ่",
+       "desc": "ปิ้งย่างกับแก๊งเพื่อน สั่งชุดเซ็ตใหญ่สำหรับ 4 ท่านขึ้นไป รับเนื้อสไลซ์เพิ่มฟรี 1 จาน\nเงื่อนไข: สำหรับทานที่ร้าน 1 สิทธิ์ต่อโต๊ะ",
+       "category": "food", "tags": ["ปิ้งย่าง"], "capacity": 250, "opens": -1, "days": 14, "mode": "instant",
+       "art": {"emoji": "🥩", "headline": "เนื้อสไลซ์ฟรี", "sub": "เมื่อสั่งชุดใหญ่", "colors": ["#F2A900", "#B26B00"]}}
+    ]},
+    {"slug": "demo-kfc", "name": "เคเอฟซี (KFC)", "campaigns": [
+      {"key": "kfc-199", "title": "ชุดไก่ทอด 6 ชิ้น ราคาพิเศษ 199 บาท",
+       "desc": "ไก่ทอดสูตรต้นตำรับ กรอบนอกนุ่มใน 6 ชิ้น ในราคาพิเศษเพียง 199 บาท ทานที่ร้านหรือสั่งกลับบ้านได้\nเงื่อนไข: ไม่รวมเดลิเวอรี 1 คูปองต่อ 1 ชุด",
+       "category": "food", "tags": ["ไก่ทอด"], "capacity": 800, "opens": -7, "days": 30, "mode": "instant",
+       "art": {"emoji": "🍗", "headline": "6 ชิ้น 199.-", "sub": "ชุดไก่ทอดราคาพิเศษ", "colors": ["#E4002B", "#8E0019"]}}
+    ]},
+    {"slug": "demo-pizza-company", "name": "เดอะ พิซซ่า คอมปะนี (The Pizza Company)", "campaigns": [
+      {"key": "pizza-bogo", "title": "ซื้อพิซซ่าถาดใหญ่ แถมถาดกลาง 1 ถาด",
+       "desc": "เปิดตัวหน้าใหม่ประจำเดือน สั่งพิซซ่าถาดใหญ่หน้าใดก็ได้ แถมฟรีถาดกลางหน้าคลาสสิก 1 ถาด เริ่มเร็ว ๆ นี้ กดรับสิทธิ์ได้ตั้งแต่วันเปิด\nเงื่อนไข: ทานที่ร้านและรับเองที่ร้าน",
+       "category": "food", "tags": ["พิซซ่า"], "capacity": 600, "opens": 2, "days": 21, "mode": "queue",
+       "art": {"emoji": "🍕", "headline": "ใหญ่ แถม กลาง", "sub": "เริ่มเร็ว ๆ นี้", "colors": ["#00843D", "#C8102E"]}}
+    ]},
+    {"slug": "demo-fuji", "name": "ฟูจิ เรสเตอรองต์ (Fuji Restaurant)", "campaigns": [
+      {"key": "fuji-sushi", "title": "ลด 20% เมนูซูชิเซ็ต",
+       "desc": "ซูชิเซ็ตปลาสด ๆ คัดพิเศษจากเชฟ รับส่วนลด 20% ทุกเซ็ต ทานที่ร้านทุกสาขา\nเงื่อนไข: ไม่ร่วมกับบัตรสมาชิกส่วนลดอื่น",
+       "category": "food", "tags": ["ซูชิ", "อาหารญี่ปุ่น"], "capacity": 300, "opens": -10, "days": 40, "mode": "instant",
+       "art": {"emoji": "🍣", "headline": "ลด 20%", "sub": "ซูชิเซ็ต", "colors": ["#1B365D", "#0B1A30"]}}
+    ]},
+    {"slug": "demo-after-you", "name": "อาฟเตอร์ ยู (After You)", "campaigns": [
+      {"key": "afteryou-bingsu", "title": "บิงซูเมนูใหม่ ลด 50 บาท",
+       "desc": "เกล็ดน้ำแข็งนุ่มละมุนกับท็อปปิ้งผลไม้ตามฤดูกาล รับส่วนลด 50 บาทสำหรับบิงซูเมนูใหม่ ใกล้หมดเขตแล้ว\nเงื่อนไข: 1 สิทธิ์ต่อ 1 ถ้วย ทานที่ร้านเท่านั้น",
+       "category": "dessert", "tags": ["บิงซู"], "capacity": 200, "opens": -25, "days": 26, "mode": "instant",
+       "art": {"emoji": "🍧", "headline": "ลด 50.-", "sub": "บิงซูเมนูใหม่", "colors": ["#F7B5C4", "#C96A82"]}}
+    ]},
+    {"slug": "demo-swensens", "name": "สเวนเซ่นส์ (Swensen's)", "campaigns": [
+      {"key": "swensens-scoop", "title": "ไอศกรีมสกู๊ปที่ 2 ฟรี",
+       "desc": "สั่งไอศกรีม 1 สกู๊ป รับฟรีอีก 1 สกู๊ปรสชาติใดก็ได้ อร่อยเย็นชื่นใจทั้งครอบครัว\nเงื่อนไข: ไม่รวมรสชาติพรีเมียม 1 สิทธิ์ต่อ 1 บิล",
+       "category": "dessert", "tags": ["ไอศกรีม"], "capacity": 500, "opens": -4, "days": 30, "mode": "instant",
+       "art": {"emoji": "🍨", "headline": "สกู๊ปที่ 2 ฟรี", "sub": "ไอศกรีมทุกรสชาติ", "colors": ["#D71920", "#7D0C10"]}}
+    ]},
+    {"slug": "demo-gourmet-market", "name": "กูร์เมต์ มาร์เก็ต (Gourmet Market)", "campaigns": [
+      {"key": "gourmet-cash", "title": "คูปองเงินสด 100 บาท เมื่อช้อปครบ 1,500 บาท",
+       "desc": "ช้อปของสด ของแห้ง และของนำเข้าคุณภาพ รับคูปองเงินสด 100 บาทเมื่อยอดซื้อครบ 1,500 บาทต่อใบเสร็จ\nเงื่อนไข: ไม่รวมสินค้าควบคุม นม สูตรสำหรับเด็ก และบัตรของขวัญ",
+       "category": "other", "tags": ["ซูเปอร์มาร์เก็ต"], "capacity": 700, "opens": -6, "days": 30, "mode": "instant",
+       "art": {"emoji": "🛒", "headline": "รับ 100.-", "sub": "ช้อปครบ 1,500 บาท", "colors": ["#6D8B3A", "#2F4A16"]}}
+    ]},
+    {"slug": "demo-the-mall", "name": "เดอะมอลล์ ไลฟ์สโตร์ (The Mall Lifestore)", "campaigns": [
+      {"key": "mall-cash", "title": "รับ Cash Coupon สูงสุด 800 บาท ทุกศุกร์-อาทิตย์",
+       "desc": "ช้อปสนุกทั้งศูนย์ฯ ทุกวันศุกร์ถึงอาทิตย์ ยอดซื้อครบตามขั้น รับ Cash Coupon สะสมได้สูงสุด 800 บาท จำนวนจำกัด กดรับสิทธิ์ก่อนได้ก่อน\nเงื่อนไข: แลกได้ที่จุดบริการลูกค้า แสดงใบเสร็จวันเดียวกัน",
+       "category": "fashion", "tags": ["ห้างสรรพสินค้า"], "capacity": 300, "opens": -1, "days": 10, "mode": "queue",
+       "art": {"emoji": "🛍️", "headline": "Cash Coupon 800.-", "sub": "ทุกศุกร์-อาทิตย์", "colors": ["#111111", "#C9A44C"]}}
+    ]},
+    {"slug": "demo-central", "name": "เซ็นทรัล (Central Department Store)", "campaigns": [
+      {"key": "central-fashion", "title": "ลดเพิ่ม 10% แฟชั่นผู้หญิง",
+       "desc": "อัปเดตลุคใหม่รับซีซั่น เสื้อผ้า กระเป๋า รองเท้าผู้หญิง ลดเพิ่ม 10% จากราคาป้าย ทุกสาขาที่ร่วมรายการ\nเงื่อนไข: ไม่รวมสินค้าลดราคาพิเศษและแบรนด์ที่ไม่ร่วมรายการ",
+       "category": "fashion", "tags": ["เสื้อผ้า"], "capacity": 400, "opens": -8, "days": 20, "mode": "instant",
+       "art": {"emoji": "👗", "headline": "ลดเพิ่ม 10%", "sub": "แฟชั่นผู้หญิง", "colors": ["#B4975A", "#5C4A24"]}}
+    ]},
+    {"slug": "demo-homepro", "name": "โฮมโปร (HomePro)", "campaigns": [
+      {"key": "homepro-500", "title": "ลด 500 บาท เครื่องใช้ไฟฟ้า เมื่อซื้อครบ 5,000 บาท",
+       "desc": "แอร์ ตู้เย็น เครื่องซักผ้า ทีวี รับส่วนลด 500 บาทเมื่อซื้อเครื่องใช้ไฟฟ้าครบ 5,000 บาทต่อใบเสร็จ\nเงื่อนไข: ใช้ที่สาขาเท่านั้น ไม่รวมค่าติดตั้ง",
+       "category": "other", "tags": ["เครื่องใช้ไฟฟ้า"], "capacity": 300, "opens": -3, "days": 30, "mode": "instant",
+       "art": {"emoji": "🏠", "headline": "ลด 500.-", "sub": "เครื่องใช้ไฟฟ้า", "colors": ["#E3051B", "#1A1A1A"]}}
+    ]},
+    {"slug": "demo-thai-watsadu", "name": "ไทวัสดุ (Thai Watsadu)", "campaigns": [
+      {"key": "watsadu-paint", "title": "ลด 10% สีทาบ้านทุกยี่ห้อ",
+       "desc": "รีโนเวทบ้านใหม่ให้สดใส สีทาภายในและภายนอกทุกยี่ห้อ ลด 10% พร้อมบริการผสมสีฟรี\nเงื่อนไข: ไม่รวมสีสั่งพิเศษ ซื้อได้ไม่จำกัดจำนวน",
+       "category": "other", "tags": ["วัสดุก่อสร้าง"], "capacity": 250, "opens": 3, "days": 30, "mode": "instant",
+       "art": {"emoji": "🎨", "headline": "สีทาบ้าน ลด 10%", "sub": "เริ่มเร็ว ๆ นี้", "colors": ["#F7941D", "#2B3990"]}}
+    ]},
+    {"slug": "demo-major", "name": "เมเจอร์ ซีนีเพล็กซ์ (Major Cineplex)", "campaigns": [
+      {"key": "major-wed", "title": "ตั๋วหนัง 2D ราคาพิเศษ 120 บาท ทุกวันพุธ",
+       "desc": "ดูหนังใหม่ฉายวันแรกในราคาพิเศษ ที่นั่งปกติ ระบบ 2D ทุกเรื่อง ทุกวันพุธ\nเงื่อนไข: ไม่รวมโรงพิเศษและรอบพรีเมียร์ 1 คูปองต่อ 1 ที่นั่ง",
+       "category": "lifestyle", "tags": ["ดูหนัง"], "capacity": 600, "opens": -2, "days": 30, "mode": "instant",
+       "art": {"emoji": "🎬", "headline": "ตั๋วหนัง 120.-", "sub": "ทุกวันพุธ", "colors": ["#8A1538", "#2A0712"]}}
+    ]},
+    {"slug": "demo-sf", "name": "เอสเอฟ ซีเนม่า (SF Cinema)", "campaigns": [
+      {"key": "sf-combo", "title": "ป๊อปคอร์นคอมโบ ลด 30%",
+       "desc": "ป๊อปคอร์นถังใหญ่คู่น้ำอัดลม 2 แก้ว ลด 30% ดูหนังมันส์ขึ้นอีกเท่าตัว\nเงื่อนไข: เฉพาะคอมโบขนาดใหญ่ ใช้ได้ทุกรอบ",
+       "category": "lifestyle", "tags": ["ป๊อปคอร์น"], "capacity": 400, "opens": 5, "days": 30, "mode": "instant",
+       "art": {"emoji": "🍿", "headline": "คอมโบ ลด 30%", "sub": "เริ่มเร็ว ๆ นี้", "colors": ["#FFC20E", "#D2232A"]}}
+    ]},
+    {"slug": "demo-watsons", "name": "วัตสัน (Watsons)", "campaigns": [
+      {"key": "watsons-100", "title": "ซื้อครบ 599 บาท รับส่วนลด 100 บาท",
+       "desc": "สกินแคร์ เครื่องสำอาง และของใช้ส่วนตัว ช้อปครบ 599 บาทรับส่วนลดทันที 100 บาท\nเงื่อนไข: ไม่รวมยาและนมผง 1 สิทธิ์ต่อ 1 ใบเสร็จ",
+       "category": "beauty", "tags": ["สกินแคร์", "เครื่องสำอาง"], "capacity": 500, "opens": -9, "days": 30, "mode": "instant",
+       "art": {"emoji": "💄", "headline": "ลด 100.-", "sub": "ช้อปครบ 599 บาท", "colors": ["#00A0AF", "#00566E"]}}
+    ]},
+    {"slug": "demo-centara", "name": "เซ็นทารา (Centara Hotels & Resorts)", "campaigns": [
+      {"key": "centara-35", "title": "ห้องพักลด 35% จองล่วงหน้า 14 วัน",
+       "desc": "พักผ่อนริมทะเลหรือกลางเมือง รับส่วนลดห้องพัก 35% พร้อมอาหารเช้าสำหรับ 2 ท่าน เมื่อจองล่วงหน้าอย่างน้อย 14 วัน\nเงื่อนไข: เข้าพักได้ถึงสิ้นเดือนหน้า ไม่รวมช่วงวันหยุดยาว",
+       "category": "travel", "tags": ["โรงแรม", "ที่พัก"], "capacity": 150, "opens": -2, "days": 35, "mode": "queue",
+       "art": {"emoji": "🏖️", "headline": "ห้องพักลด 35%", "sub": "จองล่วงหน้า 14 วัน", "colors": ["#0077C8", "#003A63"]}}
+    ]}
+  ],
+  "banners": [
+    {"title": "สตาร์บัคส์ ซื้อ 1 แถม 1 ทุกวันพุธ", "campaign": "starbucks-bogo",
+     "art": {"emoji": "☕", "headline": "Grande ซื้อ 1 แถม 1", "sub": "ทุกวันพุธ · สตาร์บัคส์", "colors": ["#00704A", "#1E3932"]}},
+    {"title": "เดอะมอลล์ Cash Coupon สูงสุด 800 บาท", "campaign": "mall-cash",
+     "art": {"emoji": "🛍️", "headline": "Cash Coupon สูงสุด 800.-", "sub": "ทุกศุกร์-อาทิตย์ · เดอะมอลล์ ไลฟ์สโตร์", "colors": ["#111111", "#C9A44C"]}},
+    {"title": "เอ็มเค ลด 100 บาท", "campaign": "mk-800",
+     "art": {"emoji": "🍲", "headline": "อิ่มทั้งครอบครัว ลด 100.-", "sub": "เมื่อทานครบ 800 บาท · เอ็มเค", "colors": ["#C8102E", "#7A0A1C"]}},
+    {"title": "เซ็นทารา ห้องพักลด 35%", "campaign": "centara-35",
+     "art": {"emoji": "🏖️", "headline": "เที่ยวทะเล ห้องพักลด 35%", "sub": "จองล่วงหน้า 14 วัน · เซ็นทารา", "colors": ["#0077C8", "#003A63"]}},
+    {"title": "เมเจอร์ ตั๋วหนัง 120 บาท", "campaign": "major-wed",
+     "art": {"emoji": "🎬", "headline": "ตั๋วหนัง 2D 120.-", "sub": "ทุกวันพุธ · เมเจอร์ ซีนีเพล็กซ์", "colors": ["#8A1538", "#2A0712"]}}
+  ],
+  "shelves": [
+    {"title": "ยอดนิยม", "kind": "popular"},
+    {"title": "กินดื่มคุ้ม ๆ", "kind": "manual", "items": ["starbucks-bogo", "mk-800", "kfc-199", "bbq-free-beef", "fuji-sushi", "amazon-iced", "swensens-scoop"]},
+    {"title": "แนะนำสำหรับคุณ", "kind": "for_you"},
+    {"title": "ใกล้หมดเวลา", "kind": "ending_soon"},
+    {"title": "ช้อปปิ้งและไลฟ์สไตล์", "kind": "manual", "items": ["mall-cash", "central-fashion", "gourmet-cash", "homepro-500", "watsons-100", "major-wed", "centara-35"]},
+    {"title": "เร็วๆ นี้", "kind": "upcoming"}
+  ]
+}

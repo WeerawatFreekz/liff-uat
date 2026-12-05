@@ -90,6 +90,9 @@ function fmtCountdown(ms) {
 }
 
 function safeImage(url) {
+  // On a developer's machine (no picture bucket) the showcase keeps its
+  // pictures in the page itself; a built app shows https pictures only.
+  if (import.meta.env.DEV && typeof url === 'string' && url.startsWith('data:image/jpeg;base64,')) return url;
   try {
     return new URL(url).protocol === 'https:' ? url : null;
   } catch {

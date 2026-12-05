@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/config"
@@ -32,5 +35,45 @@ func demoCLI(remove bool) error {
 	} else {
 		fmt.Printf("%d demo campaigns ready; search finds them within a minute (meaning search after the worker embeds them)\n", n)
 	}
+	return nil
+}
+
+// showcaseCLI deletes every campaign, banner and shelf, then fills the
+// Homepage with the showcase (see httpapi.SeedShowcase). It says what it
+// will delete and goes on only when "DELETE" is typed: run it with a
+// terminal (docker compose exec api /app/api -seed-showcase).
+func showcaseCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	c, err := httpapi.CountForShowcase(ctx, db)
+	if err != nil {
+		return err
+	}
+	store := imageStore(cfg)
+	where := "kept in the pages (no picture bucket set)"
+	if store != nil {
+		where = "uploaded to " + cfg.ImageURL
+	}
+	fmt.Printf("This deletes ALL %d campaigns (with their claims and codes), %d banners and %d shelves,\n", c.Campaigns, c.Banners, c.Shelves)
+	fmt.Printf("then adds the showcase shops, campaigns, banners and shelves. Pictures: %s.\n", where)
+	fmt.Print(`Type DELETE to go on: `)
+	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	if strings.TrimSpace(answer) != "DELETE" {
+		return fmt.Errorf("nothing changed")
+	}
+	n, err := httpapi.SeedShowcase(ctx, db, store)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d campaigns ready, with banners and shelves; search finds them within a minute\n", n)
 	return nil
 }

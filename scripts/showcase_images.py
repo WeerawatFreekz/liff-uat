@@ -1,0 +1,118 @@
+"""Pictures for the showcase data (apps/api/internal/httpapi/showcase).
+
+Each campaign and banner in showcase.json has an `art`: an emoji, a headline,
+a line under it and two colours. They are drawn as HTML and photographed by
+headless Chrome (Thai text is laid out by the browser, so vowels and tone
+marks sit right), then saved as JPEG next to showcase.json in img/.
+
+Run from the repository root after changing showcase.json:
+
+    python scripts/showcase_images.py
+
+Original graphics only: no brand logos, no pictures taken from other sites.
+"""
+
+import html
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "apps/api/internal/httpapi/showcase"
+OUT = DATA / "img"
+
+CHROME = [
+    os.environ.get("CHROME", ""),
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+]
+
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;width:{w}px;height:{h}px;overflow:hidden}}
+body{{background:linear-gradient(135deg,{c1} 0%,{c2} 100%);font-family:"Leelawadee UI","Noto Sans Thai","Tahoma",sans-serif;color:#fff;position:relative}}
+.ring{{position:absolute;border-radius:50%;background:rgba(255,255,255,.07)}}
+.r1{{width:{r1}px;height:{r1}px;right:-{o1}px;top:-{o1}px}}
+.r2{{width:{r2}px;height:{r2}px;left:-{o2}px;bottom:-{o2}px}}
+.wrap{{position:absolute;inset:0;display:flex;align-items:center;gap:{gap}px;padding:0 {pad}px}}
+.emoji{{flex:0 0 auto;width:{e}px;height:{e}px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:{ef}px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}}
+.text{{min-width:0}}
+.shop{{font-size:{sf}px;font-weight:600;opacity:.88;letter-spacing:.3px}}
+.head{{font-size:{hf}px;font-weight:800;line-height:1.15;margin:{hm}px 0;text-shadow:0 3px 14px rgba(0,0,0,.25)}}
+.sub{{display:inline-block;font-size:{bf}px;font-weight:600;background:rgba(0,0,0,.22);padding:{bp}px {bp2}px;border-radius:999px}}
+.tag{{position:absolute;right:{tr}px;bottom:{tb}px;font-size:{tf}px;opacity:.6}}
+</style></head><body>
+<div class="ring r1"></div><div class="ring r2"></div>
+<div class="wrap"><div class="emoji">{emoji}</div>
+<div class="text"><div class="shop">{shop}</div><div class="head">{head}</div><div class="sub">{sub}</div></div></div>
+<div class="tag">ภาพตัวอย่าง</div>
+</body></html>"""
+
+
+def chrome():
+    for c in CHROME:
+        if c and Path(c).exists():
+            return c
+    sys.exit("Chrome or Edge not found: set CHROME to its path")
+
+
+def page(art, shop, w, h):
+    banner = w / h >= 1.9
+    s = h / 600 if banner else h / 800
+    return PAGE.format(
+        w=w, h=h, c1=art["colors"][0], c2=art["colors"][1],
+        r1=int(520 * s), o1=int(160 * s), r2=int(380 * s), o2=int(140 * s),
+        # Coupon pictures are seen small (a card on a phone): big words.
+        gap=int(48 * s if banner else 40 * s), pad=int(90 * s if banner else 100 * s),
+        e=int(220 * s if banner else 230 * s), ef=int(130 * s if banner else 140 * s),
+        sf=int(30 * s if banner else 40 * s), hf=int(74 * s if banner else 112 * s), hm=int(14 * s),
+        bf=int(30 * s if banner else 44 * s), bp=int(8 * s if banner else 10 * s), bp2=int(22 * s if banner else 26 * s),
+        tr=int(28 * s), tb=int(20 * s), tf=int(20 * s),
+        emoji=html.escape(art["emoji"]), shop=html.escape(shop),
+        head=html.escape(art["headline"]), sub=html.escape(art["sub"]),
+    )
+
+
+def shoot(exe, tmp, name, markup, w, h):
+    src = tmp / (name + ".html")
+    png = tmp / (name + ".png")
+    src.write_text(markup, encoding="utf-8")
+    subprocess.run(
+        [exe, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+         f"--window-size={w},{h}", f"--screenshot={png}", src.as_uri()],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
+    )
+    Image.open(png).convert("RGB").crop((0, 0, w, h)).save(OUT / (name + ".jpg"), "JPEG", quality=84, optimize=True)
+
+
+def main():
+    data = json.loads((DATA / "showcase.json").read_text(encoding="utf-8"))
+    exe = chrome()
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir(parents=True)
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        names = {}
+        for shop in data["shops"]:
+            short = shop["name"].split(" (")[0]
+            for c in shop["campaigns"]:
+                names[c["key"]] = short
+                shoot(exe, tmp, c["key"], page(c["art"], short, 1200, 800), 1200, 800)
+        for i, b in enumerate(data["banners"]):
+            shoot(exe, tmp, f"banner-{i + 1}", page(b["art"], "", 1200, 600), 1200, 600)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(len(list(OUT.glob("*.jpg"))), "pictures in", OUT)
+
+
+if __name__ == "__main__":
+    main()

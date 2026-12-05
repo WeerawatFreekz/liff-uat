@@ -19,6 +19,7 @@ type Doc struct {
 
 	title, desc, shop, tags string   // normalized
 	fz                      []string // letter pairs of title + shop + tags, in order
+	shown, all              string   // compact title+shop+tags; every text with its spaces
 }
 
 // Snapshot is everything a search needs, rebuilt every few seconds.
@@ -27,6 +28,7 @@ type Snapshot struct {
 	synonyms [][]string                // normalized groups
 	clicks   map[string]map[string]int // search text -> campaign -> clicks
 	byID     map[string]*Doc
+	vocab    []vocabWord // words to correct typos towards
 }
 
 // Categories and the words that point at them (the admin form's list).
@@ -51,6 +53,8 @@ func NewSnapshot(docs []*Doc, synonyms [][]string, clicks map[string]map[string]
 		d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
 		d.tags = Normalize(strings.Join(d.Tags, " "))
 		d.fz = pairSeq(d.title + " " + d.shop + " " + d.tags)
+		d.shown = compact(d.title + d.shop + d.tags)
+		d.all = d.title + " " + d.shop + " " + d.tags + " " + d.desc
 		s.byID[d.ID] = d
 	}
 	for _, g := range synonyms {
@@ -67,6 +71,7 @@ func NewSnapshot(docs []*Doc, synonyms [][]string, clicks map[string]map[string]
 	if s.clicks == nil {
 		s.clicks = map[string]map[string]int{}
 	}
+	s.vocab = buildVocab(docs, s.synonyms)
 	return s
 }
 

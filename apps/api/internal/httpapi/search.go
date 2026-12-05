@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -166,12 +167,21 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	}
 	personal := s.personal(ctx, sess.UserID, snap)
 
-	query := search.Query{Text: q, Category: category, Phase: phase, Personal: personal}
+	// A short text that finds nothing as typed and looks like a slip of
+	// the finger ("กาปฟ") is searched as the word it most likely meant.
+	text, fixed := q, ""
+	if f, ok := snap.Correct(q); ok {
+		text, fixed = f, f
+	}
+	query := search.Query{Text: text, Category: category, Phase: phase, Personal: personal}
 	if q != "" {
-		query.Hint = s.interpret(ctx, q)
-		query.Vector = s.queryVector(ctx, q)
+		query.Hint = s.interpret(ctx, text)
+		query.Vector = s.queryVector(ctx, text)
 	}
 	res := snap.Search(query)
+	if res.Keyboard == "" {
+		res.Keyboard = fixed // shown as "ค้นหาเป็น …"
+	}
 	out := searchOut{Query: q, Keyboard: res.Keyboard, Words: res.Words, Items: []homeCard{}}
 	if out.Words == nil {
 		out.Words = []string{}
@@ -334,9 +344,14 @@ func (s *Server) searchSuggest(w http.ResponseWriter, r *http.Request) {
 		// Letters only (fast while typing), and only campaigns whose title,
 		// shop or tags hold what was typed: two letters are inside many
 		// descriptions ("นว" in "จำนวน").
-		res := snap.Search(search.Query{Text: q, Limit: 20})
+		text := q
+		if f, ok := snap.Correct(q); ok {
+			text = f // a typo: suggest the word it most likely meant first
+			out.Queries = append([]string{f}, slices.DeleteFunc(out.Queries, func(x string) bool { return x == f })...)
+		}
+		res := snap.Search(search.Query{Text: text, Limit: 20})
 		for _, h := range res.Hits {
-			if len(out.Campaigns) == 5 || !h.Doc.Shows(q) {
+			if len(out.Campaigns) == 5 || !h.Doc.Shows(text) {
 				continue
 			}
 			out.Campaigns = append(out.Campaigns, suggestCampaign{h.Doc.ID, h.Doc.Title, h.Doc.Shop})

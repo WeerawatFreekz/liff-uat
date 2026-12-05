@@ -223,9 +223,7 @@ Admin อัปโหลดรูปแคมเปญ / แบนเนอร�
    cd /opt/platform
    read -rsp "R2 Access Key ID: " A; echo; read -rsp "R2 Secret: " S; echo
    sed -i '/^R2_ACCESS_KEY_ID=/d;/^R2_SECRET_ACCESS_KEY=/d' .env
-   printf 'R2_ACCESS_KEY_ID=%s
-R2_SECRET_ACCESS_KEY=%s
-' "$A" "$S" >> .env; unset A S
+   printf 'R2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\n' "$A" "$S" >> .env; unset A S
    cat >> .env <<'X'
    R2_ACCOUNT_ID=<Account ID ใน URL ของ dashboard>
    R2_BUCKET=sluxpop-img-uat
@@ -263,22 +261,41 @@ docker compose up -d api worker
 docker compose logs --tail 20 worker | grep -i embed   # ต้องเห็น "campaigns embedded"
 ```
 
-**2. ให้ Typhoon อ่านประโยคยาว (เช่น "อยากผ่อนคลายหลังเลิกงาน"):**
+**2. ให้โมเดลภาษาอ่านประโยคยาว (เช่น "ชาบูที่ไม่ใช่บุฟเฟ่ต์", "กาแฟหรือชา"):**
+- ใช้ได้กับ API แบบ OpenAI-compatible ทุกเจ้า หรือโมเดลที่รันบนเครื่องเอง (Ollama, vLLM, llama.cpp)
 - ระบบส่งไปเฉพาะข้อความที่พิมพ์ค้น ไม่ส่งตัวตนลูกค้า
-- Typhoon แจ้งว่าเก็บข้อมูลการใช้งานไปปรับปรุงโมเดล ต้องเขียนเรื่องนี้ไว้ในนโยบายความเป็นส่วนตัวด้วย
+- ถ้าใช้ Typhoon: Typhoon แจ้งว่าเก็บข้อมูลการใช้งานไปปรับปรุงโมเดล ต้องเขียนเรื่องนี้ไว้ในนโยบายความเป็นส่วนตัวด้วย
+
+แบบ API (Typhoon) ใส่แค่ key:
 
 ```bash
 cd /opt/platform
-read -rsp "Typhoon API key: " K; echo
-sed -i '/^TYPHOON_API_KEY=/d' .env && printf 'TYPHOON_API_KEY=%s
-' "$K" >> .env; unset K
+read -rsp "API key: " K; echo
+sed -i '/^LLM_API_KEY=/d' .env && printf 'LLM_API_KEY=%s\n' "$K" >> .env; unset K
 docker compose up -d api
-docker compose logs --tail 20 api | grep -i "search:"   # ต้องเห็น "long texts read by Typhoon"
+docker compose logs --tail 20 api | grep -i "search:"   # ต้องเห็น "long texts read by a language model"
 ```
 
-**ปิดทั้งสองส่วน:** ลบ `EMBED_URL` / `TYPHOON_API_KEY` ออกจาก .env แล้วรัน `docker compose up -d api worker`
+เจ้าอื่น: เพิ่ม `LLM_URL=https://.../v1` และ `LLM_MODEL=...` ใน .env ด้วย
+
+แบบรันบนเครื่องเอง (ไม่ต้องมี key): เช่น Ollama ที่ฟังพอร์ต 11434 บนเครื่องนี้ (ต้องตั้ง `OLLAMA_HOST=0.0.0.0` ให้ container เรียกถึง)
+
+```bash
+cd /opt/platform
+sed -i '/^LLM_URL=/d;/^LLM_MODEL=/d;/^LLM_API_KEY=/d' .env
+echo 'LLM_URL=http://host.docker.internal:11434/v1' >> .env
+echo 'LLM_MODEL=qwen2.5:7b-instruct' >> .env
+docker compose up -d api
+```
+
+- โมเดลบนเครื่องกิน RAM/CPU (7B ประมาณ 5 GB) เครื่องนี้ใช้ร่วมกับระบบอื่น ตรวจ `free -h` ก่อน
+- คำตอบเก็บ cache 7 วันต่อข้อความ+โมเดล เปลี่ยนโมเดลแล้วจะถามใหม่เอง
+- ดูจำนวนครั้งที่เรียก, tokens, เวลา, ล้มเหลว ได้ที่หน้า "การค้นหา" ใน Admin
+- ชื่อเดิม `TYPHOON_API_KEY` / `TYPHOON_MODEL` ยังใช้ได้ (อ่านเมื่อไม่มีค่า `LLM_*`)
+
+**ปิดทั้งสองส่วน:** ลบ `EMBED_URL` / `LLM_URL` / `LLM_API_KEY` / `TYPHOON_API_KEY` ออกจาก .env แล้วรัน `docker compose up -d api worker`
 - การค้นหายังทำงานต่อได้ เหลือแค่การค้นแบบตัวอักษร
-- ถ้า Typhoon ล่มหรือเกินโควตา (ฟรี 200 ครั้ง/นาที) ระบบจะค้นแบบปกติให้อัตโนมัติ
+- ถ้าโมเดลล่ม ช้าเกิน 4 วินาที หรือเกินโควตา (ระบบจำกัดไว้ 150 ครั้ง/นาที) ระบบจะค้นแบบปกติให้อัตโนมัติ
 
 ## อัปเดตเวอร์ชัน
 

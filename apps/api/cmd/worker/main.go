@@ -59,6 +59,8 @@ func run(log *slog.Logger) error {
 		go (&search.EmbedJob{DB: db, Embed: emb, Log: log}).Run(ctx)
 		log.Info("embedding campaigns", "model", cfg.EmbedModel)
 	}
+	// Old search statistics are deleted once a day.
+	go (&search.RetentionJob{DB: db, Log: log}).Run(ctx)
 	(&queue.Processor{Q: &queue.Queue{R: rdb}, DB: db, Log: log, Owner: owner}).Run(ctx)
 	log.Info("worker shutting down")
 	return nil

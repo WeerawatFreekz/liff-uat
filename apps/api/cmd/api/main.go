@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -147,10 +148,9 @@ func run(log *slog.Logger) error {
 		Images:      imageStore(cfg),
 		Embed:       embedder(cfg),
 	}
-	if cfg.TyphoonKey != "" {
-		api.Interpreter = &search.Interpreter{URL: cfg.TyphoonURL, Key: cfg.TyphoonKey, Model: cfg.TyphoonModel,
-			Client: &http.Client{Timeout: 5 * time.Second}}
-		log.Info("search: long texts read by Typhoon", "model", cfg.TyphoonModel)
+	if llm := interpreter(cfg); llm != nil {
+		api.Interpreter = llm
+		log.Info("search: long texts read by a language model", "host", urlHost(llm.URL), "model", llm.Model)
 	}
 	if api.Embed != nil {
 		log.Info("search: by meaning", "model", cfg.EmbedModel)
@@ -219,6 +219,27 @@ func probe() int {
 }
 
 // embedder: the embeddings service for search by meaning; nil = off.
+// interpreter: the language model for long search texts. A key alone means
+// Typhoon's hosted API; LLM_URL alone (no key) means a model on our own
+// machines. Neither: off.
+func interpreter(cfg config.Config) *search.Interpreter {
+	url := cfg.LLMURL
+	if url == "" && cfg.LLMKey != "" {
+		url = "https://api.opentyphoon.ai/v1"
+	}
+	if url == "" {
+		return nil
+	}
+	return &search.Interpreter{URL: url, Key: cfg.LLMKey, Model: cfg.LLMModel, Client: &http.Client{Timeout: 5 * time.Second}}
+}
+
+func urlHost(raw string) string {
+	if u, err := neturl.Parse(raw); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
 func embedder(cfg config.Config) *search.Embedder {
 	if cfg.EmbedURL == "" {
 		return nil

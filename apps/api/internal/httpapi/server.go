@@ -38,11 +38,12 @@ type Server struct {
 	AdminIssuer  string              // name shown in the authenticator app
 	Images       *images.Store       // image uploads; nil = off (admins paste image links)
 	Embed        *search.Embedder    // search by meaning; nil = off
-	Interpreter  *search.Interpreter // Typhoon reads long search texts; nil = off
+	Interpreter  *search.Interpreter // a language model reads long search texts; nil = off
 
 	campaigns rowCache
 	home      homeCache
 	search    searchCache
+	llmFlight flight // one language-model call per search text at a time
 }
 
 func (s *Server) Routes() http.Handler {

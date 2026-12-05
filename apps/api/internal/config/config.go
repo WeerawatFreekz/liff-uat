@@ -46,9 +46,11 @@ type Config struct {
 	// Search by meaning: any OpenAI-style embeddings service on our network
 	// (BGE-M3). Off when EMBED_URL is empty.
 	EmbedURL, EmbedModel string
-	// Long search texts are read by Typhoon first (OpenAI-style chat API).
-	// Off when TYPHOON_API_KEY is empty.
-	TyphoonURL, TyphoonKey, TyphoonModel string
+	// Long search texts are read by a language model first, through any
+	// OpenAI-style chat API: Typhoon (default), another hosted API, or a model
+	// on our own machines (LLM_URL without a key). Off when neither a key nor
+	// LLM_URL is set. TYPHOON_* still work for older .env files.
+	LLMURL, LLMKey, LLMModel string
 
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
@@ -84,9 +86,9 @@ func Load() (Config, error) {
 		ImageURL:          strings.TrimRight(os.Getenv("IMAGE_PUBLIC_URL"), "/"),
 		EmbedURL:          strings.TrimRight(os.Getenv("EMBED_URL"), "/"),
 		EmbedModel:        getenv("EMBED_MODEL", "BAAI/bge-m3"),
-		TyphoonURL:        strings.TrimRight(getenv("TYPHOON_URL", "https://api.opentyphoon.ai/v1"), "/"),
-		TyphoonKey:        os.Getenv("TYPHOON_API_KEY"),
-		TyphoonModel:      getenv("TYPHOON_MODEL", "typhoon-v2.5-30b-a3b-instruct"),
+		LLMURL:            strings.TrimRight(getenv("LLM_URL", os.Getenv("TYPHOON_URL")), "/"),
+		LLMKey:            getenv("LLM_API_KEY", os.Getenv("TYPHOON_API_KEY")),
+		LLMModel:          getenv("LLM_MODEL", getenv("TYPHOON_MODEL", "typhoon-v2.5-30b-a3b-instruct")),
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {

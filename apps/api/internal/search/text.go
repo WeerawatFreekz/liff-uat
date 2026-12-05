@@ -25,9 +25,31 @@ import (
 func Normalize(s string) string {
 	s = strings.ReplaceAll(s, "ํา", "ำ") // ํ + า = ำ
 	s = strings.ToLower(s)
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool {
 		return unicode.IsSpace(r) || r == '​' // zero-width space, common in pasted Thai
 	}), " ")
+	return squeeze(s)
+}
+
+// squeeze: a letter typed three times or more for emphasis counts once
+// ("ถูกกก" -> "ถูก", "นวดดดด" -> "นวด"). Twice stays ("coffee"), and digits
+// stay ("555", "1000").
+func squeeze(s string) string {
+	var b strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		j := i
+		for j < len(rs) && rs[j] == rs[i] {
+			j++
+		}
+		if j-i >= 3 && (unicode.IsLetter(rs[i]) || unicode.Is(unicode.Mn, rs[i])) {
+			b.WriteRune(rs[i])
+		} else {
+			b.WriteString(string(rs[i:j]))
+		}
+		i = j
+	}
+	return b.String()
 }
 
 // compact drops the spaces: Thai words are matched letter by letter.
@@ -52,7 +74,7 @@ var kedmanee = map[rune]rune{
 // itself finds nothing.
 func FromEnglishKeyboard(raw string) (string, bool) {
 	var b strings.Builder
-	thai := 0
+	thai, letters, keys := 0, 0, 0
 	for _, r := range raw {
 		if r == ' ' {
 			b.WriteRune(r)
@@ -62,10 +84,16 @@ func FromEnglishKeyboard(raw string) (string, bool) {
 		if !found {
 			return "", false
 		}
+		keys++
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			letters++
+		}
 		if t >= 'ก' && t <= 'ฮ' {
 			thai++
 		}
 		b.WriteRune(t)
 	}
-	return Normalize(b.String()), thai > 0 && thai*2 >= utf8.RuneCountInString(compact(raw))
+	// Mostly letters: signs and digits alone ("' OR 1=1 --", "50%") are what
+	// they look like, not Thai typed on the wrong keyboard.
+	return Normalize(b.String()), thai > 0 && thai*2 >= utf8.RuneCountInString(compact(raw)) && letters*2 >= keys
 }

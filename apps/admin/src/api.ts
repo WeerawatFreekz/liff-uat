@@ -157,9 +157,36 @@ export interface HomeStat {
   clicks: number;
 }
 
+export type SynonymKind = 'same' | 'related';
 export interface SynonymGroup {
   id: string;
   words: string[];
+  kind: SynonymKind; // same: names of one thing · related: goes together, ranks below
+}
+export interface SearchRefine {
+  prev: string; // searched, found nothing
+  next: string; // searched right after
+  times: number;
+  found: number; // of those, next found something
+}
+export interface SearchFunnel {
+  searches: number;
+  found: number;
+  clicked: number;
+  claimed: number;
+}
+export interface SearchHealth {
+  day: string;
+  searches: number;
+  llmCalls: number;
+  llmCached: number;
+  llmFailed: number;
+  llmLimited: number;
+  llmTokens: number;
+  searchP50: number; // ms
+  searchP95: number;
+  llmP50: number;
+  llmP95: number;
 }
 export interface SearchStat {
   query: string;
@@ -171,8 +198,12 @@ export interface SearchAdminData {
   synonyms: SynonymGroup[];
   top: SearchStat[];
   zero: SearchStat[];
+  refines: SearchRefine[];
+  funnel: SearchFunnel;
+  health: SearchHealth[]; // today, yesterday
   meaning: boolean; // search by meaning (embeddings) is on
-  typhoon: boolean; // long texts are read by Typhoon
+  typhoon: boolean; // long texts are read by a language model
+  llm: string; // which: host · model
 }
 
 export interface Me {
@@ -220,8 +251,8 @@ export const api = {
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
   search: () => call<SearchAdminData>('GET', '/search'),
-  saveSynonyms: (id: string | null, words: string[]) =>
-    call<SynonymGroup>(id ? 'PATCH' : 'POST', id ? `/search/synonyms/${id}` : '/search/synonyms', { words }),
+  saveSynonyms: (id: string | null, words: string[], kind: SynonymKind) =>
+    call<SynonymGroup>(id ? 'PATCH' : 'POST', id ? `/search/synonyms/${id}` : '/search/synonyms', { words, kind }),
   deleteSynonyms: (id: string) => call<{ ok: boolean }>('DELETE', `/search/synonyms/${id}`),
   homeStats: (id: string, days: number) => call<HomeStat[]>('GET', `/home/stats/${id}?days=${days}`),
 };

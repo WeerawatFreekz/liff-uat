@@ -92,8 +92,8 @@ func gapCost(r rune) float64 {
 }
 
 // typoDistance: weighted edit distance from q to w (swaps of two letters
-// cost 0.5). With inside, q may match any part of w and the part is returned.
-func typoDistance(q, w []rune, inside bool) (float64, string) {
+// cost 0.5). With inside, q may match any part of w: the part is w[start:end].
+func typoDistance(q, w []rune, inside bool) (cost float64, start, end int) {
 	m, n := len(q), len(w)
 	prev2 := make([]float64, n+1)
 	prev := make([]float64, n+1)
@@ -133,7 +133,7 @@ func typoDistance(q, w []rune, inside bool) (float64, string) {
 		startPrev2, startPrev, startCur = startPrev, startCur, startPrev2
 	}
 	if !inside {
-		return prev[n], string(w)
+		return prev[n], 0, n
 	}
 	best, end := prev[0], 0
 	for j := 1; j <= n; j++ {
@@ -144,7 +144,7 @@ func typoDistance(q, w []rune, inside bool) (float64, string) {
 			best, end = prev[j], j
 		}
 	}
-	return best, string(w[startPrev[end]:end])
+	return best, startPrev[end], end
 }
 
 func baseLen(rs []rune) int {
@@ -250,13 +250,17 @@ func (s *Snapshot) Correct(raw string) (string, bool) {
 	changed := false
 	for i, w := range words {
 		limit := allowedTypo(baseLen([]rune(compact(w))))
+		wholeOnly := false
 		switch s.known(w) {
 		case 2:
 			continue
 		case 1:
-			limit = min(limit, 0.5) // only a clear one-key slip
+			// Some description has it ("น้องหมา" holds "หมา"): it may be a
+			// real word. Only a clear one-key slip of a known whole word
+			// (a synonym, category or tag) is corrected.
+			limit, wholeOnly = min(limit, 0.5), true
 		}
-		if fix := s.closest(w, limit); fix != "" {
+		if fix := s.closest(w, limit, wholeOnly); fix != "" {
 			words[i], changed = fix, true
 		}
 	}
@@ -268,7 +272,7 @@ func (s *Snapshot) Correct(raw string) (string, bool) {
 
 // closest: the vocabulary word (or part of a title) nearest to w within the
 // typo allowance; ties go to whole words, then to what more campaigns use.
-func (s *Snapshot) closest(w string, limit float64) string {
+func (s *Snapshot) closest(w string, limit float64, wholeOnly bool) string {
 	q := []rune(compact(w))
 	n := baseLen(q)
 	if limit == 0 {
@@ -282,13 +286,31 @@ func (s *Snapshot) closest(w string, limit float64) string {
 	var best []cand
 	bestCost := limit + 0.001
 	for _, v := range s.vocab {
+		if wholeOnly && !v.trusted {
+			continue
+		}
 		vb := baseLen(v.runes)
 		if vb+1 < n || (v.trusted && vb > n+2) {
 			continue
 		}
-		cost, text := typoDistance(q, v.runes, !v.trusted)
-		if baseLen([]rune(text)) < n-1 {
+		cost, from, to := typoDistance(q, v.runes, !v.trusted)
+		text := string(v.runes[from:to])
+		if baseLen(v.runes[from:to]) < n-1 {
 			continue // too little of it matched
+		}
+		// A piece of a longer title word: Thai has no spaces, so a piece
+		// may be no word at all ("ไอรอน" must not become "อร้อน"). The
+		// start or end of the word: up to one full mistake; the middle:
+		// only a one-key slip.
+		if !v.trusted && (from > 0 || to < len(v.runes)) {
+			switch {
+			case from == 0 || to == len(v.runes):
+				if cost > 1.0 {
+					continue
+				}
+			case cost > 0.6:
+				continue
+			}
 		}
 		switch {
 		case cost < bestCost-0.001:

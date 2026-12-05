@@ -71,11 +71,19 @@ services:
       IMAGE_PUBLIC_URL: ${IMAGE_PUBLIC_URL:-}
       EMBED_URL: ${EMBED_URL:-}              # search by meaning: http://embed/v1 with the "search" profile; empty = off
       EMBED_MODEL: ${EMBED_MODEL:-BAAI/bge-m3}
-      TYPHOON_API_KEY: ${TYPHOON_API_KEY:-}  # long search texts read by Typhoon; empty = off
+      # Long search texts read by a language model, any OpenAI-style chat API:
+      # hosted (key; Typhoon when LLM_URL is empty) or on our own machines
+      # (LLM_URL only, e.g. http://host.docker.internal:11434/v1 for Ollama).
+      LLM_URL: ${LLM_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      TYPHOON_API_KEY: ${TYPHOON_API_KEY:-}  # older name for LLM_API_KEY, still read
       TYPHOON_MODEL: ${TYPHOON_MODEL:-typhoon-v2.5-30b-a3b-instruct}
-      TYPHOON_URL: ${TYPHOON_URL:-https://api.opentyphoon.ai/v1}
+      TYPHOON_URL: ${TYPHOON_URL:-}
       OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
       AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # a language model on this machine (LLM_URL), if any
     healthcheck:
       test: ["CMD", "/app/api", "-healthcheck"]
       interval: 15s

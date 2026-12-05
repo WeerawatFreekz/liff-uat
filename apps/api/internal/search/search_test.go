@@ -1,6 +1,7 @@
 package search
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,6 +44,20 @@ func first(t *testing.T, s *Snapshot, q Query, want string) Result {
 	return r
 }
 
+// related: like first, for the "ใกล้เคียง" list (part of the words, or meaning only).
+func related(t *testing.T, s *Snapshot, q Query, want string) Result {
+	t.Helper()
+	r := s.Search(q)
+	if len(r.Related) == 0 || r.Related[0].Doc.ID != want {
+		var got []string
+		for _, h := range r.Related {
+			got = append(got, h.Doc.ID)
+		}
+		t.Errorf("%q: related %v (matches %v), want %s first", q.Text, got, ids(r), want)
+	}
+	return r
+}
+
 func TestSearchBasics(t *testing.T) {
 	s := snap()
 	first(t, s, Query{Text: "นวด"}, "massage")
@@ -50,7 +65,7 @@ func TestSearchBasics(t *testing.T) {
 	first(t, s, Query{Text: "สตาบัค"}, "coffee")        // typo
 	first(t, s, Query{Text: "MASSAGE"}, "massage")      // English synonym, any case
 	first(t, s, Query{Text: "กาแฟ"}, "coffee")          // synonym of อเมริกาโน่
-	first(t, s, Query{Text: "นวดเท้า"}, "massage")      // a word inside the text
+	related(t, s, Query{Text: "นวดเท้า"}, "massage")    // นวด yes, เท้า no: near, not a match
 	first(t, s, Query{Text: "เจล"}, "nails")            // tag
 	r := first(t, s, Query{Text: "o;f"}, "massage")     // keyboard left on English
 	if r.Keyboard != "นวด" {
@@ -95,7 +110,7 @@ func TestSearchHintAndMeaning(t *testing.T) {
 		d.Embedding = Unit([]float32{0, 1})
 	}
 	s.byID["cake"].Embedding = Unit([]float32{1, 0.1})
-	first(t, s, Query{Text: "ของหวานๆ", Vector: Unit([]float32{1, 0})}, "cake")
+	related(t, s, Query{Text: "ของหวานๆ", Vector: Unit([]float32{1, 0})}, "cake") // short text, meaning only: related
 }
 
 func TestKeyboard(t *testing.T) {
@@ -124,4 +139,145 @@ func TestParseInterpretation(t *testing.T) {
 	if _, err := ParseInterpretation("no json"); err == nil {
 		t.Fatal("accepted a reply without JSON")
 	}
+}
+
+func TestSearchTiersAndIntent(t *testing.T) {
+	now := time.Now()
+	mk := func(id, title, shop, desc string, tags ...string) *Doc {
+		return &Doc{ID: id, Title: title, Shop: shop, Description: desc, Tags: tags, OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)}
+	}
+	docs := []*Doc{
+		mk("brew", "อเมริกาโน่เย็น 1 แถม 1", "Brew Lab", ""),
+		mk("popular", "ลาเต้ร้อน ลด 20%", "Big Cafe", "กาแฟสด"),
+		mk("tea", "ชานมไข่มุก ลด 50%", "Tea Time", ""),
+		mk("kata", "บุฟเฟ่ต์หมูกระทะ", "ลุงอ้วน", ""),
+		mk("shabu", "ชาบูน้ำดำ ลด 100", "บ้านหม้อ", ""),
+		mk("shabubuffet", "บุฟเฟ่ต์ชาบู ไม่อั้น", "ชาบูจัง", ""),
+		mk("cheap", "ส่วนลด 30% ทั้งร้าน", "Shop", ""),
+	}
+	s := NewSnapshotGroups(docs, []Group{
+		{Words: []string{"กาแฟ", "coffee", "ลาเต้", "อเมริกาโน่"}},
+		{Words: []string{"brew lab", "บรูแล็บ"}}, // a brand alias
+		{Words: []string{"ปิ้งย่าง", "หมูกระทะ", "ชาบู"}, Related: true},
+		{Words: []string{"ราคาถูก", "ถูก", "ส่วนลด"}, Related: true},
+		{Words: []string{"บุฟเฟ่ต์", "buffet"}},
+	}, nil)
+
+	// The brand searched comes first, however popular another shop is.
+	r := first(t, s, Query{Text: "Brew Lab", Personal: Personal{Pop: map[string]float64{"popular": 100}}}, "brew")
+	if r.Hits[0].Tier != 3 {
+		t.Errorf("brand tier %d", r.Hits[0].Tier)
+	}
+	first(t, s, Query{Text: "บรูแล็บ"}, "brew") // alias, Thai spelling of the brand
+	first(t, s, Query{Text: "บรู"}, "brew")     // part of the alias
+
+	// Related words rank below the thing itself.
+	first(t, s, Query{Text: "ปิ้งย่าง"}, "kata")
+	if r := s.Search(Query{Text: "หมูกระทะ"}); len(r.Hits) == 0 || r.Hits[0].Doc.ID != "kata" {
+		t.Errorf("หมูกระทะ: %v", ids(r))
+	}
+
+	// "or": either one is a full match.
+	r = s.Search(Query{Text: "กาแฟหรือชานม"})
+	got := map[string]bool{}
+	for _, h := range r.Hits {
+		got[h.Doc.ID] = true
+	}
+	if !got["brew"] || !got["tea"] {
+		t.Errorf("or: %v", ids(r))
+	}
+
+	// "not": left out, and reported.
+	r = s.Search(Query{Text: "ชาบูที่ไม่ใช่บุฟเฟ่ต์"})
+	for _, h := range append(r.Hits, r.Related...) {
+		if h.Doc.ID == "shabubuffet" || h.Doc.ID == "kata" {
+			t.Errorf("excluded campaign shown: %s", h.Doc.ID)
+		}
+	}
+	if len(r.Excluded) != 1 || r.Excluded[0] != "บุฟเฟ่ต์" || len(r.Hits) == 0 || r.Hits[0].Doc.ID != "shabu" {
+		t.Errorf("not: excluded %v hits %v", r.Excluded, ids(r))
+	}
+
+	// A price limit can't be searched yet: taken out and reported.
+	r = s.Search(Query{Text: "ชาบูไม่เกิน 500 บาท"})
+	if len(r.Ignored) != 1 || len(r.Hits) == 0 || r.Hits[0].Doc.ID != "shabu" && r.Hits[0].Doc.ID != "shabubuffet" {
+		t.Errorf("price: ignored %v hits %v", r.Ignored, ids(r))
+	}
+
+	// Letters typed many times count once.
+	first(t, s, Query{Text: "ถูกกก"}, "cheap")
+
+	// Signs are not Thai on an English keyboard.
+	if r := s.Search(Query{Text: "' OR 1=1 --"}); len(r.Hits) != 0 || r.Keyboard != "" {
+		t.Errorf("signs: %v keyboard %q", ids(r), r.Keyboard)
+	}
+}
+
+func TestParseQuery(t *testing.T) {
+	for in, want := range map[string]parsed{
+		"กาแฟหรือชา":    {alts: []string{"กาแฟ", "ชา"}},
+		"coffee or tea": {alts: []string{"coffee", "tea"}},
+		"ชาบูไม่เอาบุฟเฟ่ต์":   {alts: []string{"ชาบู"}, exclude: []string{"บุฟเฟ่ต์"}},
+		"สปา ยกเว้น นวด":       {alts: []string{"สปา"}, exclude: []string{"นวด"}},
+		"ชาบู ราคาไม่เกิน 500": {alts: []string{"ชาบู"}, ignored: []string{"ราคาไม่เกิน 500"}},
+		"ชาบู 399": {alts: []string{"ชาบู 399"}},
+		"no sugar": {exclude: []string{"sugar"}},
+	} {
+		got := parseQuery(Normalize(in))
+		if strings.Join(got.alts, "|") != strings.Join(want.alts, "|") ||
+			strings.Join(got.exclude, "|") != strings.Join(want.exclude, "|") ||
+			strings.Join(got.ignored, "|") != strings.Join(want.ignored, "|") {
+			t.Errorf("%q: %+v, want %+v", in, got, want)
+		}
+	}
+}
+
+func TestSqueeze(t *testing.T) {
+	for in, want := range map[string]string{"ถูกกก": "ถูก", "นวดดดด": "นวด", "coffee": "coffee", "555": "555", "ฟรีๆๆ": "ฟรีๆๆ", "ค่ะะะ": "ค่ะ"} {
+		if got := Normalize(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+func TestInsideSyllable(t *testing.T) {
+	for _, c := range []struct {
+		s, w string
+		want bool
+	}{
+		{"เหมาะกับคนรักหมา", "หมา", true},
+		{"เหมาะกับคนออกกำลังกาย", "หมา", false},
+		{"อาบน้ำหมา", "หมา", true},
+		{"ไก่ทอด", "ก่", false},
+		{"coffee", "fee", true},
+	} {
+		if got := inside(c.s, c.w); got != c.want {
+			t.Errorf("inside(%q, %q) = %v, want %v", c.s, c.w, got, c.want)
+		}
+	}
+}
+
+// A word that only names the category ("ทำเล็บ" is beauty, so is a
+// massage) finds the real thing; the rest of the category is related.
+func TestCategoryWordIsRelated(t *testing.T) {
+	s := NewSnapshot(docs(), nil, nil)
+	r := first(t, s, Query{Text: "ทำเล็บ"}, "nails")
+	for _, h := range r.Hits {
+		if h.Doc.ID == "massage" {
+			t.Fatalf("massage among matches for ทำเล็บ: %+v", r.Hits)
+		}
+	}
+}
+
+func TestSpelledAndPlus(t *testing.T) {
+	now := time.Now()
+	s := NewSnapshot([]*Doc{
+		{ID: "brew", Title: "อเมริกาโน่เย็น", Shop: "Brew Lab", OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)},
+		{ID: "shirt", Title: "เสื้อยืด ลด 50%", Shop: "Street Wear", OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)},
+		{ID: "tea", Title: "ซื้อ 1 แถม 1 ชานม", Shop: "Tea", OpensAt: now.Add(-time.Hour), ClosesAt: now.Add(time.Hour)},
+	}, nil, nil)
+	if r := first(t, s, Query{Text: "b r e w"}, "brew"); len(r.Hits) != 1 {
+		t.Errorf("b r e w: want only Brew Lab, got %d matches", len(r.Hits))
+	}
+	first(t, s, Query{Text: "1+1"}, "tea")
 }

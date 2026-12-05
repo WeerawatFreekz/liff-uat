@@ -106,13 +106,35 @@ var demoShops = []demoShop{
 	}}},
 }
 
+// demoAliases: how people write the demo brands in Thai. A brand's Thai
+// name is an alias the admin adds (การค้นหา > กลุ่มคำ); these show how.
+var demoAliases = [][]string{
+	{"brew lab", "บรูแล็บ", "บรูแลบ", "บรู แล็บ"},
+	{"iron gym", "ไอรอน", "ไอรอนยิม", "ไอร่อน"},
+}
+
 // SeedDemo creates (or recreates) the demo shops and their campaigns, open
 // from now for 60 days. Running it again replaces them, claims included.
 // With remove, it deletes them instead. Returns how many campaigns exist after.
 func SeedDemo(ctx context.Context, db *pgxpool.Pool, remove bool) (int, error) {
 	if remove {
-		_, err := db.Exec(ctx, `DELETE FROM workspaces WHERE slug LIKE $1`, demoSlugPrefix+"%")
-		return 0, err
+		if _, err := db.Exec(ctx, `DELETE FROM workspaces WHERE slug LIKE $1`, demoSlugPrefix+"%"); err != nil {
+			return 0, err
+		}
+		for _, words := range demoAliases {
+			if _, err := db.Exec(ctx, `DELETE FROM search_synonyms WHERE words = $1`, words); err != nil {
+				return 0, err
+			}
+		}
+		return 0, nil
+	}
+	for _, words := range demoAliases {
+		if _, err := db.Exec(ctx, `
+			INSERT INTO search_synonyms (words, kind)
+			SELECT $1::text[], 'same'
+			WHERE NOT EXISTS (SELECT 1 FROM search_synonyms WHERE $1::text[] && words)`, words); err != nil {
+			return 0, fmt.Errorf("aliases: %w", err)
+		}
 	}
 	now := time.Now()
 	n := 0

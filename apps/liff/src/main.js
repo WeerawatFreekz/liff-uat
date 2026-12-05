@@ -22,6 +22,12 @@ const state = {
   fromHome: false, // campaign opened from the Homepage
   fromSearch: false, // campaign opened from search results
   search: { q: '', category: '' }, // last search, kept while the app is open
+  // The search a result was opened from (no person in it): a claim made
+  // from that result is counted for the search. And the last search that
+  // found nothing, so "searched X, nothing, then Y" can teach the admin a synonym.
+  searchFrom: null, // { id, q, campaignId }
+  searchMiss: null, // { q, at }
+
   clockOffset: 0, // server time - phone time, so countdowns match the server
 };
 
@@ -416,7 +422,10 @@ async function campaignView() {
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' }));
       if (st.status === 'queued') queueView(c, st);
-      else resultView(c, st);
+      else {
+        claimedFromSearch(c, st);
+        resultView(c, st);
+      }
     } catch (x) {
       if (x.code === 'phone_required') return phoneView();
       busy(btn, false);
@@ -499,7 +508,10 @@ function queueView(c, st) {
     try {
       const s = await api(`/campaigns/${encodeURIComponent(c.id)}/status`);
       if (!alive()) return;
-      if (s.status && s.status !== 'queued') return resultView(c, s);
+      if (s.status && s.status !== 'queued') {
+        claimedFromSearch(c, s);
+        return resultView(c, s);
+      }
       if (s.queueNo) update(s);
     } catch {
       // keep polling through brief network trouble
@@ -507,6 +519,15 @@ function queueView(c, st) {
     if (alive()) later(1200 + Math.random() * 800, poll); // jitter spreads the load
   };
   later(800, poll);
+}
+
+// A claim granted for a campaign opened from search results: counted for
+// that search (search -> opened -> claimed), once.
+function claimedFromSearch(c, st) {
+  const f = state.searchFrom;
+  if (st.status !== 'granted' || !f || f.campaignId !== c.id) return;
+  state.searchFrom = null;
+  api('/search/click', { method: 'POST', body: { q: f.q, campaignId: c.id, searchId: f.id, kind: 'claim' } }).catch(() => {});
 }
 
 function resultView(c, st) {
@@ -1038,7 +1059,7 @@ function rememberSearch(q) {
   }
 }
 
-function resultCard(c, q) {
+function resultCard(c, q, searchId = '') {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
     ? h('span', { class: 'pill' }, '✓ รับแล้ว')
@@ -1052,7 +1073,10 @@ function resultCard(c, q) {
       class: 'shelf-card',
       type: 'button',
       onclick: () => {
-        if (q) api('/search/click', { method: 'POST', body: { q, campaignId: c.id } }).catch(() => {});
+        if (q) {
+          api('/search/click', { method: 'POST', body: { q, campaignId: c.id, searchId } }).catch(() => {});
+          state.searchFrom = searchId ? { id: searchId, q, campaignId: c.id } : null;
+        }
         openCampaign(c.id, 'search');
       },
     },
@@ -1189,19 +1213,28 @@ function searchView() {
     let r;
     try {
       const params = new URLSearchParams({ q, category: state.search.category });
+      // The last search found nothing a moment ago: this one may be what was meant.
+      const miss = state.searchMiss;
+      if (q && miss && miss.q !== q && Date.now() - miss.at < 120_000) params.set('prev', miss.q);
       r = await api(`/search?${params}`);
     } catch (x) {
       if (my === seq) body.replaceChildren(h('p', { class: 'err' }, x.message));
       return;
     }
     if (my !== seq) return;
+    state.searchMiss = q && !r.items.length ? { q, at: Date.now() } : null;
     const notes = [];
     if (r.keyboard) notes.push(h('p', { class: 'muted small' }, `ค้นหาเป็น “${r.keyboard}”`));
     if (r.words.length && !r.fallback)
       notes.push(h('p', { class: 'muted small' }, `รวมคำที่เกี่ยวข้อง: ${r.words.slice(0, 6).join(' · ')}`));
-    const grid = h('div', { class: 'result-grid' }, r.items.map((c) => resultCard(c, r.fallback ? '' : q)));
+    if (r.excluded?.length) notes.push(h('p', { class: 'muted small' }, `ไม่รวม: ${r.excluded.join(' · ')}`));
+    if (r.ignored?.length)
+      notes.push(h('p', { class: 'notice' }, `ยังค้นตามราคาไม่ได้ (“${r.ignored.join('”, “')}”) จึงแสดงทุกราคา`));
+    const grid = (list) => h('div', { class: 'result-grid' }, list.map((c) => resultCard(c, r.fallback ? '' : q, r.searchId)));
+    const related = r.related ?? [];
     if (r.fallback) {
       body.replaceChildren(
+        ...notes,
         h(
           'div',
           { class: 'empty' },
@@ -1210,14 +1243,17 @@ function searchView() {
           h('p', { class: 'small' }, 'ลองคำอื่น หรือดูแคมเปญยอดนิยมด้านล่าง'),
         ),
         r.items.length ? h('h2', null, 'แคมเปญยอดนิยม') : null,
-        grid,
+        grid(r.items),
       );
       return;
     }
-    body.replaceChildren(
-      ...notes,
-      r.items.length ? grid : h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')),
-    );
+    const parts = [...notes];
+    if (r.items.length) parts.push(grid(r.items));
+    else if (related.length)
+      parts.push(h('div', { class: 'empty compact' }, h('p', null, q ? `ไม่พบคูปองที่ตรงกับ “${q}”` : 'ไม่พบคูปองในหมวดนี้')));
+    else parts.push(h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')));
+    if (related.length) parts.push(h('h2', { class: 'related-head' }, 'ที่ใกล้เคียง'), grid(related));
+    body.replaceChildren(...parts);
   }
 
   input.addEventListener('input', () => {

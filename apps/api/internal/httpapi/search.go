@@ -6,6 +6,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -32,7 +34,8 @@ const (
 	maxSearchRunes = 100
 	// Typhoon's free tier allows 200 requests a minute for all our users
 	// together: stay under it and search without it beyond that.
-	typhoonPerMinute = 150
+	llmPerMinute = 150
+	llmTimeout   = 4 * time.Second
 )
 
 type searchCache struct {
@@ -82,11 +85,14 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT words FROM search_synonyms`)
+	rows, err = s.DB.Query(ctx, `SELECT words, kind = 'related' FROM search_synonyms`)
 	if err != nil {
 		return nil, err
 	}
-	syn, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
+	syn, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (search.Group, error) {
+		var g search.Group
+		return g, r.Scan(&g.Words, &g.Related)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +114,7 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	}); err != nil {
 		return nil, err
 	}
-	s.search.snap, s.search.at = search.NewSnapshot(docs, syn, clicks), time.Now()
+	s.search.snap, s.search.at = search.NewSnapshotGroups(docs, syn, clicks), time.Now()
 	return s.search.snap, nil
 }
 
@@ -135,23 +141,29 @@ func hashKey(s string) string {
 }
 
 type searchOut struct {
+	SearchID string     `json:"searchId"` // ties opening and claiming a result to this search (no person)
 	Query    string     `json:"query"`
-	Keyboard string     `json:"keyboard,omitempty"` // "ค้นหาเป็น: นวด" (typed with the keyboard on English)
+	Keyboard string     `json:"keyboard,omitempty"` // "ค้นหาเป็น: นวด" (keyboard on English, or a typo)
 	Words    []string   `json:"words"`              // also searched for
-	Category string     `json:"category,omitempty"` // a category Typhoon read from the text
-	Items    []homeCard `json:"items"`
-	Fallback bool       `json:"fallback"` // nothing found: these are popular campaigns instead
+	Category string     `json:"category,omitempty"` // a category the language model read from the text
+	Excluded []string   `json:"excluded"`           // "ไม่รวม: บุฟเฟ่ต์"
+	Ignored  []string   `json:"ignored"`            // asked for, can't be searched yet ("ไม่เกิน 500")
+	Items    []homeCard `json:"items"`              // match what was asked
+	Related  []homeCard `json:"related"`            // "ใกล้เคียง": part of it, or by meaning
+	Fallback bool       `json:"fallback"`           // nothing at all: items are popular campaigns instead
 }
 
 // GET /v1/search?q=&category=&phase=
 func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	ctx := r.Context()
+	start := time.Now()
 	if !s.allow(ctx, "rl:search:"+sess.UserID, 150, 10*time.Minute) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ค้นหาบ่อยเกินไป กรุณารอสักครู่")
 		return
 	}
 	q := cleanQuery(r.URL.Query().Get("q"))
+	prev := cleanQuery(r.URL.Query().Get("prev")) // the last search, when it found nothing
 	category := r.URL.Query().Get("category")
 	if _, ok := search.Categories[category]; !ok {
 		category = ""
@@ -182,31 +194,84 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	if res.Keyboard == "" {
 		res.Keyboard = fixed // shown as "ค้นหาเป็น …"
 	}
-	out := searchOut{Query: q, Keyboard: res.Keyboard, Words: res.Words, Items: []homeCard{}}
-	if out.Words == nil {
-		out.Words = []string{}
+	out := searchOut{SearchID: newSearchID(), Query: q, Keyboard: res.Keyboard, Words: res.Words,
+		Excluded: res.Excluded, Ignored: res.Ignored, Items: []homeCard{}, Related: []homeCard{}}
+	for _, l := range []*[]string{&out.Words, &out.Excluded, &out.Ignored} {
+		if *l == nil {
+			*l = []string{}
+		}
 	}
 	if query.Hint != nil {
 		out.Category = query.Hint.Category
 	}
-	if len(res.Hits) == 0 && q != "" {
-		out.Fallback = true
-		res = snap.Search(search.Query{Phase: "open", Personal: personal, Limit: 10})
-	}
 	now := time.Now()
-	for _, h := range res.Hits {
+	card := func(h search.Hit) homeCard {
 		d := h.Doc
 		c := homeCard{ID: d.ID, Title: d.Title, ImageURL: d.ImageURL, ShopName: d.Shop, Capacity: d.Capacity,
 			Remaining: d.Remaining, OpensAt: d.OpensAt, ClosesAt: d.ClosesAt, Category: d.Category,
 			Claimed: personal.Claimed[d.ID]}
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, "open", c.Remaining == 0)
-		out.Items = append(out.Items, c)
+		return c
 	}
+	for _, h := range res.Hits {
+		out.Items = append(out.Items, card(h))
+	}
+	for _, h := range res.Related {
+		out.Related = append(out.Related, card(h))
+	}
+	found, related := len(out.Items), len(out.Related)
+	if found == 0 && related == 0 && q != "" {
+		out.Fallback = true
+		for _, h := range snap.Search(search.Query{Phase: "open", Personal: personal, Limit: 10}).Hits {
+			out.Items = append(out.Items, card(h))
+		}
+	}
+	s.metric(ctx, "searches", 1)
+	s.sample(ctx, "search", time.Since(start))
 	if storableQuery(q) {
-		found := !out.Fallback
-		go s.countSearch(q, found)
+		go s.recordSearch(out.SearchID, q, fixed, found, related, prev)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func newSearchID() string {
+	var b [16]byte
+	rand.Read(b[:]) //nolint:errcheck // never fails (Go 1.24+)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b[:])
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// recordSearch: daily totals, the search event, and the pair "prev found
+// nothing, then q" for the admin console. No person is stored.
+func (s *Server) recordSearch(id, q, corrected string, found, related int, prev string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	zero := 0
+	if found == 0 {
+		zero = 1
+	}
+	batch := &pgx.Batch{}
+	batch.Queue(`
+		INSERT INTO search_stats (day, query, searches, zero) VALUES ($1, $2, 1, $3)
+		ON CONFLICT (day, query) DO UPDATE SET searches = search_stats.searches + 1, zero = search_stats.zero + $3`,
+		time.Now().In(thaiTime).Format("2006-01-02"), q, zero)
+	batch.Queue(`INSERT INTO search_events (search_id, kind, query, corrected, found, related) VALUES ($1, 'search', $2, $3, $4, $5)`,
+		id, q, corrected, found, related)
+	if prev != "" && prev != q && storableQuery(prev) {
+		f := 0
+		if found > 0 {
+			f = 1
+		}
+		batch.Queue(`
+			INSERT INTO search_refines (prev, next, times, found) VALUES ($1, $2, 1, $3)
+			ON CONFLICT (prev, next) DO UPDATE SET times = search_refines.times + 1,
+				found = search_refines.found + $3, last_at = now()`, prev, q, f)
+	}
+	if err := s.DB.SendBatch(ctx, batch).Close(); err != nil {
+		s.Log.Warn("search stats", "err", err)
+	}
 }
 
 // personal: the person's interests from what they opened lately, what they
@@ -231,44 +296,75 @@ func (s *Server) personal(ctx context.Context, userID string, snap *search.Snaps
 	return p
 }
 
-// interpret asks Typhoon what a long text is after; the answer is kept a
-// week, so the same sentence costs one call. nil when not needed or not
-// available (then the text is searched as typed).
+// interpret asks the language model what a long text is after; the answer
+// is kept a week, so the same sentence costs one call. The cache key holds
+// the prompt version, server and model: a new prompt or model is asked
+// afresh. nil when not needed or not available (then the text is searched
+// as typed).
 func (s *Server) interpret(ctx context.Context, q string) *search.Interpretation {
 	if s.Interpreter == nil || !search.NeedsInterpretation(q) {
 		return nil
 	}
-	key := "sq:i:" + hashKey(s.Interpreter.Model+"\x00"+q)
+	key := "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.URL+"\x00"+s.Interpreter.Model+"\x00"+q)
 	if v, err := s.Redis.Get(ctx, key).Bytes(); err == nil {
 		if len(v) == 0 {
 			return nil // failed recently: not asked again for a while
 		}
 		if in, err := search.ParseInterpretation(string(v)); err == nil {
+			s.metric(ctx, "llm_cached", 1)
 			return &in
 		}
 	}
-	if !s.allow(ctx, "rl:typhoon", typhoonPerMinute, time.Minute) {
+	if !s.allow(ctx, "rl:llm", llmPerMinute, time.Minute) {
+		s.metric(ctx, "llm_limited", 1)
 		return nil
 	}
-	c, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	in, err := s.Interpreter.Interpret(c, q)
-	if err != nil {
-		s.Log.Warn("typhoon", "err", err) // the text itself is not logged
-		s.Redis.Set(ctx, key, "", 10*time.Minute)
-		return nil
+	// People searching the same sentence at once share one call. The call
+	// gets its own deadline: it outlives the request that started it.
+	v := s.llmFlight.do(key, func() any {
+		c, cancel := context.WithTimeout(context.Background(), llmTimeout)
+		defer cancel()
+		start := time.Now()
+		in, use, err := s.Interpreter.Interpret(c, q)
+		s.sample(c, "llm", time.Since(start))
+		s.metric(c, "llm_calls", 1)
+		s.metric(c, "llm_tokens", int64(use.Tokens))
+		if err != nil {
+			s.metric(c, "llm_failed", 1)
+			s.Log.Warn("llm", "err", err) // the text itself is not logged
+			s.Redis.Set(c, key, "", 10*time.Minute)
+			return (*search.Interpretation)(nil)
+		}
+		if b, err := json.Marshal(in); err == nil {
+			s.Redis.Set(c, key, b, 7*24*time.Hour)
+		}
+		return &in
+	})
+	in, _ := v.(*search.Interpretation)
+	return in
+}
+
+// wordy: mostly letters. Signs and digits ("50%", "' OR 1=1 --") have no
+// meaning to search for.
+func wordy(q string) bool {
+	letters, all := 0, 0
+	for _, r := range q {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		all++
+		if unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) {
+			letters++
+		}
 	}
-	if b, err := json.Marshal(in); err == nil {
-		s.Redis.Set(ctx, key, b, 7*24*time.Hour)
-	}
-	return &in
+	return letters > 0 && letters*2 >= all
 }
 
 // queryVector: the text's meaning, from the embeddings service (cached a
 // week). nil when there is no service or it is slow: the search goes on
 // without meaning.
 func (s *Server) queryVector(ctx context.Context, q string) []float32 {
-	if s.Embed == nil {
+	if s.Embed == nil || !wordy(q) {
 		return nil
 	}
 	key := "sq:e:" + hashKey(s.Embed.Model+"\x00"+q)
@@ -292,21 +388,6 @@ func (s *Server) queryVector(ctx context.Context, q string) []float32 {
 	}
 	s.Redis.Set(ctx, key, b, 7*24*time.Hour)
 	return vecs[0]
-}
-
-func (s *Server) countSearch(q string, found bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	zero := 0
-	if !found {
-		zero = 1
-	}
-	if _, err := s.DB.Exec(ctx, `
-		INSERT INTO search_stats (day, query, searches, zero) VALUES ($1, $2, 1, $3)
-		ON CONFLICT (day, query) DO UPDATE SET searches = search_stats.searches + 1, zero = search_stats.zero + $3`,
-		time.Now().In(thaiTime).Format("2006-01-02"), q, zero); err != nil {
-		s.Log.Warn("search stats", "err", err)
-	}
 }
 
 // GET /v1/search/suggest?q= — while typing: popular search texts and
@@ -403,12 +484,19 @@ func (s *Server) searchClick(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Q          string `json:"q"`
 		CampaignID string `json:"campaignId"`
+		SearchID   string `json:"searchId"`
+		Kind       string `json:"kind"` // "click" (default) or "claim": a result opened, or claimed after
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	ctx := r.Context()
 	q := cleanQuery(in.Q)
+	if in.Kind == "claim" {
+		s.searchClaimed(ctx, sess.UserID, in.SearchID, in.CampaignID, q)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	if !uuidRe.MatchString(in.CampaignID) || !storableQuery(q) ||
 		!s.allow(ctx, "rl:sclick:"+sess.UserID, 60, 10*time.Minute) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true}) // statistics only: drop quietly
@@ -425,10 +513,33 @@ func (s *Server) searchClick(w http.ResponseWriter, r *http.Request) {
 		ON CONFLICT (query, campaign_id) DO UPDATE SET clicks = search_clicks.clicks + 1, last_at = now()`, q, in.CampaignID)
 	batch.Queue(`INSERT INTO search_stats (day, query, clicks) VALUES ($1, $2, 1)
 		ON CONFLICT (day, query) DO UPDATE SET clicks = search_stats.clicks + 1`, day, q)
+	if uuidRe.MatchString(in.SearchID) {
+		batch.Queue(`INSERT INTO search_events (search_id, kind, query, campaign_id) VALUES ($1, 'click', $2, $3)`,
+			in.SearchID, q, in.CampaignID)
+	}
 	if err := s.DB.SendBatch(ctx, batch).Close(); err != nil && !isInvalidInput(err) {
 		s.Log.Warn("search click", "err", err) // e.g. a campaign deleted meanwhile
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// searchClaimed records "claimed after this search", once per person,
+// search and campaign, and only when the person really holds that claim.
+func (s *Server) searchClaimed(ctx context.Context, userID, searchID, campaignID, q string) {
+	if !uuidRe.MatchString(searchID) || !uuidRe.MatchString(campaignID) || !storableQuery(q) {
+		return
+	}
+	if ok, err := s.Redis.SetNX(ctx, "sk:"+hashKey(searchID+"\x00"+campaignID+"\x00"+userID), "1", 26*time.Hour).Result(); err != nil || !ok {
+		return
+	}
+	claims, err := s.userClaims(ctx, userID)
+	if err != nil || !claims[campaignID] {
+		return
+	}
+	if _, err := s.DB.Exec(ctx, `INSERT INTO search_events (search_id, kind, query, campaign_id) VALUES ($1, 'claim', $2, $3)`,
+		searchID, q, campaignID); err != nil && !isInvalidInput(err) {
+		s.Log.Warn("search claim event", "err", err)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +548,21 @@ func (s *Server) searchClick(w http.ResponseWriter, r *http.Request) {
 type synonymGroup struct {
 	ID    string   `json:"id"`
 	Words []string `json:"words"`
+	Kind  string   `json:"kind"` // same | related
+}
+
+type searchRefine struct {
+	Prev  string `json:"prev"`
+	Next  string `json:"next"`
+	Times int    `json:"times"`
+	Found int    `json:"found"`
+}
+
+type searchFunnel struct {
+	Searches int `json:"searches"`
+	Found    int `json:"found"`   // with at least one match
+	Clicked  int `json:"clicked"` // a result opened
+	Claimed  int `json:"claimed"` // a result claimed
 }
 
 type searchStat struct {
@@ -452,18 +578,25 @@ func (s *Server) adminSearch(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Synonyms []synonymGroup `json:"synonyms"`
 		Top      []searchStat   `json:"top"`
-		Zero     []searchStat   `json:"zero"` // searched, nothing found: add synonyms, tags or campaigns
+		Zero     []searchStat   `json:"zero"`    // searched, nothing found: add synonyms, tags or campaigns
+		Refines  []searchRefine `json:"refines"` // searched X, found nothing, then Y: maybe a synonym
+		Funnel   searchFunnel   `json:"funnel"`  // last 30 days
+		Health   []searchHealth `json:"health"`  // today, yesterday
 		Meaning  bool           `json:"meaning"`
-		Typhoon  bool           `json:"typhoon"`
+		Typhoon  bool           `json:"typhoon"` // a language model reads long texts (name kept for the console)
+		LLM      string         `json:"llm"`     // which: host and model
 	}{Meaning: s.Embed != nil, Typhoon: s.Interpreter != nil}
-	rows, err := s.DB.Query(ctx, `SELECT id::text, words FROM search_synonyms ORDER BY words[1]`)
+	if s.Interpreter != nil {
+		out.LLM = s.Interpreter.Model
+	}
+	rows, err := s.DB.Query(ctx, `SELECT id::text, words, kind FROM search_synonyms ORDER BY kind DESC, words[1]`)
 	if err != nil {
 		s.internal(w, "synonyms", err)
 		return
 	}
 	if out.Synonyms, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (synonymGroup, error) {
 		var g synonymGroup
-		return g, r.Scan(&g.ID, &g.Words)
+		return g, r.Scan(&g.ID, &g.Words, &g.Kind)
 	}); err != nil {
 		s.internal(w, "synonyms", err)
 		return
@@ -492,6 +625,33 @@ func (s *Server) adminSearch(w http.ResponseWriter, r *http.Request) {
 			*l = []searchStat{}
 		}
 	}
+	rows, err = s.DB.Query(ctx, `
+		SELECT prev, next, times, found FROM search_refines
+		WHERE last_at > now() - interval '30 days' AND found > 0
+		ORDER BY times DESC, last_at DESC LIMIT 50`)
+	if err == nil {
+		out.Refines, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (searchRefine, error) {
+			var x searchRefine
+			return x, r.Scan(&x.Prev, &x.Next, &x.Times, &x.Found)
+		})
+	}
+	if err == nil {
+		err = s.DB.QueryRow(ctx, `
+			SELECT count(*) FILTER (WHERE kind = 'search'),
+			       count(*) FILTER (WHERE kind = 'search' AND found > 0),
+			       count(DISTINCT search_id) FILTER (WHERE kind = 'click'),
+			       count(DISTINCT search_id) FILTER (WHERE kind = 'claim')
+			FROM search_events WHERE at > now() - interval '30 days'`).
+			Scan(&out.Funnel.Searches, &out.Funnel.Found, &out.Funnel.Clicked, &out.Funnel.Claimed)
+	}
+	if err != nil {
+		s.internal(w, "search refines", err)
+		return
+	}
+	if out.Refines == nil {
+		out.Refines = []searchRefine{}
+	}
+	out.Health = s.searchHealth(ctx)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -519,13 +679,21 @@ func cleanWords(in []string, maxWords int) ([]string, string) {
 func (s *Server) adminSaveSynonyms(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Words []string `json:"words"`
+		Kind  string   `json:"kind"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
+	if in.Kind == "" {
+		in.Kind = "same"
+	}
 	words, msg := cleanWords(in.Words, 20)
-	if msg == "" && len(words) < 2 {
-		msg = "ต้องมีอย่างน้อย 2 คำที่ความหมายเหมือนกัน"
+	switch {
+	case msg != "":
+	case len(words) < 2:
+		msg = "ต้องมีอย่างน้อย 2 คำ"
+	case in.Kind != "same" && in.Kind != "related":
+		msg = "ประเภทต้องเป็น same หรือ related"
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -535,11 +703,11 @@ func (s *Server) adminSaveSynonyms(w http.ResponseWriter, r *http.Request) {
 	var g synonymGroup
 	var err error
 	if id := r.PathValue("id"); id != "" {
-		err = s.DB.QueryRow(ctx, `UPDATE search_synonyms SET words = $2 WHERE id = $1 RETURNING id::text, words`,
-			id, words).Scan(&g.ID, &g.Words)
+		err = s.DB.QueryRow(ctx, `UPDATE search_synonyms SET words = $2, kind = $3 WHERE id = $1 RETURNING id::text, words, kind`,
+			id, words, in.Kind).Scan(&g.ID, &g.Words, &g.Kind)
 	} else {
-		err = s.DB.QueryRow(ctx, `INSERT INTO search_synonyms (words) VALUES ($1) RETURNING id::text, words`,
-			words).Scan(&g.ID, &g.Words)
+		err = s.DB.QueryRow(ctx, `INSERT INTO search_synonyms (words, kind) VALUES ($1, $2) RETURNING id::text, words, kind`,
+			words, in.Kind).Scan(&g.ID, &g.Words, &g.Kind)
 	}
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบกลุ่มคำนี้")
@@ -550,7 +718,7 @@ func (s *Server) adminSaveSynonyms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.search.forget()
-	s.auditAs(r, "search_synonyms_save", g.ID, map[string]any{"words": g.Words})
+	s.auditAs(r, "search_synonyms_save", g.ID, map[string]any{"words": g.Words, "kind": g.Kind})
 	writeJSON(w, http.StatusOK, g)
 }
 

@@ -113,6 +113,8 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .ticket .body { flex: 1; min-width: 0; }
 .ticket .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { text-align: center; padding: 40px 12px; color: var(--muted); }
+.empty.compact { padding: 16px 12px; }
+.related-head { margin-top: 8px; }
 .notice { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 0.85rem; }
 
 .ticket.used, .ticket.expired { opacity: 0.6; }

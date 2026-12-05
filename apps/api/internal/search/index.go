@@ -26,6 +26,7 @@ type Doc struct {
 type Snapshot struct {
 	Docs     []*Doc
 	synonyms [][]string                // normalized groups
+	related  []bool                    // per group: related words, not the same thing ("ปิ้งย่าง", "หมูกระทะ")
 	clicks   map[string]map[string]int // search text -> campaign -> clicks
 	byID     map[string]*Doc
 	vocab    []vocabWord // words to correct typos towards
@@ -46,8 +47,24 @@ var Categories = map[string][]string{
 // Fixed order, so a text naming two categories always gives the same one.
 var categoryOrder = []string{"beauty", "drink", "dessert", "food", "fashion", "travel", "lifestyle"}
 
-// NewSnapshot prepares docs, synonym groups and click counts for searching.
+// Group is a set of words from the admin console: the same thing (names,
+// aliases, spellings, languages) or, with Related, things that go together.
+type Group struct {
+	Words   []string
+	Related bool
+}
+
+// NewSnapshot prepares docs, groups of same-meaning words and click counts.
 func NewSnapshot(docs []*Doc, synonyms [][]string, clicks map[string]map[string]int) *Snapshot {
+	groups := make([]Group, len(synonyms))
+	for i, g := range synonyms {
+		groups[i] = Group{Words: g}
+	}
+	return NewSnapshotGroups(docs, groups, clicks)
+}
+
+// NewSnapshotGroups prepares docs, word groups and click counts for searching.
+func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[string]int) *Snapshot {
 	s := &Snapshot{Docs: docs, clicks: clicks, byID: make(map[string]*Doc, len(docs))}
 	for _, d := range docs {
 		d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
@@ -59,13 +76,14 @@ func NewSnapshot(docs []*Doc, synonyms [][]string, clicks map[string]map[string]
 	}
 	for _, g := range synonyms {
 		var norm []string
-		for _, w := range g {
+		for _, w := range g.Words {
 			if w = Normalize(w); w != "" {
 				norm = append(norm, w)
 			}
 		}
 		if len(norm) > 1 {
 			s.synonyms = append(s.synonyms, norm)
+			s.related = append(s.related, g.Related)
 		}
 	}
 	if s.clicks == nil {
@@ -136,10 +154,11 @@ func (d *Doc) fuzzy(term string) float64 {
 	return best
 }
 
-// Interpretation is what Typhoon made of a long search text.
+// Interpretation is what the language model made of a long search text.
 type Interpretation struct {
 	Keywords []string `json:"keywords"`
 	Related  []string `json:"related"`
+	Exclude  []string `json:"exclude,omitempty"`
 	Category string   `json:"category"`
 	Phase    string   `json:"phase"`
 }
@@ -165,20 +184,28 @@ type Query struct {
 type Hit struct {
 	Doc   *Doc
 	Score float64
+	Tier  int // 3 = every word, in the title, shop or tags as typed; 2 = every word some way; 1 = related
 }
 
 // Result says what was searched, so the page can show it.
 type Result struct {
-	Hits     []Hit
+	Hits     []Hit    // match what was asked: every word (some way), or clearly the meaning of a sentence
+	Related  []Hit    // match part of it, or only by meaning: shown apart as "ใกล้เคียง"
 	Keyboard string   // the text read as Thai typed on an English keyboard, when only that found something
-	Words    []string // words searched for besides the text itself (synonyms, Typhoon)
+	Words    []string // words searched for besides the text itself (synonyms, the language model)
+	Excluded []string // words the person said they don't want
+	Ignored  []string // asked for but not searchable yet (a price limit)
 }
 
 type variant struct {
-	text string
-	w    float64
-	fuzz bool // also try near misses (only for what the person typed)
+	text   string
+	w      float64
+	fuzz   bool // also try near misses (only for what the person typed)
+	direct bool // what the person typed (or the model read from it), not a synonym
 }
+
+// maxRelated: related campaigns shown under the matches.
+const maxRelated = 10
 
 // Meaning. BGE-M3 gives every Thai text some likeness to every other (0.3
 // to 0.45 for unrelated ones), so a campaign counts by how far it stands
@@ -199,15 +226,37 @@ func (s *Snapshot) Search(q Query) Result {
 	}
 	text := Normalize(q.Text)
 	var res Result
-	groups := s.groups(text, q.Hint, &res)
-	// Text typed with the keyboard on English: searched as Thai too, but only
-	// used for campaigns the text itself does not find.
-	var kbGroups [][]variant
-	conv, kb := FromEnglishKeyboard(text)
-	if kb && q.Hint == nil {
-		var ignore Result
-		kbGroups = s.groups(conv, nil, &ignore)
+	p := parseQuery(text)
+	res.Ignored = p.ignored
+	exclude := p.exclude
+	if q.Hint != nil {
+		exclude = append(exclude, q.Hint.Exclude...)
 	}
+	res.Excluded = exclude
+
+	// Each alternative ("กาแฟหรือชา": กาแฟ, ชา) is searched on its own; a
+	// campaign counts by the one it matches best. The model's keywords,
+	// when there are any, stand for the whole text.
+	type alt struct{ groups, kb [][]variant }
+	var alts []alt
+	var conv string
+	if q.Hint != nil && len(q.Hint.Keywords) > 0 {
+		alts = append(alts, alt{groups: s.groups(text, q.Hint, &res)})
+	} else {
+		for _, a := range p.alts {
+			al := alt{groups: s.groups(a, nil, &res)}
+			// Text typed with the keyboard on English: searched as Thai too,
+			// but only used for campaigns the text itself does not find.
+			if c, kb := FromEnglishKeyboard(a); kb {
+				var ignore Result
+				al.kb, conv = s.groups(c, nil, &ignore), c
+			}
+			alts = append(alts, al)
+		}
+	}
+	searched := len(alts) > 0
+	sentence := NeedsInterpretation(text)
+
 	catHint := ""
 	if q.Hint != nil {
 		catHint = q.Hint.Category
@@ -237,7 +286,9 @@ func (s *Snapshot) Search(q Query) Result {
 	for _, p := range q.Personal.Pop {
 		maxPop = math.Max(maxPop, p)
 	}
+	unwanted := s.expand(exclude)
 
+	var hits []Hit
 	for _, d := range s.Docs {
 		if q.Category != "" && d.Category != q.Category {
 			continue
@@ -249,24 +300,51 @@ func (s *Snapshot) Search(q Query) Result {
 		if q.Phase != "" && phase != q.Phase {
 			continue
 		}
-		lex := lexical(d, groups)
-		if lex == 0 && kbGroups != nil {
-			if lex = 0.95 * lexical(d, kbGroups); lex > 0 {
-				res.Keyboard = conv
+		if d.mentions(unwanted) {
+			continue
+		}
+		var lx lexMatch
+		for _, a := range alts {
+			m := lexical(d, a.groups)
+			if m.score == 0 && a.kb != nil {
+				if m = lexical(d, a.kb); m.score > 0 {
+					m.score *= 0.95
+					res.Keyboard = conv
+				}
+			}
+			if m.better(lx) {
+				lx = m
 			}
 		}
-		sem := 0.0
+		sem, gap := 0.0, 0.0
 		if c, ok := cos[d.ID]; ok {
-			gap := c - mean
+			gap = c - mean
 			sem = semMax * math.Min(1, math.Max(0, gap/semFullGap))
-			if lex == 0 && (gap < semAlone || c < semMinCos) {
+			if lx.score == 0 && (gap < semAlone || c < semMinCos) {
 				sem = 0
 			}
 		}
-		if text != "" && lex == 0 && sem == 0 {
+		if searched && lx.score == 0 && sem == 0 {
 			continue
 		}
-		score := lex + sem
+
+		// How well it matches what was asked; popularity and the person's
+		// taste only order campaigns within the same tier.
+		tier := 1
+		switch {
+		case !searched:
+			tier = 2
+		case lx.coverage >= 1 && lx.direct:
+			tier = 3
+		case lx.coverage >= 1:
+			tier = 2
+		case q.Hint != nil && lx.coverage >= 0.5:
+			tier = 2 // the model's keywords: the main ones are enough
+		case sentence && gap >= semAlone+0.03:
+			tier = 2 // a sentence clearly about this campaign
+		}
+
+		score := lx.score + sem
 		if n := s.clicks[text][d.ID]; n > 0 {
 			score += math.Min(1.5, 0.5*math.Log1p(float64(n)))
 		}
@@ -286,18 +364,57 @@ func (s *Snapshot) Search(q Query) Result {
 		if q.Personal.Claimed[d.ID] {
 			score -= 1 // already theirs: still listed, lower down
 		}
-		res.Hits = append(res.Hits, Hit{Doc: d, Score: score})
+		hits = append(hits, Hit{Doc: d, Score: score, Tier: tier})
 	}
-	sort.SliceStable(res.Hits, func(i, j int) bool {
-		if res.Hits[i].Score != res.Hits[j].Score {
-			return res.Hits[i].Score > res.Hits[j].Score
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].Tier != hits[j].Tier {
+			return hits[i].Tier > hits[j].Tier
 		}
-		return res.Hits[i].Doc.ClosesAt.Before(res.Hits[j].Doc.ClosesAt)
+		if hits[i].Score != hits[j].Score {
+			return hits[i].Score > hits[j].Score
+		}
+		return hits[i].Doc.ClosesAt.Before(hits[j].Doc.ClosesAt)
 	})
-	if len(res.Hits) > q.Limit {
-		res.Hits = res.Hits[:q.Limit]
+	for _, h := range hits {
+		switch {
+		case h.Tier >= 2 && len(res.Hits) < q.Limit:
+			res.Hits = append(res.Hits, h)
+		case h.Tier == 1 && len(res.Related) < maxRelated:
+			res.Related = append(res.Related, h)
+		}
 	}
 	return res
+}
+
+// expand: the words and every same-meaning word of their groups.
+func (s *Snapshot) expand(words []string) []string {
+	var out []string
+	for _, w := range words {
+		if w = Normalize(w); utf8.RuneCountInString(compact(w)) < 2 {
+			continue
+		}
+		out = append(out, compact(w))
+		for _, syn := range s.synonymsOf(w) {
+			if !syn.related {
+				out = append(out, compact(syn.text))
+			}
+		}
+	}
+	return out
+}
+
+// mentions: the campaign has one of these (compact) words anywhere.
+func (d *Doc) mentions(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	all := compact(d.all)
+	for _, w := range words {
+		if strings.Contains(all, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // groups: one group per thing asked for (a word of the text, or a keyword
@@ -311,25 +428,33 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 		words = hint.Keywords
 	} else {
 		words = strings.Fields(text)
+		// Letters spelled out one by one ("b r e w") are one word.
+		if spelled(words) {
+			words = []string{compact(text)}
+		}
 	}
 	extra := map[string]bool{}
 	var out [][]variant
 	for i, w := range words {
-		g := []variant{{text: w, w: 1, fuzz: true}}
+		g := []variant{{text: w, w: 1, fuzz: true, direct: true}}
 		if i == 0 && len(words) > 1 {
-			g = append(g, variant{text: text, w: 1.2}) // the whole text, as typed
+			g = append(g, variant{text: text, w: 1.2, direct: true}) // the whole text, as typed
 		}
 		for _, v := range append([]variant(nil), g...) {
 			for _, syn := range s.synonymsOf(v.text) {
-				g = append(g, variant{text: syn, w: 0.8 * v.w})
-				extra[syn] = true
+				f := 0.8
+				if syn.related {
+					f = 0.4 // goes with it, is not it: below the real thing
+				}
+				g = append(g, variant{text: syn.text, w: f * v.w})
+				extra[syn.text] = true
 			}
 		}
 		out = append(out, g)
 		// Two words typed without a space, one of them a known word:
 		// "อาหารคลีน" also looks for "คลีน" on its own.
 		for _, rest := range s.leftovers(w) {
-			out = append(out, []variant{{text: rest, w: 1, fuzz: true}})
+			out = append(out, []variant{{text: rest, w: 1, fuzz: true, direct: true}})
 		}
 	}
 	if hint != nil && len(out) > 0 {
@@ -382,16 +507,21 @@ func (s *Snapshot) leftovers(text string) []string {
 	return out
 }
 
+type synonym struct {
+	text    string
+	related bool
+}
+
 // synonymsOf: the other words of every group with a word the text contains
 // (or that contains the text), including that word itself when it is only
 // part of the text ("นวดเท้า" -> นวด, สปา, massage, ...).
-func (s *Snapshot) synonymsOf(text string) []string {
+func (s *Snapshot) synonymsOf(text string) []synonym {
 	ct := compact(text)
 	if utf8.RuneCountInString(ct) < 2 {
 		return nil
 	}
-	var out []string
-	for _, g := range s.synonyms {
+	var out []synonym
+	for gi, g := range s.synonyms {
 		hit := false
 		for _, w := range g {
 			cw := compact(w)
@@ -407,65 +537,126 @@ func (s *Snapshot) synonymsOf(text string) []string {
 		}
 		for _, w := range g {
 			if w != text {
-				out = append(out, w)
+				out = append(out, synonym{w, s.related[gi]})
 			}
 		}
 	}
 	return out
 }
 
+// lexMatch is how a campaign matches the words of a search.
+type lexMatch struct {
+	score    float64
+	coverage float64 // share of the words found (some way)
+	direct   bool    // every word found as typed in the title, shop or tags
+}
+
+func (m lexMatch) better(o lexMatch) bool {
+	if m.coverage != o.coverage {
+		return m.coverage > o.coverage
+	}
+	return m.score > o.score
+}
+
 // lexical: each group scores its best way of being written; groups that
 // find nothing lower the total (a search for two things ranks campaigns
 // with both first).
-func lexical(d *Doc, groups [][]variant) float64 {
+func lexical(d *Doc, groups [][]variant) lexMatch {
 	if len(groups) == 0 {
-		return 0
+		return lexMatch{}
 	}
-	sum, matched := 0.0, 0
+	sum, matched, direct := 0.0, 0, 0
 	for _, g := range groups {
-		best := 0.0
+		best, bestDirect, bestBroad := 0.0, false, false
 		for _, v := range g {
-			best = math.Max(best, v.w*field(d, v))
+			f, fuzzy := field(d, v)
+			if sc := v.w * f; sc > best {
+				best, bestDirect, bestBroad = sc, v.direct && !fuzzy && f >= 2.5, f == categoryScore
+			}
 		}
-		if best > 0 {
+		// Only the campaign's category ("ทำเล็บ" is beauty, so is a
+		// massage): scored, but not a match of the word.
+		if best > 0 && !bestBroad {
 			matched++
+			if bestDirect {
+				direct++
+			}
 		}
 		sum += best
 	}
-	if matched == 0 {
-		return 0
+	if sum == 0 {
+		return lexMatch{}
 	}
-	return sum * (0.4 + 0.6*float64(matched)/float64(len(groups)))
+	cov := float64(matched) / float64(len(groups))
+	return lexMatch{score: sum * (0.4 + 0.6*cov), coverage: cov, direct: direct == len(groups)}
 }
 
-func field(d *Doc, v variant) float64 {
+// inside: w is in s, but not as the tail of another syllable: a Thai
+// consonant right after a leading vowel belongs to it ("หมา" is not in
+// "เหมาะ", "นา" not in "เนา").
+func inside(s, w string) bool {
+	first, _ := utf8.DecodeRuneInString(w)
+	if first < 'ก' || first > 'ฮ' {
+		return strings.Contains(s, w)
+	}
+	for from := 0; ; {
+		i := strings.Index(s[from:], w)
+		if i < 0 {
+			return false
+		}
+		i += from
+		prev, _ := utf8.DecodeLastRuneInString(s[:i])
+		if prev < 'เ' || prev > 'ไ' { // เ แ โ ใ ไ
+			return true
+		}
+		from = i + len(w)
+	}
+}
+
+// categoryScore: the word only names the campaign's category.
+const categoryScore = 1.0
+
+// field: where v is in the campaign, as a score; fuzzy says it was a near miss.
+func field(d *Doc, v variant) (float64, bool) {
 	t := v.text
 	n := utf8.RuneCountInString(compact(t))
 	if n < 2 && !isLatinWord(t) {
-		return 0 // one Thai letter matches everything
+		return 0, false // one Thai letter matches everything
 	}
 	ct := compact(t)
 	switch {
-	case strings.Contains(compact(d.title), ct):
-		return 3
-	case strings.Contains(compact(d.shop), ct):
-		return 2.5
-	case strings.Contains(compact(d.tags), ct):
-		return 2.5
-	case strings.Contains(compact(d.desc), ct):
-		return 1.2
+	case inside(compact(d.title), ct):
+		return 3, false
+	case inside(compact(d.shop), ct):
+		return 2.5, false
+	case inside(compact(d.tags), ct):
+		return 2.5, false
+	case inside(compact(d.desc), ct):
+		return 1.2, false
 	}
 	for _, w := range Categories[d.Category] {
 		if w == t {
-			return 1
+			return categoryScore, false
 		}
 	}
 	if v.fuzz && n >= 4 {
 		if f := d.fuzzy(t); f >= 0.4 {
-			return 2.4 * f
+			return 2.4 * f, true
 		}
 	}
-	return 0
+	return 0, false
+}
+
+func spelled(words []string) bool {
+	if len(words) < 2 {
+		return false
+	}
+	for _, w := range words {
+		if utf8.RuneCountInString(w) != 1 {
+			return false
+		}
+	}
+	return true
 }
 
 func isLatinWord(s string) bool {

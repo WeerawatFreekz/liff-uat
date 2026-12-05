@@ -71,7 +71,7 @@ func (c *Chain) rest(i int, now time.Time) {
 }
 
 // Interpret asks the first model that is not resting (all resting: all of
-// them, in order). A model that is not the last gets part of the time left,
+// them, in order). A model that is not the last gets 70% of the time left,
 // so the next can still answer. It reports which model answered and how
 // many it tried.
 func (c *Chain) Interpret(ctx context.Context, text string) (Interpretation, Usage, string, error) {
@@ -95,7 +95,7 @@ func (c *Chain) Interpret(ctx context.Context, text string) (Interpretation, Usa
 		cancel := func() {}
 		if n < len(order)-1 {
 			if dl, ok := ctx.Deadline(); ok {
-				try, cancel = context.WithDeadline(ctx, time.Now().Add(time.Until(dl)*3/5))
+				try, cancel = context.WithDeadline(ctx, time.Now().Add(time.Until(dl)*7/10))
 			}
 		}
 		in, use, err := m.Interpret(try, text)

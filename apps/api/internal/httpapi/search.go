@@ -36,7 +36,7 @@ const (
 	// Typhoon's free tier allows 200 requests a minute for all our users
 	// together: stay under it and search without it beyond that.
 	llmPerMinute = 150
-	llmTimeout   = 4 * time.Second
+	llmTimeout   = 5 * time.Second // gpt-5-mini: p50 1.7 s, p95 2.6 s
 )
 
 type searchCache struct {

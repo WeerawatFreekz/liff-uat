@@ -57,11 +57,18 @@ func TestLLMIntents(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := &Interpreter{URL: url, Key: os.Getenv("LLM_API_KEY"), Model: os.Getenv("LLM_MODEL"), Effort: os.Getenv("LLM_REASONING_EFFORT"), Client: &http.Client{Timeout: 20 * time.Second}}
-	pass, tokens := 0, 0
+	pass, tokens, slow := 0, 0, 0
+	var took []time.Duration
 	for _, c := range cases {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		start := time.Now()
 		got, use, err := in.Interpret(ctx, c.Q)
+		d := time.Since(start)
 		cancel()
+		took = append(took, d)
+		if d > 3500*time.Millisecond { // the first model's share of the 5 s in a chain
+			slow++
+		}
 		tokens += use.Tokens
 		var bad []string
 		switch {
@@ -99,10 +106,12 @@ func TestLLMIntents(t *testing.T) {
 		b, _ := json.Marshal(got)
 		if len(bad) == 0 {
 			pass++
-			t.Logf("PASS %s -> %s", c.Q, b)
+			t.Logf("PASS %5dms %s -> %s", d.Milliseconds(), c.Q, b)
 		} else {
-			t.Errorf("FAIL %s -> %s %v", c.Q, b, bad)
+			t.Errorf("FAIL %5dms %s -> %s %v", d.Milliseconds(), c.Q, b, bad)
 		}
 	}
-	t.Logf("%d/%d passed, %d tokens", pass, len(cases), tokens)
+	slices.Sort(took)
+	t.Logf("%s: %d/%d passed, %d tokens, time p50 %dms p95 %dms, %d over 3.5s",
+		in.Model, pass, len(cases), tokens, took[len(took)/2].Milliseconds(), took[len(took)*95/100].Milliseconds(), slow)
 }

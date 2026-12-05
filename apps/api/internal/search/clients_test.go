@@ -87,7 +87,8 @@ func TestParseInterpretationV4(t *testing.T) {
 	if len(in.Brands) != 1 || in.Brands[0] != "สตาร์บัคส์" {
 		t.Errorf("brands %v", in.Brands)
 	}
-	if in.Intent != "browse" || len(in.Soft) != 1 || in.Soft[0] != "cheap" {
+	// Keywords named: not browsing, whatever the model says.
+	if in.Intent != "" || len(in.Soft) != 1 || in.Soft[0] != "cheap" {
 		t.Errorf("intent %q soft %v", in.Intent, in.Soft)
 	}
 	if len(in.Ambiguous) != 1 || in.Ambiguous[0].Text != "แมค" || len(in.Ambiguous[0].Options) != 2 {
@@ -133,5 +134,14 @@ func TestInterpreterErrorDetail(t *testing.T) {
 	_, _, err := in.Interpret(context.Background(), "ชาบูลับ")
 	if err == nil || !strings.Contains(err.Error(), "400 Bad Request unsupported_value invalid_request_error temperature") || strings.Contains(err.Error(), "ชาบู") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestParseInterpretationBrowseNamesNothing(t *testing.T) {
+	if in, _ := ParseInterpretation(`{"keywords":["หมูกระทะ"],"category":"food","intent":"browse"}`); in.Intent != "" || in.Category != "food" {
+		t.Errorf("a named thing taken as browsing: %+v", in)
+	}
+	if in, _ := ParseInterpretation(`{"keywords":[],"category":"food","intent":"browse"}`); in.Intent != "browse" {
+		t.Errorf("browsing lost: %+v", in)
 	}
 }

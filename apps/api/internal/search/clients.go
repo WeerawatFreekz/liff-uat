@@ -79,7 +79,7 @@ type Interpreter struct {
 
 // PromptVersion changes with interpretPrompt, so cached answers to the old
 // prompt are not used.
-const PromptVersion = "5"
+const PromptVersion = "6"
 
 // Usage is what one call cost, for the admin console.
 type Usage struct {
@@ -93,7 +93,7 @@ keywords: 1 to 4 short words from the text naming what they want (a product, ser
 brands: the keywords that are a brand, shop or chain, written the usual way (สตาบัค -> สตาร์บัคส์, kfc -> เคเอฟซี), also when misspelled or written in Thai letters; the brand is then also a keyword; otherwise [].
 related: 0 to 5 generic words a coupon for this would likely use (synonyms; for a brand, what it sells: กาแฟ, คาเฟ่; ไก่ทอด). Never a brand or shop the text does not name.
 exclude: 0 to 3 words for what the text says they do NOT want (after ไม่เอา, ไม่ใช่, ยกเว้น, นอกจาก, except, no, not); otherwise [].
-category: one of food, drink, dessert, beauty, fashion, travel, lifestyle, other; or "" if unclear. Coffee, tea, bubble tea and juice are drink; cinema and fitness are lifestyle.
+category: one of food, drink, dessert, beauty, fashion, travel, lifestyle, other; or "" if unclear. Coffee, tea, bubble tea and juice are drink; massage, spa and nails are beauty; cinema and fitness are lifestyle.
 phase: "open" if they want something usable now or today, "upcoming" if they ask what is coming soon, otherwise "".
 intent: "browse" when nothing is named and they ask what is good (กินอะไรดี, ไปเที่ยวไหนดี) with the category set; otherwise "search".
 soft: preferences that only order the results: "cheap" (ถูก, ไม่แพง, ประหยัด, คุ้ม), "free" (ของฟรี); otherwise [].
@@ -237,7 +237,9 @@ func ParseInterpretation(reply string) (Interpretation, error) {
 			addSoft(p)
 		}
 	}
-	if v, ok := raw.Intent.(string); ok && v == "browse" {
+	// Browsing is for texts that name nothing ("กินอะไรดี"): with a keyword
+	// ("อยากกินหมูกะทะ") they want that, not the category's best.
+	if v, ok := raw.Intent.(string); ok && v == "browse" && len(res.Keywords) == 0 {
 		res.Intent = v
 	}
 	for _, a := range raw.Ambiguous {

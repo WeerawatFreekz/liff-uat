@@ -233,17 +233,21 @@ export function CodeFields({
 
 // CSV of the whole pool: load into the shop's POS, or check who got which code.
 export function downloadPool(c: Campaign, codes: PoolCode[]) {
+  downloadCSV(`codes-${c.id.slice(0, 8)}.csv`, [
+    ['รหัสคูปอง', 'คิว', 'สถานะ'],
+    ...codes.map((p) => [p.code, p.queueNo ?? '', p.queueNo == null ? 'ยังไม่มีผู้ได้' : p.redeemed ? 'ใช้แล้ว' : 'ได้สิทธิ์แล้ว']),
+  ]);
+}
+
+// For text customers or shops wrote: a spreadsheet must not run it as a formula.
+export const plain = (s: string) => (/^[=+\-@\t]/.test(s) ? `'${s}` : s);
+
+export function downloadCSV(name: string, rows: (string | number)[][]) {
   const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
-  const lines = [
-    ['รหัสคูปอง', 'คิว', 'สถานะ'].map(esc).join(','),
-    ...codes.map((p) =>
-      [p.code, p.queueNo ?? '', p.queueNo == null ? 'ยังไม่มีผู้ได้' : p.redeemed ? 'ใช้แล้ว' : 'ได้สิทธิ์แล้ว'].map(esc).join(','),
-    ),
-  ];
-  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const text = '\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `codes-${c.id.slice(0, 8)}.csv`;
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
 }

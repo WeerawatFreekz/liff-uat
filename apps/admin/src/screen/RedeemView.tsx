@@ -182,8 +182,8 @@ function Ranking({
               : `${best.c.shop} ใช้สิทธิ์มากสุด ${num(best.used)} ครั้ง`}
         </h1>
         <p className="note">
-          {p.name} เทียบกับ{p.than}
-          {p.to === today && 'ถึงเวลาเดียวกัน'}
+          {p.name} เทียบกับ {p.than}
+          {p.to === today && ' ถึงเวลาเดียวกัน'}
         </p>
         <ol className="rank">
           {ranked.map((x, i) => (

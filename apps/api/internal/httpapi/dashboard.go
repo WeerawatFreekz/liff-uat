@@ -72,6 +72,12 @@ func (c *dashCache) get(key string, ttl time.Duration, load func(context.Context
 	return r.val, r.err
 }
 
+func (c *dashCache) forget(key string) {
+	c.mu.Lock()
+	delete(c.m, key)
+	c.mu.Unlock()
+}
+
 func (s *Server) serveDash(w http.ResponseWriter, key string, ttl time.Duration, load func(context.Context) (any, error)) {
 	v, err := s.dash.get(key, ttl, load)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
@@ -338,6 +344,25 @@ func (s *Server) dashFeed(ctx context.Context, out *dashNowOut, now time.Time) e
 type dashSeries struct {
 	Today [24]int `json:"today"`
 	Past  [24]int `json:"past"` // the same weekday last week
+	// Past up to the same time of day as now. Exact for claim and used. open
+	// and view are kept per hour, so the running hour counts in proportion.
+	SoFar float64 `json:"soFar"`
+	// "" when last week can be compared; else the first day it can be.
+	From string `json:"from"`
+}
+
+// compareFrom: counting began at first, perhaps in the middle of a day. A day
+// counted in part must not be compared with a whole one, so this gives the
+// first day whose weekday last week was counted in full, or "" if past was.
+func compareFrom(first, past time.Time) string {
+	if !first.After(past) {
+		return ""
+	}
+	day := thaiDay(first)
+	if day.Before(first) {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day.AddDate(0, 0, 7).Format("2006-01-02")
 }
 
 type dashPlaceCoupon struct {
@@ -367,16 +392,21 @@ func (s *Server) dashApp(w http.ResponseWriter, _ *http.Request) {
 		series := map[string]*dashSeries{"open": {}, "view": {}, "claim": {}, "used": {}}
 
 		places := map[string]map[string]int{} // source -> campaign -> claims
-		for _, from := range []time.Time{today, past} {
-			list, err := s.claimBuckets(ctx, from, from.AddDate(0, 0, 1), "hour")
+		cut := past.Add(now.Sub(today))       // this time of day, last week
+		for i, span := range [][2]time.Time{{today, today.AddDate(0, 0, 1)}, {past, cut}, {cut, past.AddDate(0, 0, 1)}} {
+			list, err := s.claimBuckets(ctx, span[0], span[1], "hour")
 			if err != nil {
 				return nil, err
 			}
 			for _, b := range list {
 				h := b.at.In(thaiTime).Hour()
-				if from.Equal(past) {
+				if i > 0 {
 					series["claim"].Past[h] += b.granted
 					series["used"].Past[h] += b.used
+					if i == 1 {
+						series["claim"].SoFar += float64(b.granted)
+						series["used"].SoFar += float64(b.used)
+					}
 					continue
 				}
 				series["claim"].Today[h] += b.granted
@@ -388,6 +418,8 @@ func (s *Server) dashApp(w http.ResponseWriter, _ *http.Request) {
 					places[b.source][b.campaign] += b.granted
 				}
 			}
+		}
+		for _, from := range []time.Time{today, past} {
 			rows, err := s.DB.Query(ctx, `SELECT hour, kind, sum(n)::int FROM app_stats WHERE hour >= $1 AND hour < $2 GROUP BY 1, 2`,
 				from, from.AddDate(0, 0, 1))
 			if err != nil {
@@ -408,6 +440,20 @@ func (s *Server) dashApp(w http.ResponseWriter, _ *http.Request) {
 			}); err != nil {
 				return nil, err
 			}
+		}
+		first := now // nothing counted yet
+		if err := s.DB.QueryRow(ctx, `SELECT coalesce(min(hour), $1) FROM app_stats`, now).Scan(&first); err != nil {
+			return nil, err
+		}
+		hour := now.In(thaiTime).Hour()
+		part := now.Sub(today.Add(time.Duration(hour) * time.Hour)).Hours()
+		for _, k := range []string{"open", "view"} {
+			sr := series[k]
+			for _, n := range sr.Past[:hour] {
+				sr.SoFar += float64(n)
+			}
+			sr.SoFar += float64(sr.Past[hour]) * part
+			sr.From = compareFrom(first, past)
 		}
 		out.Series = make(map[string]dashSeries, len(series))
 		for k, v := range series {

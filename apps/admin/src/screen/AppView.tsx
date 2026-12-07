@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { dash, lastWeekday, num, pc, sum, thaiDay, thaiHour, type AppData, type Metric } from './data';
+import { addDays, dash, dayName, fmtDay, lastWeekday, num, pc, sum, thaiDay, thaiHour, type AppData, type Metric } from './data';
 import { Bar, Bars, Change, Detail, Steps } from './parts';
 import { sourceName } from './NowView';
 
@@ -44,16 +44,16 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
 
   const at = Date.parse(data.now);
   const hour = thaiHour(at);
-  const than = lastWeekday(thaiDay(at));
+  const today = thaiDay(at);
+  const than = lastWeekday(today);
+  const days = `${dayName(today)} เทียบ ${dayName(addDays(today, -7))}`;
   const total = (m: Metric) => sum(data.series[m].today);
-  // Last week up to the same time: the running hour counts in part.
-  const soFar = (m: Metric) => {
-    const p = data.series[m].past;
-    return sum(p.slice(0, hour)) + (p[hour] * (at % 36e5)) / 36e5;
-  };
+  // Last week up to the same time; 0 when that day was not counted in full.
+  const soFar = (m: Metric) => (data.series[m].from ? 0 : data.series[m].soFar);
   const change = soFar('open') >= 1 ? Math.round((total('open') / soFar('open') - 1) * 100) : null;
   const name = METRICS.find((m) => m[0] === metric)![1];
   const series = data.series[metric];
+  const canCompare = !series.from && sum(series.past) > 0;
   const claims = sum(data.places.map((p) => p.n));
   const place = open && open !== 'table' ? data.places.find((p) => p.source === open.place) : undefined;
 
@@ -76,7 +76,9 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
                 <Change now={total(m)} was={soFar(m)} /> จาก{than}
               </>
             ) : (
-              <span className="note">ยังไม่มีข้อมูล{than}ให้เทียบ</span>
+              <span className="note">
+                {data.series[m].from ? `เริ่มเทียบได้ ${dayName(data.series[m].from)}` : `${than}ถึงเวลานี้ยังไม่มี`}
+              </span>
             )}
           </button>
         ))}
@@ -85,11 +87,12 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
         <section className="box">
           <div className="top">
             <h2>{name}รายชั่วโมง</h2>
+            <span className="note">{canCompare ? days : dayName(today)}</span>
             <button className="act" type="button" onClick={() => setOpen('table')}>
               ดูเป็นตาราง
             </button>
           </div>
-          <Chart now={series.today.slice(0, hour)} was={series.past} than={than} label={`${name}รายชั่วโมง วันนี้เทียบ${than}`} />
+          <Chart now={series.today.slice(0, hour)} was={canCompare ? series.past : []} than={than} label={`${name}รายชั่วโมง ${canCompare ? days : dayName(today)}`} />
         </section>
         <section className="plain">
           <div className="top">
@@ -113,13 +116,18 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
         </section>
       </div>
       {open === 'table' && (
-        <Detail title={`${name}รายชั่วโมง`} lead={`ชั่วโมง ${hh(hour)} ยังไม่จบ`} close={() => setOpen(null)}>
+        <Detail title={`${name}รายชั่วโมง`} lead={`${canCompare ? days : dayName(today)}, ชั่วโมง ${hh(hour)} ยังไม่จบ`} close={() => setOpen(null)}>
           <table>
             <thead>
               <tr>
                 <th>ชั่วโมง</th>
                 <th>วันนี้</th>
-                <th>{than}</th>
+                {canCompare && (
+                  <>
+                    <th>{fmtDay(addDays(today, -7))}</th>
+                    <th>ต่างกัน</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -127,7 +135,12 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
                 <tr key={i}>
                   <td>{hh(i)}</td>
                   <td>{i <= hour ? num(series.today[i]) : ''}</td>
-                  <td>{num(v)}</td>
+                  {canCompare && (
+                    <>
+                      <td>{num(v)}</td>
+                      <td>{i < hour && <Change now={series.today[i]} was={v} none="–" />}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -148,6 +161,7 @@ export function AppView({ onError }: { onError: (e: unknown) => void }) {
   );
 }
 
+// was: last week, empty when it cannot be compared.
 // now: the finished hours of today. The running hour is not drawn: it would look like a fall.
 function Chart({ now, was, than, label }: { now: number[]; was: number[]; than: string; label: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -177,7 +191,7 @@ function Chart({ now, was, than, label }: { now: number[]; was: number[]; than: 
   const path = (a: number[]) => a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
   const last = now.length - 1;
   const peak = now.indexOf(Math.max(...now));
-  const hasPast = sum(was) > 0;
+  const hasPast = was.length > 0;
   // last week's label goes on its highest point away from today's
   const far = was.map((v, i) => (Math.abs(i - peak) > 3 || last < 0 ? v : -1));
   const pastPeak = far.indexOf(Math.max(...far));
@@ -235,9 +249,11 @@ function Chart({ now, was, than, label }: { now: number[]; was: number[]; than: 
             {hh(hover)}–{hh(hover + 1)}
           </b>
           {hover <= last && <div>วันนี้ {num(now[hover])}</div>}
-          <div>
-            {than} {num(was[hover])}
-          </div>
+          {hasPast && (
+            <div>
+              {than} {num(was[hover])} {hover <= last && <Change now={now[hover]} was={was[hover]} none="" />}
+            </div>
+          )}
         </div>
       )}
     </div>

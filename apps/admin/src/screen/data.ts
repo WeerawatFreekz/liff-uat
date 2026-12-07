@@ -45,9 +45,15 @@ export interface Now {
 }
 
 export type Metric = 'open' | 'view' | 'claim' | 'used';
+export interface Series {
+  today: number[];
+  past: number[]; // the same weekday last week
+  soFar: number; // past, up to the same time of day
+  from: string; // '' = last week can be compared; else the first day it can be
+}
 export interface AppData {
   now: string;
-  series: Record<Metric, { today: number[]; past: number[] }>;
+  series: Record<Metric, Series>;
   places: { source: Source; n: number; coupons: Named[] }[];
 }
 
@@ -150,7 +156,9 @@ export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { day: 'numeri
 export const clock = (at: number) => new Date(at + 7 * 36e5).toISOString().slice(11, 19);
 export const thaiHour = (at: number) => new Date(at + 7 * 36e5).getUTCHours();
 const WEEKDAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'];
-export const lastWeekday = (d: string) => `${WEEKDAY[new Date(ms(d)).getUTCDay()]}ก่อน`;
+const weekday = (d: string) => WEEKDAY[new Date(ms(d)).getUTCDay()];
+export const lastWeekday = (d: string) => `${weekday(d)}ก่อน`;
+export const dayName = (d: string) => `${weekday(d)} ${fmtDay(d)}`;
 
 export function dayList(from: string, to: string): string[] {
   return Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
@@ -174,38 +182,37 @@ export interface Period {
 const range = (a: string, b: string) => (a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`);
 const min = (a: string, b: string) => (a < b ? a : b);
 
-/** The period `back` steps before the current one, and the one it is compared with. */
+/**
+ * The period `back` steps before the current one, and the one it is compared
+ * with: always as many days and the same weekdays, since a Saturday is no
+ * match for a Monday. So a month is compared with the days a whole number of
+ * weeks earlier, not with the calendar month before.
+ */
 export function period(kind: PeriodKind, back: number, own: [string, string], today: string): Period {
   if (kind === 'day') {
     const d = addDays(today, -back);
     const p = addDays(d, -7);
-    const name = back ? fmtDay(d, { weekday: 'long', day: 'numeric', month: 'short' }) : 'วันนี้';
-    return { from: d, to: d, pfrom: p, pto: p, name, than: 'วันเดียวกันสัปดาห์ก่อน' };
+    return { from: d, to: d, pfrom: p, pto: p, name: back ? dayName(d) : 'วันนี้', than: dayName(p) };
   }
   if (kind === 'week') {
     const monday = addDays(today, -((new Date(ms(today)).getUTCDay() + 6) % 7) - back * 7);
     const to = min(addDays(monday, 6), today);
     const name = `${back ? '' : 'สัปดาห์นี้ '}${range(monday, to)}`;
-    return { from: monday, to, pfrom: addDays(monday, -7), pto: addDays(to, -7), name, than: 'สัปดาห์ก่อนหน้า' };
+    return { from: monday, to, ...before(monday, to), name };
   }
   if (kind === 'month') {
     const [y, m] = today.split('-').map(Number);
     const first = (n: number) => new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
     const from = first(-back);
     const to = min(addDays(first(1 - back), -1), today);
-    const pfrom = first(-back - 1);
-    const pend = addDays(from, -1);
-    const pto = back ? pend : min(pend, addDays(pfrom, daysBetween(from, to)));
-    return { from, to, pfrom, pto, name: fmtDay(from, { month: 'long', year: 'numeric' }), than: 'เดือนก่อนหน้า' };
+    return { from, to, ...before(from, to), name: fmtDay(from, { month: 'long', year: 'numeric' }) };
   }
   const [from, to] = own;
-  const len = daysBetween(from, to) + 1;
-  return {
-    from,
-    to,
-    pfrom: addDays(from, -len),
-    pto: addDays(to, -len),
-    name: range(from, to),
-    than: ` ${num(len)} วันก่อนหน้า`,
-  };
+  return { from, to, ...before(from, to), name: range(from, to) };
+}
+
+function before(from: string, to: string) {
+  const back = Math.ceil((daysBetween(from, to) + 1) / 7) * 7;
+  const [pfrom, pto] = [addDays(from, -back), addDays(to, -back)];
+  return { pfrom, pto, than: pfrom === pto ? dayName(pfrom) : `${range(pfrom, pto)} (วันในสัปดาห์ตรงกัน)` };
 }

@@ -198,27 +198,9 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	}
 	personal := s.personal(ctx, sess.UserID, snap)
 
-	// A short text that finds nothing as typed and looks like a slip of
-	// the finger ("กาปฟ") is searched as the word it most likely meant.
-	text, fixed := q, ""
-	if f, ok := snap.Correct(q); ok {
-		text, fixed = f, f
-	}
-	query := search.Query{Text: text, Category: category, Phase: phase, Personal: personal}
-	if q != "" {
-		query.Hint = s.interpret(ctx, text, false)
-		query.Vector = s.queryVector(ctx, text)
-	}
-	res := snap.Search(query)
-	// A short name that finds nothing at all ("สตาบัค", a brand with no
-	// campaign here): the model says what kind of shop it is, and campaigns
-	// of that kind are shown as related. Cached like sentences.
-	if q != "" && query.Hint == nil && len(res.Hits) == 0 && len(res.Related) == 0 && fixed == "" && wordy(text) {
-		if hint := s.interpret(ctx, text, true); hint != nil {
-			query.Hint, query.Guess = hint, true
-			res = snap.Search(query)
-		}
-	}
+	res, query, fixed := runSearch(snap, search.Query{Text: q, Category: category, Phase: phase, Personal: personal},
+		func(text string, word bool) *search.Interpretation { return s.interpret(ctx, text, word) },
+		func(text string) []float32 { return s.queryVector(ctx, text) })
 	if res.Keyboard == "" {
 		res.Keyboard = fixed // shown as "ค้นหาเป็น …"
 	}
@@ -264,6 +246,34 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 		go s.recordSearch(out.SearchID, q, fixed, found, related, prev)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// runSearch: the search as customers get it. hint and vector say what a text
+// means; the admin console passes ones that never ask the language model.
+// fixed is the word a typo was read as, or "".
+func runSearch(snap *search.Snapshot, query search.Query, hint func(text string, word bool) *search.Interpretation,
+	vector func(text string) []float32) (res search.Result, used search.Query, fixed string) {
+	q := query.Text
+	// A short text that finds nothing as typed and looks like a slip of
+	// the finger ("กาปฟ") is searched as the word it most likely meant.
+	if f, ok := snap.Correct(q); ok {
+		query.Text, fixed = f, f
+	}
+	if q != "" {
+		query.Hint = hint(query.Text, false)
+		query.Vector = vector(query.Text)
+	}
+	res = snap.Search(query)
+	// A short name that finds nothing at all ("สตาบัค", a brand with no
+	// campaign here): the model says what kind of shop it is, and campaigns
+	// of that kind are shown as related. Cached like sentences.
+	if q != "" && query.Hint == nil && len(res.Hits) == 0 && len(res.Related) == 0 && fixed == "" && wordy(query.Text) {
+		if h := hint(query.Text, true); h != nil {
+			query.Hint, query.Guess = h, true
+			res = snap.Search(query)
+		}
+	}
+	return res, query, fixed
 }
 
 func newSearchID() string {
@@ -337,7 +347,7 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 	if s.Interpreter == nil || (!word && !search.NeedsInterpretation(q)) {
 		return nil
 	}
-	key := "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.Name()+"\x00"+q)
+	key := s.hintKey(q)
 	if v, err := s.Redis.Get(ctx, key).Bytes(); err == nil {
 		if len(v) == 0 {
 			return nil // failed recently: not asked again for a while
@@ -380,6 +390,28 @@ func (s *Server) interpret(ctx context.Context, q string, word bool) *search.Int
 	})
 	in, _ := v.(*search.Interpretation)
 	return in
+}
+
+func (s *Server) hintKey(q string) string {
+	return "sq:i:" + hashKey("v"+search.PromptVersion+"\x00"+s.Interpreter.Name()+"\x00"+q)
+}
+
+// knownHint: what a model already made of the text for a customer, or nil.
+// Never asks a model, and counts nothing.
+func (s *Server) knownHint(ctx context.Context, q string, word bool) *search.Interpretation {
+	if s.Interpreter == nil || (!word && !search.NeedsInterpretation(q)) {
+		return nil
+	}
+	v, err := s.Redis.Get(ctx, s.hintKey(q)).Bytes()
+	if err != nil || len(v) == 0 {
+		return nil
+	}
+	_, answer := cachedAnswer(v)
+	in, err := search.ParseInterpretation(string(answer))
+	if err != nil {
+		return nil
+	}
+	return &in
 }
 
 // cachedAnswer: a cached answer is the model's name, a line break, then the
@@ -433,12 +465,7 @@ func (s *Server) queryVector(ctx context.Context, q string) []float32 {
 	if s.Embed == nil || !wordy(q) {
 		return nil
 	}
-	key := "sq:e:" + hashKey(s.Embed.Model+"\x00"+q)
-	if b, err := s.Redis.Get(ctx, key).Bytes(); err == nil && len(b) > 0 && len(b)%4 == 0 {
-		v := make([]float32, len(b)/4)
-		for i := range v {
-			v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
-		}
+	if v := s.knownVector(ctx, q); v != nil {
 		return v
 	}
 	c, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -452,8 +479,26 @@ func (s *Server) queryVector(ctx context.Context, q string) []float32 {
 	for i, x := range vecs[0] {
 		binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(x))
 	}
-	s.Redis.Set(ctx, key, b, 7*24*time.Hour)
+	s.Redis.Set(ctx, s.vectorKey(q), b, 7*24*time.Hour)
 	return vecs[0]
+}
+
+func (s *Server) vectorKey(q string) string { return "sq:e:" + hashKey(s.Embed.Model+"\x00"+q) }
+
+// knownVector: the meaning if the text was searched this week, or nil.
+func (s *Server) knownVector(ctx context.Context, q string) []float32 {
+	if s.Embed == nil {
+		return nil
+	}
+	b, err := s.Redis.Get(ctx, s.vectorKey(q)).Bytes()
+	if err != nil || len(b) == 0 || len(b)%4 != 0 {
+		return nil
+	}
+	v := make([]float32, len(b)/4)
+	for i := range v {
+		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+	}
+	return v
 }
 
 // GET /v1/search/suggest?q= — while typing: popular search texts and

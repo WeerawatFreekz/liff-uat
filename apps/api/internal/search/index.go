@@ -1,6 +1,7 @@
 package search
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -69,11 +70,7 @@ func NewSnapshot(docs []*Doc, synonyms [][]string, clicks map[string]map[string]
 func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[string]int) *Snapshot {
 	s := &Snapshot{Docs: docs, clicks: clicks, byID: make(map[string]*Doc, len(docs))}
 	for _, d := range docs {
-		d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
-		d.tags = Normalize(strings.Join(d.Tags, " "))
-		d.fz = pairSeq(d.title + " " + d.shop + " " + d.tags)
-		d.shown = compact(d.title + d.shop + d.tags)
-		d.all = d.title + " " + d.shop + " " + d.tags + " " + d.desc
+		d.prepare()
 		s.byID[d.ID] = d
 	}
 	for _, g := range synonyms {
@@ -95,7 +92,59 @@ func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[stri
 	return s
 }
 
+func (d *Doc) prepare() {
+	d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
+	d.tags = Normalize(strings.Join(d.Tags, " "))
+	d.fz = pairSeq(d.title + " " + d.shop + " " + d.tags)
+	d.shown = compact(d.title + d.shop + d.tags)
+	d.all = d.title + " " + d.shop + " " + d.tags + " " + d.desc
+}
+
 func (s *Snapshot) Doc(id string) *Doc { return s.byID[id] }
+
+// WithTags is the snapshot as it would be if the campaign had these tags, to
+// show an admin what a word would do. s itself is shared and stays as it is.
+func (s *Snapshot) WithTags(id string, tags []string) *Snapshot {
+	old := s.byID[id]
+	if old == nil {
+		return s
+	}
+	d := *old
+	d.Tags = tags
+	d.prepare()
+	c := *s
+	c.Docs = slices.Clone(s.Docs)
+	c.Docs[slices.Index(c.Docs, old)] = &d
+	c.byID = maps.Clone(s.byID)
+	c.byID[id] = &d
+	c.vocab = buildVocab(c.Docs, c.synonyms)
+	return &c
+}
+
+// Near: the campaigns close in meaning to a text. Looser than finding one by
+// a short word: an admin looks at each before anything is done with it.
+func (s *Snapshot) Near(vector []float32) map[string]bool {
+	cos := map[string]float64{}
+	mean := 0.0
+	for _, d := range s.Docs {
+		if len(vector) > 0 && len(d.Embedding) == len(vector) {
+			c := dot(vector, d.Embedding)
+			cos[d.ID] = c
+			mean += c
+		}
+	}
+	out := map[string]bool{}
+	if len(cos) < semMinDocs {
+		return out
+	}
+	mean /= float64(len(cos))
+	for id, c := range cos {
+		if c-mean >= semAlone && c >= semMinCos {
+			out[id] = true
+		}
+	}
+	return out
+}
 
 // offers: the campaign gives what a preference asks for.
 func (d *Doc) offers(pref string) bool {

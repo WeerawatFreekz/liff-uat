@@ -62,3 +62,21 @@ func TestAppStatsAddsUp(t *testing.T) {
 		t.Fatalf("taken twice: %v", m)
 	}
 }
+
+func TestCompareFrom(t *testing.T) {
+	past := time.Date(2026, 11, 30, 0, 0, 0, 0, thaiTime)
+	for name, c := range map[string]struct {
+		first time.Time
+		want  string
+	}{
+		"counted long before":        {past.AddDate(0, -1, 0), ""},
+		"from the start of that day": {past, ""},
+		"began that afternoon":       {past.Add(14 * time.Hour), "2026-12-08"},
+		"began at a midnight":        {past.AddDate(0, 0, 2), "2026-12-09"},
+		"began today":                {past.AddDate(0, 0, 7).Add(9 * time.Hour), "2026-12-15"},
+	} {
+		if got := compareFrom(c.first.UTC(), past); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}

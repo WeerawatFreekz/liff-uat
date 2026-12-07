@@ -268,7 +268,77 @@ export interface ScreenLink {
   lastSeenAt: string | null;
 }
 
+// Where a search puts a coupon: pos from 1, 0 = not shown.
+export interface WordPlace {
+  pos: number;
+  related: boolean; // under "ที่ใกล้เคียง"
+}
+export interface CouponWord extends WordPlace {
+  word: string;
+  tag: boolean; // added to this coupon
+  searches: number; // 30 days, like the next two
+  opened: number;
+  claimed: number;
+}
+export interface ShopCoupon {
+  id: string;
+  shopId: string;
+  shop: string; // only in allCoupons
+  category: string;
+  opensAt: string;
+  title: string;
+  imageUrl: string;
+  phase: Phase;
+  capacity: number;
+  closesAt: string;
+  tags: string[];
+  searchable: boolean; // customers can find it now
+  showOnHome: boolean;
+  taken: number;
+  used: number;
+  waiting: number; // taken, can still be used
+  soon: number; // of those, expiring within soonDays
+  lapsed: number; // expired unused
+  words: CouponWord[];
+}
+export interface MissedWord {
+  word: string;
+  searches: number;
+  nobody: boolean; // no shop has a coupon for it
+  campaignId: string; // the shop's closest coupon; '' = none is close
+}
+export interface ShopCouponsData {
+  soonDays: number;
+  maxTags: number;
+  coupons: ShopCoupon[];
+  missed: MissedWord[];
+}
+// Searched, but no shop has a coupon for it now.
+export interface WantedCoupon {
+  word: string;
+  searches: number;
+  was: number; // in the period before
+  last: string; // YYYY-MM-DD
+  brands: string[];
+  related: { id: string; title: string; shop: string }[]; // shown instead
+  next: string[]; // searched right after
+}
+export interface TriedWord {
+  word: string; // as it would be saved
+  searchable: boolean;
+  before: WordPlace;
+  after: WordPlace;
+  top: { id: string; title: string; shop: string }[];
+}
+
 export const api = {
+  shopCoupons: (ws: string, all: boolean) => call<ShopCouponsData>('GET', `/workspaces/${ws}/coupons${all ? '?all=1' : ''}`),
+  allCoupons: () => call<{ soonDays: number; coupons: ShopCoupon[] }>('GET', '/coupons'),
+  wanted: (days: number) => call<WantedCoupon[]>('GET', `/search/wanted?days=${days}`),
+  tryWord: (ws: string, id: string, word: string) =>
+    call<TriedWord>('GET', `/workspaces/${ws}/campaigns/${id}/word?q=${encodeURIComponent(word)}`),
+  changeWord: (ws: string, id: string, word: string, remove: boolean) =>
+    call<{ tags: string[] }>('POST', `/workspaces/${ws}/campaigns/${id}/words`, { word, remove }),
   screens: () => request<ScreenLink[]>('GET', '/screens'),
   createScreen: (name: string) => request<{ token: string }>('POST', '/screens', { name }),
   revokeScreen: (id: string) => request<{ ok: boolean }>('DELETE', `/screens/${id}`),

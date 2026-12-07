@@ -220,7 +220,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	var tags []string
 	if in.Tags != nil {
 		var msg string
-		if tags, msg = cleanWords(*in.Tags, 10); msg != "" {
+		if tags, msg = cleanWords(*in.Tags, maxTags); msg != "" {
 			writeErr(w, http.StatusBadRequest, "bad_request", "แท็ก: "+msg)
 			return
 		}

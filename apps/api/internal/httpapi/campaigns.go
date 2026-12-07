@@ -289,7 +289,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
 		return
 	}
-	tags, msg := cleanWords(in.Tags, 10)
+	tags, msg := cleanWords(in.Tags, maxTags)
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "แท็ก: "+msg)
 		return

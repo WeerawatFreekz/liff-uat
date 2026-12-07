@@ -167,3 +167,6 @@ dialog.try::backdrop { background: rgb(0 0 0 / 0.4); }
 ol.top { margin: 6px 0 0; padding-left: 22px; }
 ol.top .me { font-weight: 700; }
 @media (max-width: 760px) { .topnav .inner { flex-wrap: wrap; } }
+.words { scroll-margin-top: 16px; border-radius: var(--radius); outline: none; }
+.words.flash { animation: flash 1.8s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 8px var(--brand-soft); background: var(--brand-soft); } }

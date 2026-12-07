@@ -57,6 +57,8 @@ export function ShopCoupons({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const current = useRef('');
+  const wordsAt = useRef<HTMLElement>(null);
+  const [show, setShow] = useState<{ id: string } | null>(null); // asked to see this coupon's words
 
   const fail = useCallback((e: unknown) => void (onAuthError(e) || setErr((e as Error).message)), [onAuthError]);
   const load = useCallback(
@@ -78,6 +80,7 @@ export function ShopCoupons({
       setShop(id);
       setAll(all);
       setPicked('');
+      setShow(null);
       setAdding(null);
       setOwn('');
       setOthers(false);
@@ -99,6 +102,20 @@ export function ShopCoupons({
   const data = got?.shop === shop ? got.data : null;
   const coupons = data?.coupons ?? [];
   const coupon = coupons.find((c) => c.id === picked) ?? coupons[0];
+
+  // The words are below the table, often off the screen: go there.
+  const ready = !!show && coupon?.id === show.id && tab === 'shop';
+  useEffect(() => {
+    const el = wordsAt.current;
+    if (!ready || !el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    el.focus({ preventScroll: true });
+    el.classList.remove('flash');
+    void el.offsetWidth; // start the highlight again on a second press
+    el.classList.add('flash');
+  }, [show, ready]);
+
   const total = (k: 'taken' | 'used' | 'waiting' | 'soon' | 'lapsed') => coupons.reduce((a, c) => a + c[k], 0);
   const likely = data?.missed.filter((m) => m.campaignId) ?? [];
   const other = data?.missed.filter((m) => !m.campaignId) ?? [];
@@ -158,6 +175,7 @@ export function ShopCoupons({
           open={(c) => {
             choose(c.shopId, all || c.phase === 'draft' || c.phase === 'closed');
             setPicked(c.id);
+            setShow({ id: c.id });
             setTab('shop');
           }}
         />
@@ -242,7 +260,14 @@ export function ShopCoupons({
                         <td className="num right">{num(c.waiting)}</td>
                         <td className="num right">{num(c.soon)}</td>
                         <td className="right">
-                          <button className="btn ghost small" aria-pressed={c.id === coupon.id} onClick={() => setPicked(c.id)}>
+                          <button
+                            className="btn ghost small"
+                            aria-pressed={c.id === coupon.id}
+                            onClick={() => {
+                              setPicked(c.id);
+                              setShow({ id: c.id });
+                            }}
+                          >
                             ดูคำค้น
                           </button>
                         </td>
@@ -253,7 +278,7 @@ export function ShopCoupons({
               </div>
             </section>
 
-            <section className="stack-lg">
+            <section className="stack-lg words" ref={wordsAt} tabIndex={-1} aria-label={`คำค้นของ ${coupon.title}`}>
               <div className="head">
                 <div>
                   <h2>คำที่ค้นแล้วเจอ “{coupon.title}”</h2>

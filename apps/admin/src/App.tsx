@@ -16,6 +16,7 @@ import {
 import { Login, Setup } from './Auth';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
+import { Screens } from './Screens';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { noImage, noImageOnError } from './noImage';
@@ -26,7 +27,8 @@ type View =
   | { name: 'claims'; campaign: Campaign }
   | { name: 'shops' }
   | { name: 'home' }
-  | { name: 'search' };
+  | { name: 'search' }
+  | { name: 'screens' };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -100,6 +102,9 @@ export function App() {
             <span className="dot" /> Admin Console
           </button>
           <div className="row">
+            <button className="btn ghost small" onClick={() => setView({ name: 'screens' })}>
+              จอผู้บริหาร
+            </button>
             <button className="btn ghost small" onClick={() => setView({ name: 'home' })}>
               หน้า Homepage
             </button>
@@ -147,6 +152,7 @@ export function App() {
       )}
       {view.name === 'shops' && <Shops back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {view.name === 'search' && <SearchAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
+      {view.name === 'screens' && <Screens back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {view.name === 'home' && <HomeAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
       {toast && <div className="toast">{toast}</div>}
     </>

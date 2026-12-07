@@ -187,6 +187,9 @@ func run(log *slog.Logger) error {
 		errCh <- srv.ListenAndServe()
 	}()
 
+	go api.RunStats(ctx)
+	defer api.FlushStats() // after the last requests below
+
 	select {
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {

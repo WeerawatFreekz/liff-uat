@@ -258,7 +258,20 @@ export const auth = {
     request<{ email: string; recoveryCodes: string[] }>('POST', '/auth/setup/finish', { token, code }),
 };
 
+// A link that opens the executive dashboard on a TV (read only).
+export interface ScreenLink {
+  id: string;
+  name: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  lastSeenAt: string | null;
+}
+
 export const api = {
+  screens: () => request<ScreenLink[]>('GET', '/screens'),
+  createScreen: (name: string) => request<{ token: string }>('POST', '/screens', { name }),
+  revokeScreen: (id: string) => request<{ ok: boolean }>('DELETE', `/screens/${id}`),
   workspaces: () => call<Workspace[]>('GET', '/workspaces'),
   campaigns: () => call<Campaign[]>('GET', '/campaigns'),
   create: (body: Record<string, unknown>) => call<{ id: string; workspaceId: string }>('POST', '/campaigns', body),

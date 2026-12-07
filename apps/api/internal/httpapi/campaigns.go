@@ -99,6 +99,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 
 	var full bool
 	if sess, ok := sessionFrom(r); ok {
+		s.count("view", row.ID, claimSource(r))
 		// "For you" shelf: remember what this person looks at. Off the
 		// request path, and a failure only loses a recommendation.
 		go func(user string) {
@@ -167,7 +168,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if m.Mode == "instant" {
-		st, err := s.Queue.ClaimNow(ctx, s.DB, id, sess.UserID)
+		st, err := s.Queue.ClaimNow(ctx, s.DB, id, sess.UserID, claimSource(r))
 		if err != nil {
 			s.internal(w, "claim now", err)
 			return
@@ -179,7 +180,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	// Accept up to twice the seats into the queue; later arrivals cannot get
 	// a seat anyway, so they are told "full" right away.
 	limit := m.Capacity*2 + 50
-	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, limit)
+	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), limit)
 	if errors.Is(err, queue.ErrFull) {
 		writeJSON(w, http.StatusOK, queue.State{Status: queue.StatusFull, Full: true})
 		return

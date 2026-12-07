@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จอผู้บริหาร คูปอง</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a wall monitor left on all day for executives and admins
+   IDEA traffic lights: red act now, yellow look at it, green fine; nothing else is coloured
+   PICTURE today's leading coupon and its number, live
+   COLOUR soft black, off-white; red, yellow and green only ever mean a state
+   TYPE Anuphan, large figures; size and weight say what matters
+   LAYOUT now, most redeemed, the app. TV: no scroll. Phone: one column */
+:root{color-scheme:dark;--bg:#101112;--panel:#1b1d1f;--ink:#f1f1ee;--soft:#b3b7b9;--rule:#33373a;--fill:#2a2d30;--bar:#d3d6d7;--past:#7c8286;--red:#ff6b61;--redfill:#bd211b;--yel:#ffd43b;--ok:#4bd184}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 1rem/1.4 Anuphan,"Noto Sans Thai","Leelawadee UI",sans-serif;overflow-x:clip}
+h1,h2,h3,p,ol{margin:0;padding:0}
+ol{list-style:none}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0;text-align:left;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.wall{display:flex;flex-direction:column;min-height:100%;gap:16px;padding:14px 16px 18px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 1.4rem}
+nav{display:flex;gap:.3rem;margin-right:auto}
+nav a{color:var(--soft);text-decoration:none;font-weight:600;padding:.55rem .9rem;border-radius:999px;white-space:nowrap}
+nav a:hover{background:var(--fill)}
+nav a[aria-current]{background:var(--ink);color:#101112}
+.sample{border:1px solid var(--past);color:var(--soft);border-radius:6px;padding:.15rem .6rem;white-space:nowrap}
+.clock{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.act{border:1px solid var(--past);border-radius:8px;padding:.35rem .9rem;min-height:44px;white-space:nowrap;text-align:center}
+.act:hover:enabled{background:var(--fill)}
+.act:disabled{opacity:.4;cursor:default}
+.view{display:none;flex:1;gap:16px}
+.view.on{display:grid;align-content:start}
+h1,.h1{display:block;font-size:1.7rem;font-weight:700;line-height:1.2;text-wrap:balance}
+h2{font-size:1.2rem;font-weight:700;line-height:1.3}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:.4rem}
+.note{color:var(--soft)}
+.top .note{white-space:nowrap}
+.red{color:var(--red);font-weight:700}
+.yel{color:var(--yel);font-weight:600}
+.ok{color:var(--ok);font-weight:600}
+.mk{width:1.05em;height:1.05em;vertical-align:-.16em;margin-right:.3em;fill:currentColor}
+.mk path+path{fill:none;stroke:#101112;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.lights{display:flex;gap:1.1rem;white-space:nowrap}
+.lock{color:var(--soft);white-space:nowrap}
+.lock svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.3em;fill:none;stroke:currentColor;stroke-width:2}
+.clock small{font-size:1rem;font-weight:500;margin-right:.7rem}
+/* what needs someone */
+#todo{display:grid;gap:10px}
+#todo .r{background:var(--panel);border-radius:12px;padding:.7rem 1.1rem;height:100%;align-content:center}
+#todo .r:hover{background:var(--fill)}
+#todo .what{font-size:1.25rem;font-weight:700;line-height:1.25}
+#todo .calm{grid-column:1/-1;background:var(--panel);border-radius:12px;padding:1.2rem}
+#todo .urgent .r{background:var(--redfill);color:#fff}
+#todo .urgent .what{font-size:1.7rem}
+#todo .urgent .note{color:#fff}
+#todo .urgent .mk path+path{stroke:var(--redfill)}
+/* coupon picture */
+.pic{container-type:inline-size;aspect-ratio:1;background:#303438;color:#e4e6e6;position:relative;overflow:hidden;border-radius:10px;flex:none;display:block}
+.pic::before{content:"";position:absolute;width:90cqw;height:90cqw;right:-28cqw;top:-24cqw;border-radius:50%;background:rgb(255 255 255/.05)}
+.pic svg{position:absolute;right:7cqw;top:7cqw;width:46cqw;height:46cqw;fill:none;stroke:#c3c7c9;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pic b{position:absolute;left:8cqw;bottom:7cqw;right:4cqw;font-size:19cqw;line-height:1.1;font-weight:700;white-space:pre-line}
+/* number one */
+.stage{background:var(--panel);border-radius:16px;overflow:hidden;width:100%;display:grid}
+.stage .pic{border-radius:0;width:100%}
+.say1{padding:1.2rem 1.4rem;display:flex;flex-direction:column;justify-content:center;gap:.9rem}
+.big{font-size:4.2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.pair strong{display:block;font-size:1.9rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.meter{display:block;height:.7rem;background:var(--rule);border-radius:4px;overflow:hidden;margin-bottom:.4rem}
+.meter i{display:block;height:100%;background:currentColor;transition:width .6s}
+.box{display:flex;flex-direction:column}
+.next li,.rank li,.plain li{border-top:1px solid var(--rule)}
+.next li:first-child,.plain li:first-child{border-top:0}
+.r{width:100%;display:grid;align-items:center;gap:0 1rem;border-radius:10px;min-height:44px}
+.r:hover{background:var(--fill)}
+.next .r{grid-template-columns:1.6rem 5.2rem minmax(0,1fr) auto;padding:.55rem .3rem;height:100%}
+.pos{font-size:1.5rem;font-weight:700;text-align:center}
+.name{display:block;font-weight:600;font-size:1.1rem;line-height:1.3}
+.n{font-size:1.7rem;font-weight:700;text-align:right;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.n small{display:block;font-size:1rem;line-height:1.3;font-weight:500;color:var(--soft)}
+.foot{display:grid;gap:18px}
+.plain .r{grid-template-columns:minmax(0,1fr) auto;padding:.3rem}
+.plain .n{font-size:1.3rem}
+.feed li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .9rem;padding:.3rem}
+.feed time{color:var(--soft);font-variant-numeric:tabular-nums}
+.feed li:first-child{font-weight:700}
+.feed span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{grid-column:1/-1;height:.4rem;background:var(--fill);overflow:hidden;border-radius:0 4px 4px 0;display:block}
+.bar i{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0;transition:width .5s}
+/* most redeemed */
+.ctl{display:flex;flex-wrap:wrap;gap:10px 1rem;align-items:center}
+.seg{display:flex;border:1px solid var(--past);border-radius:8px;overflow:hidden}
+.seg button{padding:.35rem 1rem;min-height:44px;border-left:1px solid var(--past)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#101112}
+.seg button:focus-visible{outline-offset:-4px}
+select,input{border:1px solid var(--past);border-radius:8px;background:var(--panel);min-height:44px;padding:.3rem .6rem;font-size:max(16px,1rem)}
+.dates{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+[hidden]{display:none!important}
+.split{display:grid;gap:22px}
+.rank .r{grid-template-columns:1.5rem 3rem minmax(0,1fr) auto;padding:.35rem .3rem}
+.rank .pos{font-size:1.15rem}
+.rank .pic{border-radius:7px}
+.rank .pic b{display:none}
+.rank .pic svg{left:18cqw;top:18cqw;width:64cqw;height:64cqw;stroke-width:1.8}
+.rank .bar{margin-top:.25rem;height:.5rem}
+.rank .name{font-size:1rem}
+.rank .n{font-size:1.35rem;min-width:6em}
+.tot{display:grid;grid-template-columns:repeat(3,auto);gap:1rem;justify-content:space-between;margin-bottom:1.2rem}
+.tot strong{display:block;font-size:2rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.days{padding-top:1.8rem;display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--past)}
+.days.few{justify-content:space-around}
+.days.few i{max-width:4.5rem}
+.days u{position:absolute;left:50%;bottom:calc(100% + .1rem);transform:translateX(-50%);text-decoration:none;font-style:normal;font-weight:600}
+.days i{flex:1;background:var(--bar);border-radius:4px 4px 0 0;position:relative;min-height:1px}
+.days i:hover{background:#fff}
+.days:not(.few) i:hover::after{content:attr(data-t);position:absolute;bottom:2px;left:50%;transform:translateX(-50%);background:#f1f1ee;color:#101112;font-style:normal;padding:.2rem .6rem;border-radius:6px;white-space:nowrap;z-index:2}
+.days i:nth-child(-n+3):hover::after{left:0;transform:none}
+.days i:nth-last-child(-n+3):hover::after{left:auto;right:0;transform:none}
+.ends{display:flex;justify-content:space-between;color:var(--soft);margin:.2rem 0 1.1rem}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem 1rem;margin-bottom:.6rem}
+.row b{font-variant-numeric:tabular-nums}
+.empty{padding:2rem 0;color:var(--soft)}
+/* the app */
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--rule)}
+.kpi{padding:.7rem .9rem;border-bottom:4px solid transparent}
+.kpi:hover{background:var(--fill)}
+.kpi[aria-pressed=true]{border-color:var(--ink)}
+.kpi>span:first-child{display:block;color:var(--soft)}
+.kpi strong{display:block;font-size:2.1rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.fig{position:relative;flex:1;min-height:270px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{fill:var(--soft);font:500 1rem Anuphan,"Noto Sans Thai",sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+svg text.now{fill:var(--ink);font-weight:700}
+.tip{position:absolute;pointer-events:none;background:#f1f1ee;color:#101112;border-radius:8px;padding:.4rem .7rem;white-space:nowrap;display:none;z-index:2}
+/* detail */
+dialog{border:0;margin:0 0 0 auto;height:100%;max-height:none;width:min(36rem,100%);max-width:none;background:var(--panel);color:var(--ink);padding:1.5rem;overflow:auto}
+dialog::backdrop{background:rgb(0 0 0/.65)}
+dialog h2{font-size:1.5rem;line-height:1.2}
+dialog h3{font-size:1.1rem;margin:1.3rem 0 .5rem}
+dialog .row .bar{height:.6rem}
+.tell{background:var(--fill);border-radius:10px;padding:.8rem 1rem;margin-top:1rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:.35rem .2rem;border-bottom:1px solid var(--rule);text-align:right}
+td:first-child,th:first-child{text-align:left}
+@media(min-width:640px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.foot{grid-template-columns:1fr 1fr}.foot>:first-child{grid-column:1/-1}.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:639px){nav{width:100%}nav a{padding:.6rem .7rem}.next .r{grid-template-columns:1.2rem 4rem minmax(0,1fr) auto;gap:0 .6rem}.rank .r{gap:0 .6rem}.seg button{padding:.35rem .75rem}}
+@media(max-width:1099px){.lead{display:grid;gap:18px}.appmid{display:grid;gap:22px}}
+@media(min-width:1100px),(min-width:900px) and (min-aspect-ratio:8/5){
+html{font-size:max(9px,min(1.04vw,1.8vh))}
+.wall{padding:1.1rem 1.8rem 1.3rem;gap:1rem;height:100%}
+.view{gap:1.2rem;min-height:0}
+.view.on{align-content:stretch}
+nav a{font-size:1.15rem;padding:.4rem 1.1rem}
+.clock{font-size:1.4rem}
+.act,.seg button,select,input{min-height:2.4rem;font-size:1rem}
+#v-now{grid-template-rows:auto minmax(0,1fr) auto;gap:1rem}
+#todo{grid-template-columns:1.25fr 1fr 1fr;gap:1rem}
+#todo .r{padding:.7rem 1.3rem}
+#todo .what{font-size:1.4rem}
+#todo .urgent .what{font-size:2rem}
+#todo .note{font-size:1.1rem}
+.lights{font-size:1.2rem}
+.lead{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);gap:2rem;min-height:0}
+.stage{grid-template-columns:20rem minmax(0,1fr);height:100%}
+.stage .pic{height:100%;aspect-ratio:auto}
+.say1{padding:1rem 2rem;gap:1rem;font-size:1.2rem}
+.say1 .h1{font-size:2rem}
+.big{font-size:8rem;line-height:.95}
+.pair strong{font-size:2.5rem}
+.next ol{flex:1;display:grid;grid-template-rows:repeat(4,minmax(0,1fr))}
+.next .r{grid-template-columns:1.8rem 4.6rem minmax(0,1fr) auto;padding:.2rem .4rem}
+.next .name{font-size:1.2rem}
+.next .n{font-size:2.2rem}
+.foot{grid-template-columns:1.6fr 1fr 1fr;gap:2.4rem;border-top:1px solid var(--past);padding-top:.7rem}
+.feed li{padding:.18rem .3rem;font-size:1.1rem}
+.foot>:first-child{grid-column:auto}
+.plain .r{min-height:0;padding:.18rem .3rem}
+#v-redeem{grid-template-rows:auto minmax(0,1fr)}
+.split{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:3rem;min-height:0}
+.split>*{min-height:0}
+.rank{overflow:auto;margin-top:.5rem}
+.rank .r{min-height:0;padding:.3rem}
+.side{display:flex;flex-direction:column}
+.side .days{height:auto;flex:1;min-height:8rem;max-height:19rem}
+.tot strong{font-size:2.6rem}
+#v-app{grid-template-rows:auto auto minmax(0,1fr)}
+.kpi strong{font-size:2.8rem}
+.appmid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:3rem;min-height:0}
+#places .r{padding:.8rem .3rem}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wall">
+<header>
+  <nav aria-label="มุมมอง"><a href="#now">ตอนนี้</a><a href="#redeem">ใช้สิทธิ์มากสุด</a><a href="#app">ภาพรวมแอป</a></nav>
+  <span class="lights" id="lights" aria-label="สถานะแคมเปญ"></span>
+  <span class="lock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5ZM8 11V8a4 4 0 0 1 8 0v3"/></svg>ผู้บริหาร / Admin</span>
+  <span class="sample">ข้อมูลตัวอย่าง</span>
+  <span class="clock"><small id="link"></small><span id="clock"></span></span>
+  <button class="act" id="full" type="button">เต็มจอ</button>
+</header>
+
+<main class="view" id="v-now">
+  <ol id="todo" aria-label="เรื่องที่ต้องดู"></ol>
+  <div class="lead">
+    <div id="stage"></div>
+    <section class="next box"><div class="top"><h2>อันดับถัดไปวันนี้</h2><span class="note">คนรับสิทธิ์</span></div><ol id="next"></ol></section>
+  </div>
+  <div class="foot plain">
+    <section><div class="top"><h2>เพิ่งเกิดขึ้น</h2><span class="note">สด</span></div><ol class="feed" id="feed"></ol></section>
+    <section><div class="top"><h2>คนกำลังค้นหา</h2><span class="note">1 ชม. ล่าสุด</span></div><ol id="words"></ol></section>
+    <section><div class="top"><h2>อยากได้ แต่ยังไม่มีคูปอง</h2><span class="note">1 ชม. ล่าสุด</span></div><ol id="missing"></ol></section>
+  </div>
+</main>
+
+<main class="view" id="v-redeem">
+  <div class="ctl">
+    <div class="seg" id="seg" role="group" aria-label="ช่วงเวลา"><button type="button" data-p="day">วัน</button><button type="button" data-p="week">สัปดาห์</button><button type="button" data-p="month">เดือน</button><button type="button" data-p="own">เลือกช่วงวัน</button></div>
+    <div class="dates" id="step"><button class="act" id="prev" type="button" aria-label="ช่วงก่อนหน้า">‹</button><strong id="period"></strong><button class="act" id="fwd" type="button" aria-label="ช่วงถัดไป">›</button></div>
+    <div class="dates" id="own" hidden><input type="date" id="from" aria-label="ตั้งแต่วันที่"> ถึง <input type="date" id="to" aria-label="ถึงวันที่"></div>
+    <select id="cat" aria-label="หมวด"></select>
+    <select id="sort" aria-label="เรียงตาม"><option value="used">เรียงตามจำนวนที่ใช้จริง</option><option value="rate">เรียงตาม % ที่ใช้จากที่รับ</option></select>
+  </div>
+  <div class="split">
+    <section class="box"><h1 id="rtitle"></h1><p class="note" id="rnote"></p><ol class="rank" id="rank"></ol></section>
+    <section class="side"><div class="tot" id="tot"></div><h2 id="dhead"></h2><div class="days" id="days"></div><div class="ends" id="ends"></div><h2>แยกตามหมวด</h2><div id="cats" style="margin-top:.5rem"></div></section>
+  </div>
+</main>
+
+<main class="view" id="v-app">
+  <h1 id="find"></h1>
+  <div class="kpis" id="kpis"></div>
+  <div class="appmid">
+    <section class="box"><div class="top"><h2 id="ctitle"></h2><button class="act" id="table" type="button">ดูเป็นตาราง</button></div><div class="fig" id="fig"><svg id="chart" role="img" aria-label="กราฟรายชั่วโมง วันนี้เทียบพฤหัสก่อน"></svg><div class="tip" id="tip"></div></div></section>
+    <section class="plain"><div class="top"><h2>รับสิทธิ์มาจากตรงไหน</h2><span class="note">วันนี้</span></div><ol id="places"></ol><h2 style="margin:1.6rem 0 .7rem">เปิดดูแล้วไปต่อไหม</h2><div id="funnel"></div></section>
+  </div>
+</main>
+</div>
+<dialog id="detail" aria-labelledby="dtitle"></dialog>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const num = (n) => Math.round(n).toLocaleString('th-TH');
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const pc = (a, b) => (b ? Math.round((a * 100) / b) : 0);
+const vsText = (d) => (d === 0 ? 'เท่าเดิม' : `${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}%`);
+
+// A fall is yellow from 5%, red from 20%; small moves stay plain.
+const vs = (d) => `<span class="${d >= 5 ? 'ok' : d <= -20 ? 'red' : d <= -5 ? 'yel' : ''}">${vsText(d)}</span>`;
+// Each state has its own shape as well as its colour.
+const MARK = { red: 'M8 2h8l6 6v8l-6 6H8l-6-6V8ZM12 7v6M12 17v.1', yel: 'M12 2 23 21H1ZM12 9v5M12 17.500v.1', ok: 'M12 1a11 11 0 1 0 .01 0ZM7 12.500l3.500 3.500L17 8.500' };
+const mark = (k) => { const i = MARK[k].indexOf('Z') + 1; return `<svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[k].slice(0, i)}"/><path d="${MARK[k].slice(i)}"/></svg>`; };
+
+// ---- sample data (every figure on the page is worked out from this) ----
+const PLACES = ['แบนเนอร์หน้าแรก', 'ชั้นวางหน้าแรก', 'ค้นหา', 'ลิงก์ใน LINE'];
+const CATS = { food: 'อาหาร', drink: 'เครื่องดื่ม', sweet: 'ของหวาน', relax: 'สุขภาพและความงาม', fun: 'บันเทิง', pet: 'สัตว์เลี้ยง' };
+const ICON = {
+  pot: 'M4 11h16q0 8-8 8t-8-8ZM2.5 11h19M9 7q-1.500-1.500 0-3M14 7q-1.500-1.500 0-3',
+  cup: 'M5 8h11v7q0 4-5.500 4T5 15ZM16 10q4 0 4 2.500T16 15M9 5q-1-1 0-2.500',
+  hand: 'M12 20q-8-3-8-10 5 0 8 5 3-5 8-5 0 7-8 10ZM12 13q-4-4 0-9 4 5 0 9',
+  cake: 'M4 19h16v-7H4ZM4 15q4 3 8 0 4 3 8 0M12 12V8M12 5.500v-1',
+  film: 'M4 6h16v12H4ZM8 6v12M16 6v12M4 12h4M16 12h4',
+  tea: 'M7 8h10l-1.500 12h-7ZM6 8h12M12 8l2-5M10.500 16h.1M13.500 16h.1',
+  gym: 'M8 12h8M6 7v10M18 7v10M3.500 10v4M20.500 10v4',
+  paw: 'M12 12q5 3 3.500 6-1.500 1.500-3.500.5-2 1-3.500-.5Q7 15 12 12ZM6 11v-.5M9.500 7.500V7M14.500 7.500V7M18 11v-.5',
+};
+// by = claims today from each of PLACES; avg = redeemed on a usual day; from/to = days ago it opened/ended
+const coupons = [
+  { t: 'บุฟเฟ่ต์หมูกระทะ มา 4 จ่าย 3', shop: 'หมูกระทะลุงอ้วน', i: 'pot', c: '#b3261e', o: 'มา 4\nจ่าย 3', cat: 'food', seen: 5210, views: 1846, by: [214, 136, 178, 62], used: 187, left: 90, hour: 62, avg: 205, rate: 0.5, from: 9, words: ['หมูกระทะ', 'บุฟเฟ่ต์'] },
+  { t: 'อเมริกาโน่เย็น ซื้อ 1 แถม 1', shop: 'Brew Lab Coffee', i: 'cup', c: '#5d3623', o: '1 แถม 1', cat: 'drink', seen: 4380, views: 1592, by: [88, 153, 181, 41], used: 296, left: 497, hour: 48, avg: 262, rate: 0.68, from: 74, words: ['กาแฟ', 'อเมริกาโน่'] },
+  { t: 'ชุดชาบู 2 คน ลด 100 บาท', shop: 'บ้านหม้อ สุกี้ชาบู', i: 'pot', c: '#b04a00', o: 'ลด 100\nบาท', cat: 'food', seen: 3120, views: 1204, by: [41, 88, 162, 27], used: 121, left: 282, hour: 37, avg: 148, rate: 0.47, from: 38, words: ['ชาบู', 'สุกี้'] },
+  { t: 'ตั๋วหนังที่นั่งคู่ ลด 50%', shop: 'Cinema Max', i: 'film', c: '#2b2d73', o: 'ลด\n50%', cat: 'fun', seen: 3640, views: 987, by: [126, 47, 58, 33], used: 64, left: 236, hour: 29, avg: 118, rate: 0.44, from: 52, words: ['ตั๋วหนัง'] },
+  { t: 'นวดคอ บ่า ไหล่ 60 นาที ลด 30%', shop: 'มือทอง นวดเพื่อสุขภาพ', i: 'hand', c: '#1c6b4f', o: 'ลด\n30%', cat: 'relax', seen: 2210, views: 764, by: [19, 52, 97, 14], used: 48, left: 318, hour: 17, avg: 57, rate: 0.36, from: 88, words: ['นวด', 'ปวดคอ'] },
+  { t: 'ชานมไข่มุก แก้วที่ 2 ครึ่งราคา', shop: 'ไต้หวันทีบาร์', i: 'tea', c: '#8a4b12', o: 'ครึ่ง\nราคา', cat: 'drink', seen: 2050, views: 655, by: [22, 71, 49, 18], used: 92, left: 340, hour: 21, avg: 134, rate: 0.61, from: 64, words: ['ชานม'] },
+  { t: 'เค้กช็อกโกแลต 1 ปอนด์ ลด 120 บาท', shop: 'Sweet Moment Bakery', i: 'cake', c: '#a02560', o: 'ลด 120\nบาท', cat: 'sweet', seen: 1730, views: 498, by: [11, 34, 52, 9], used: 31, left: 194, hour: 11, avg: 39, rate: 0.35, from: 30, words: ['เค้กวันเกิด'] },
+  { t: 'ทดลองฟิตเนส 7 วัน', shop: 'Iron Gym', i: 'gym', c: '#1d4f91', o: 'ฟรี\n7 วัน', cat: 'relax', seen: 1890, views: 812, by: [8, 21, 17, 6], used: 14, left: 148, hour: 5, avg: 19, rate: 0.3, from: 45, words: ['ฟิตเนส'] },
+  { t: 'อาบน้ำตัดขนสุนัข ลด 20%', shop: 'Happy Paws Grooming', i: 'paw', c: '#00677a', o: 'ลด\n20%', cat: 'pet', avg: 96, rate: 0.57, from: 70, to: 11 },
+  { t: 'บุฟเฟ่ต์มื้อกลางวัน ลด 99 บาท', shop: 'ครัวคลีน', i: 'pot', c: '#3f6212', o: 'ลด 99\nบาท', cat: 'food', avg: 281, rate: 0.63, from: 66, to: 10 },
+];
+const live = coupons.filter((c) => c.by);
+const words = [{ w: 'กาแฟ', n: 64, was: 51, to: [1] }, { w: 'ชาบู', n: 51, was: 29, to: [2, 0] }, { w: 'นวด', n: 38, was: 36, to: [4] }, { w: 'หมูกระทะ', n: 33, was: 24, to: [0, 2] }];
+const missing = [{ w: 'ซูชิ', n: 29, day: 143, then: 'ชาบู', cat: 'ร้านอาหารญี่ปุ่น' }, { w: 'ตัดผม', n: 22, day: 96, then: 'ทำเล็บ', cat: 'ร้านทำผม' }, { w: 'ล้างรถ', n: 17, day: 71, then: 'น้ำมัน', cat: 'คาร์แคร์' }, { w: 'พิซซ่า', n: 12, day: 64, then: 'บุฟเฟ่ต์', cat: 'ร้านพิซซ่า' }];
+const today = [92, 51, 30, 22, 27, 71, 188, 342, 465, 521, 688, 1104, 1388, 1012, 846, 291]; // app opens each hour; 15:00 is running
+const past = [98, 56, 34, 20, 25, 66, 171, 318, 410, 455, 561, 872, 1065, 861, 742, 768, 902, 1184, 1321, 1207, 984, 702, 418, 196];
+const H = today.length - 1;
+let minute = 20;
+const claims = (c) => sum(c.by);
+
+// Each past day: usual day x weekday x a little chance. d = days ago.
+const NOW = new Date(2026, 11, 10), KEEP = 130, SOFAR = 0.75; // by 15:20 about this much of the sample day's coupons are used
+const dayAt = (d) => new Date(2026, 11, 10 - d);
+let seed = 4711;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const WEEK = [1.35, 0.8, 0.82, 0.86, 0.92, 1.12, 1.42];
+coupons.forEach((c) => {
+  c.log = Array.from({ length: KEEP }, (_, d) => {
+    if (d > c.from || d < (c.to ?? 0)) return { used: 0, got: 0 };
+    const used = Math.round(c.avg * WEEK[dayAt(d).getDay()] * (0.85 + rnd() * 0.3));
+    return { used, got: Math.round(used / (c.rate * (0.95 + rnd() * 0.1))) };
+  });
+});
+const on = (c, d, k) => (d === 0 && c.by ? (k === 'used' ? c.used : claims(c)) : c.log[d]?.[k] ?? 0);
+const span = (c, a, b, k) => { let n = 0; for (let d = b; d <= a; d += 1) n += on(c, d, k); return n; };
+
+// ---- shared pieces ----
+const pic = (c) => `<span class="pic" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[c.i]}"/></svg><b>${c.o}</b></span>`;
+function row(inner, open) {
+  const el = document.createElement('li');
+  el.innerHTML = `<button type="button" class="r">${inner}</button>`;
+  el.firstChild.onclick = open;
+  return el;
+}
+function fill(id, items) { // keeps the keyboard's place when the numbers refresh
+  const box = $(id), at = [...box.children].findIndex((x) => x.contains(document.activeElement));
+  box.replaceChildren(...items);
+  if (at >= 0) box.children[at]?.firstChild.focus();
+}
+const eta = (c) => { const h = c.left / c.hour; return h < 1 ? `${Math.round(h * 60)} นาที` : `${h.toFixed(1)} ชม.`; };
+// What a campaign needs: red under 2 hours of coupons left; yellow when few
+// who look take it, or few who took it use it.
+function state(c) {
+  if (c.left < c.hour * 2) return { k: 'red', w: 'ใกล้หมด', what: c.left ? `สิทธิ์จะหมดใน ${eta(c)}` : 'สิทธิ์หมดแล้ว', so: `เหลือ ${num(c.left)} สิทธิ์ ควรเพิ่มสิทธิ์ไหม` };
+  if (claims(c) < c.views * 0.1) return { k: 'yel', w: 'คนรับน้อย', what: `คนดู ${num(c.views)} แต่รับแค่ ${pc(claims(c), c.views)}%`, so: 'ข้อเสนออาจยังไม่โดน' };
+  if (c.used < claims(c) * 0.25) return { k: 'yel', w: 'ใช้จริงน้อย', what: `รับไปแล้ว มาใช้แค่ ${pc(c.used, claims(c))}%`, so: 'ควรเตือนให้มาใช้' };
+  return { k: 'ok', w: 'ปกติ' };
+}
+const badge = (z) => `<span class="${z.k}">${mark(z.k)}${z.w}</span>`;
+const bars = (rows) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([a, n, t]) => `<div class="row"><span>${a}</span><b>${t ?? num(n)}</b><span class="bar"><i style="width:${(n * 100) / m}%"></i></span></div>`).join(''); };
+const steps = (s) => bars(s.map(([a, v], i) => [a, v, i ? `${num(v)} (${pc(v, s[i - 1][1])}% ของขั้นก่อน)` : num(v)]));
+const dm = (x) => x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+const dayBars = (list) => { const m = Math.max(1, ...list.map((x) => x.n)); return list.map((x) => `<i style="height:${(x.n * 100) / m}%" data-t="${dm(dayAt(x.d))}: ${num(x.n)}">${list.length < 8 ? `<u>${num(x.n)}</u>` : ''}</i>`).join(''); };
+
+// ---- now ----
+const feed = [
+  ['15:19:56', 'ใช้สิทธิ์ที่ร้าน Brew Lab Coffee'], ['15:19:51', 'ค้นหา “ชาบู”'], ['15:19:43', 'รับสิทธิ์ บุฟเฟ่ต์หมูกระทะ มา 4 จ่าย 3'], ['15:19:38', 'ค้นหา “ซูชิ” ยังไม่มีคูปอง'],
+];
+function paintNow() {
+  const top = [...live].sort((a, b) => claims(b) - claims(a)), a = top[0], n = claims(a), za = state(a);
+  const had = $('stage').contains(document.activeElement);
+  $('stage').innerHTML = `<button type="button" class="stage">${pic(a)}<span class="say1"><span><span class="note">อันดับ 1 วันนี้</span><span class="h1">${a.t}</span><span class="note">${a.shop}</span></span><span><span class="big">${num(n)}</span><br>คนรับสิทธิ์วันนี้</span><span class="pair"><span><strong>${num(a.used)}</strong>ใช้จริงแล้ว</span><span><strong class="${za.k === 'red' ? 'red' : ''}">${num(a.left)}</strong>สิทธิ์ที่เหลือ</span></span><span class="${za.k}"><span class="meter"><i style="width:${(n * 100) / (n + a.left)}%"></i></span>${mark(za.k)}${za.k === 'red' ? za.what : `${za.w} พออีกประมาณ ${eta(a)}`}</span></span></button>`;
+  $('stage').firstChild.onclick = () => showCoupon(a);
+  if (had) $('stage').firstChild.focus();
+  fill('next', top.slice(1, 5).map((c, i) => row(`<span class="pos">${i + 2}</span>${pic(c)}<span><span class="name">${c.t}</span><span class="note">${c.shop}, เหลือ ${num(c.left)}</span></span><span class="n">${num(claims(c))}<small>${badge(state(c))}</small></span>`, () => showCoupon(c))));
+  const need = live.map((c) => ({ c, z: state(c) })).filter((x) => x.z.k !== 'ok').sort((x, y) => (y.z.k === 'red') - (x.z.k === 'red')).slice(0, 3);
+  const items = need.map(({ c, z }) => {
+    const el = row(`<span><span class="note">${c.shop}</span><br><span class="what ${z.k === 'yel' ? 'yel' : ''}">${mark(z.k)}${z.what}</span><br><span class="note">${z.so}</span></span>`, () => showCoupon(c));
+    if (z.k === 'red') el.className = 'urgent';
+    return el;
+  });
+  if (!items.length) {
+    const el = document.createElement('li');
+    el.className = 'calm';
+    el.innerHTML = `<span class="what ok">${mark('ok')}ทุกแคมเปญปกติ ตอนนี้ไม่มีเรื่องด่วน</span>`;
+    items.push(el);
+  }
+  fill('todo', items);
+  const w = (x, open, k) => row(`<span class="name">${x.w}</span><span class="n ${k}">${num(x.n)}</span>`, open);
+  fill('words', words.map((x) => w(x, () => showWord(x), '')));
+  fill('missing', missing.map((x) => w(x, () => showMissing(x), 'yel')));
+  $('feed').innerHTML = feed.slice(0, 4).map(([t, m]) => `<li><time>${t}</time><span>${m}</span></li>`).join('');
+}
+
+// ---- most redeemed ----
+const st = { p: 'week', back: 0, cat: '', sort: 'used', a: 13, b: 0 };
+const ago = (x) => Math.round((NOW - x) / 864e5);
+// The period as days ago [a..b], the one it is compared with, and its name.
+function period() {
+  if (st.p === 'day') {
+    const d = st.back;
+    return { a: d, b: d, pa: d + 7, pb: d + 7, name: d ? dayAt(d).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' }) : 'วันนี้', than: 'วันเดียวกันสัปดาห์ก่อน' };
+  }
+  if (st.p === 'week') {
+    const mon = ((NOW.getDay() + 6) % 7) + st.back * 7, b = Math.max(0, mon - 6);
+    return { a: mon, b, pa: mon + 7, pb: b + 7, name: `${st.back ? '' : 'สัปดาห์นี้ '}${dm(dayAt(mon))} – ${dm(dayAt(b))}`, than: 'สัปดาห์ก่อนหน้า' };
+  }
+  if (st.p === 'month') {
+    const f = new Date(2026, 11 - st.back, 1), a = ago(f), b = Math.max(0, ago(new Date(2026, 12 - st.back, 0)));
+    const pa = ago(new Date(2026, 10 - st.back, 1)), pb = st.back ? ago(new Date(2026, 11 - st.back, 0)) : pa - (a - b);
+    return { a, b, pa, pb, name: f.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }), than: 'เดือนก่อนหน้า' };
+  }
+  const len = st.a - st.b + 1;
+  return { a: st.a, b: st.b, pa: st.a + len, pb: st.b + len, name: `${dm(dayAt(st.a))} – ${dm(dayAt(st.b))}`, than: ` ${len} วันก่อนหน้า` };
+}
+// Today is not over: its counterpart counts only up to the same time.
+const before = (c, r) => span(c, r.pa, r.pb, 'used') - (r.b === 0 ? on(c, r.pb, 'used') * (1 - SOFAR) : 0);
+function paintRedeem() {
+  const r = period(), pool = coupons.filter((c) => !st.cat || c.cat === st.cat), byRate = st.sort === 'rate';
+  const list = pool.map((c) => ({ c, used: span(c, r.a, r.b, 'used'), got: span(c, r.a, r.b, 'got'), old: before(c, r) })).filter((x) => x.used);
+  const val = (x) => (byRate ? x.used / x.got : x.used);
+  list.sort((x, y) => val(y) - val(x));
+  document.querySelectorAll('#seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.p === st.p));
+  $('step').hidden = st.p === 'own';
+  $('own').hidden = st.p !== 'own';
+  $('period').textContent = r.name;
+  $('fwd').disabled = st.back === 0;
+  $('prev').disabled = st.back >= { day: 59, week: 8, month: 1, own: 0 }[st.p];
+  const a1 = list[0];
+  $('rtitle').textContent = !a1 ? 'ไม่มีการใช้สิทธิ์ในช่วงนี้' : byRate ? `${a1.c.shop} ใช้จริง ${pc(a1.used, a1.got)}% ของที่รับ` : `${a1.c.shop} ใช้สิทธิ์มากสุด ${num(a1.used)} ครั้ง`;
+  $('rnote').textContent = `${r.name} เทียบกับ${r.than}${r.b === 0 ? 'ถึงเวลาเดียวกัน' : ''}`;
+  const max = Math.max(...list.map(val));
+  const diff = (x) => (x.old < 1 ? 'เพิ่งเริ่ม' : vs(Math.round((x.used / x.old - 1) * 100)));
+  if (a1) fill('rank', list.map((x, i) => row(`<span class="pos">${i + 1}</span>${pic(x.c)}<span><span class="name">${x.c.t}</span><span class="note">${x.c.shop}${x.c.to ? ' (จบแล้ว)' : ''}</span><span class="bar"><i style="width:${(val(x) * 100) / max}%"></i></span></span><span class="n">${byRate ? `${pc(x.used, x.got)}%` : num(x.used)}<small>${byRate ? `ใช้ ${num(x.used)}` : `${pc(x.used, x.got)}% ของที่รับ`}</small><small>${diff(x)}</small></span>`, () => showCoupon(x.c, r))));
+  else $('rank').innerHTML = '<li class="empty">ลองเลือกช่วงเวลาหรือหมวดอื่น</li>';
+  const used = sum(list.map((x) => x.used)), got = sum(list.map((x) => x.got)), old = sum(pool.map((c) => before(c, r)));
+  $('tot').innerHTML = `<span><strong>${num(used)}</strong>ใช้จริงรวม</span><span><strong>${pc(used, got)}%</strong>ของที่รับไป</span><span><strong>${old >= 1 ? vs(Math.round((used / old - 1) * 100)) : '–'}</strong>จากช่วงก่อน</span>`;
+  const one = r.a === r.b, a = one ? r.b + 6 : r.a, days = [];
+  for (let d = a; d >= r.b; d -= 1) days.push({ d, n: sum(pool.map((c) => on(c, d, 'used'))) });
+  $('dhead').textContent = one ? 'ใช้จริงต่อวัน ย้อนหลัง 7 วัน' : 'ใช้จริงต่อวัน';
+  $('days').innerHTML = dayBars(days);
+  $('days').classList.toggle('few', days.length < 8);
+  const best = days.reduce((x, y) => (y.n > x.n ? y : x));
+  $('ends').innerHTML = `<span>${dm(dayAt(a))}</span><span>สูงสุด ${num(best.n)} (${dm(dayAt(best.d))})</span><span>${r.b ? dm(dayAt(r.b)) : 'วันนี้'}</span>`;
+  $('cats').innerHTML = bars(Object.keys(CATS).map((k) => [CATS[k], sum(list.filter((x) => x.c.cat === k).map((x) => x.used))]).filter((x) => x[1]).sort((x, y) => y[1] - x[1]));
+}
+$('seg').onclick = (e) => {
+  const p = e.target.dataset.p;
+  if (!p) return;
+  if (p === 'own' && st.p !== 'own') { const r = period(); st.a = r.a; st.b = r.b; dates(); }
+  st.p = p; st.back = 0; paintRedeem();
+};
+$('prev').onclick = () => { st.back += 1; paintRedeem(); };
+$('fwd').onclick = () => { st.back -= 1; paintRedeem(); };
+$('cat').innerHTML = `<option value="">ทุกหมวด</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}`;
+$('cat').onchange = (e) => { st.cat = e.target.value; paintRedeem(); };
+$('sort').onchange = (e) => { st.sort = e.target.value; paintRedeem(); };
+const iso = (d) => { const x = dayAt(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+function dates() {
+  $('from').value = iso(st.a); $('to').value = iso(st.b);
+  for (const i of ['from', 'to']) { $(i).min = iso(64); $(i).max = iso(0); }
+}
+$('from').onchange = $('to').onchange = () => {
+  const get = (i) => { const [y, m, d] = $(i).value.split('-').map(Number); return y ? Math.min(64, Math.max(0, ago(new Date(y, m - 1, d)))) : null; };
+  const a = get('from'), b = get('to');
+  if (a === null || b === null) return;
+  st.a = Math.max(a, b); st.b = Math.min(a, b); dates(); paintRedeem();
+};
+
+// ---- the app ----
+const METRICS = [
+  { k: 'open', name: 'เปิดแอป', get: () => sum(today), shift: 0, base: 1 },
+  { k: 'view', name: 'เปิดดูคูปอง', get: () => sum(live.map((c) => c.views)), shift: 0, base: 1.09 },
+  { k: 'claim', name: 'รับสิทธิ์', get: () => sum(live.map(claims)), shift: 0, base: 1.04 },
+  { k: 'used', name: 'ใช้จริงที่ร้าน', get: () => sum(live.map((c) => c.used)), shift: 1, base: 1 },
+];
+let metric = METRICS[0];
+const pastSoFar = (a) => sum(a.slice(0, H)) + (a[H] * minute) / 60;
+const ratio0 = sum(today) / pastSoFar(past);
+METRICS.forEach((m) => { m.old = m.get() / (ratio0 * m.base); });
+METRICS[3].old = sum(coupons.map((c) => on(c, 7, 'used'))) * SOFAR; // what "ใช้สิทธิ์มากสุด" compares today with
+const change = (m) => Math.round((m.get() / (m.k === 'open' ? pastSoFar(past) : m.old) - 1) * 100);
+function series(m) {
+  if (m.k === 'open') return { now: today, was: past };
+  const roll = (a) => a.map((_, i) => a[Math.max(0, i - m.shift)] * (m.shift && i === 0 ? 0.3 : 1));
+  const shape = roll(today), old = roll(past);
+  if (m.shift) shape[H] *= minute / 60;
+  const k = m.get() / sum(shape), j = m.old / pastSoFar(old);
+  return { now: shape.map((v) => v * k), was: old.map((v) => v * j) };
+}
+function paintApp() {
+  const up = change(METRICS[0]);
+  $('find').textContent = `วันนี้คนเปิดแอป${up >= 0 ? 'มาก' : 'น้อย'}กว่าพฤหัสก่อน ${Math.abs(up)}%`;
+  const at = [...$('kpis').children].indexOf(document.activeElement);
+  $('kpis').innerHTML = METRICS.map((m) => `<button type="button" class="kpi" aria-pressed="${m === metric}"><span>${m.name}</span><strong>${num(m.get())}</strong>${vs(change(m))} จากพฤหัสก่อน</button>`).join('');
+  [...$('kpis').children].forEach((b, i) => { b.onclick = () => { metric = METRICS[i]; paintApp(); }; });
+  if (at >= 0) $('kpis').children[at].focus();
+  const all = METRICS[2].get(), p = PLACES.map((w, i) => ({ w, i, n: sum(live.map((c) => c.by[i])) })).sort((a, b) => b.n - a.n);
+  fill('places', p.map((x) => row(`<span class="name">${x.w}</span><span class="n">${pc(x.n, all)}%</span><span class="bar"><i style="width:${(x.n * 100) / p[0].n}%"></i></span>`, () => showPlace(x))));
+  $('funnel').innerHTML = steps(METRICS.slice(1).map((m) => [m.name, m.get()]));
+  $('ctitle').textContent = `${metric.name}รายชั่วโมง`;
+  draw();
+}
+let geo = null;
+function draw() {
+  const s = $('chart'), W = s.clientWidth, Ht = s.clientHeight;
+  if (!W || !Ht) return;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), { now, was } = series(metric);
+  const raw = Math.max(...now, ...was) * 1.05, mag = 10 ** Math.floor(Math.log10(raw / 3));
+  const step = [1, 2, 2.5, 5, 10].map((x) => x * mag).find((x) => raw / x <= 4), max = Math.ceil(raw / step) * step;
+  const L = rem * 3.2, R = rem * 1.2, T = rem * 1.6, B = rem * 2;
+  const x = (i) => L + (i * (W - L - R)) / 23, y = (v) => Ht - B - (v * (Ht - T - B)) / max;
+  const path = (a) => a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+  const done = now.slice(0, H), e = H - 1; // the running hour is not drawn: it would look like a fall
+  let g = '';
+  for (let v = 0; v <= max + 1e-6; v += step) g += `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--rule)"/><text x="${L - rem * 0.5}" y="${y(v) + rem * 0.33}" text-anchor="end">${num(v)}</text>`;
+  for (let h = 0; h < 24; h += W < 520 ? 6 : 3) g += `<text x="${x(h)}" y="${Ht - rem * 0.4}" text-anchor="middle">${String(h).padStart(2, '0')}:00</text>`;
+  g += `<path d="${path(done)}L${x(e)} ${y(0)}L${x(0)} ${y(0)}Z" fill="var(--ink)" opacity=".12"/><path d="${path(was)}" fill="none" stroke="var(--past)" stroke-width="2.5" stroke-linejoin="round"/><path d="${path(done)}" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(e)}" cy="${y(done[e])}" r="6" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>`;
+  const pk = done.indexOf(Math.max(...done)), pp = was.indexOf(Math.max(...was.slice(16)));
+  g += `<text class="now" x="${x(pk) - rem * 0.8}" y="${y(done[pk]) + rem * 0.2}" text-anchor="end">วันนี้</text><text x="${x(pp)}" y="${y(was[pp]) - rem * 0.7}" text-anchor="middle">พฤหัสก่อน</text><path id="cross" stroke="var(--ink)" opacity="0"/>`;
+  s.innerHTML = g;
+  geo = { x, L, R, W, T, B, Ht, now: done, was };
+}
+$('fig').onpointermove = (ev) => {
+  if (!geo) return;
+  const px = ev.clientX - $('fig').getBoundingClientRect().left, i = Math.max(0, Math.min(23, Math.round(((px - geo.L) * 23) / (geo.W - geo.L - geo.R))));
+  const c = $('chart').querySelector('#cross'), t = $('tip');
+  c.setAttribute('d', `M${geo.x(i)} ${geo.T}V${geo.Ht - geo.B}`);
+  c.setAttribute('opacity', '.5');
+  t.innerHTML = `<b>${i}:00–${i + 1}:00</b><br>${i < geo.now.length ? `วันนี้ ${num(geo.now[i])}<br>` : ''}พฤหัสก่อน ${num(geo.was[i])}`;
+  t.style.display = 'block';
+  t.style.top = '8px';
+  t.style.left = `${geo.x(i) > geo.W / 2 ? geo.x(i) - t.offsetWidth - 12 : geo.x(i) + 12}px`;
+};
+$('fig').onpointerleave = () => { $('tip').style.display = 'none'; $('chart').querySelector('#cross')?.setAttribute('opacity', '0'); };
+
+// ---- detail ----
+function show(title, lead, body) {
+  const d = $('detail');
+  d.innerHTML = `<div class="top"><h2 id="dtitle">${title}</h2><button class="act" type="button">ปิด</button></div><p class="note">${lead}</p>${body}`;
+  d.querySelector('button').onclick = () => d.close();
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+$('detail').onclick = (e) => { if (e.target === $('detail')) $('detail').close(); };
+function showCoupon(c, r) {
+  const a = r ? Math.max(r.a, r.b + 6) : 13, b = r ? r.b : 0, days = [];
+  for (let d = a; d >= b; d -= 1) days.push({ d, n: on(c, d, 'used') });
+  const chart = `<h3>ใช้จริงต่อวัน</h3><div class="days${days.length < 8 ? ' few' : ''}" style="height:9rem">${dayBars(days)}</div><div class="ends"><span>${dm(dayAt(a))}</span><span>${b ? dm(dayAt(b)) : 'วันนี้'}</span></div>`;
+  if (r) {
+    show(c.t, `${c.shop}, ${r.name}`, `<h3>รับแล้วมาใช้ไหม</h3>${steps([['รับสิทธิ์', span(c, r.a, r.b, 'got')], ['ใช้จริงที่ร้าน', span(c, r.a, r.b, 'used')]])}${chart}${c.to ? `<p class="tell">แคมเปญนี้จบแล้วเมื่อ ${dm(dayAt(c.to))}</p>` : ''}`);
+    return;
+  }
+  show(c.t, `${c.shop}, ข้อมูลวันนี้`, `<p class="tell">เหลือ ${num(c.left)} สิทธิ์ ถ้ารับเร็วเท่าชั่วโมงล่าสุด (${num(c.hour)} สิทธิ์) จะหมดในอีกประมาณ ${eta(c)}</p><h3>คนหลุดตรงไหน</h3>${steps([['เห็นในแอป', c.seen], ['เปิดดู', c.views], ['รับสิทธิ์', claims(c)], ['ใช้จริงที่ร้าน', c.used]])}<h3>รับสิทธิ์มาจากตรงไหน</h3>${bars(PLACES.map((p, i) => [p, c.by[i]]).sort((x, y) => y[1] - x[1]))}${chart}<h3>คำค้นที่พามา</h3><p>${c.words.join(', ')}</p>`);
+}
+function showWord(x) {
+  const opened = Math.round(x.n * 0.62), first = x.to.length > 1 ? Math.round(opened * 0.7) : opened;
+  show(`“${x.w}”`, `ค้น ${num(x.n)} ครั้งใน 1 ชั่วโมงล่าสุด, ชั่วโมงก่อนหน้า ${num(x.was)} ครั้ง (${vs(Math.round((x.n / x.was - 1) * 100))})`, `<h3>ค้นแล้วทำอะไรต่อ</h3>${bars([['ค้นหา', x.n], ['เปิดดูคูปอง', opened], ['รับสิทธิ์', Math.round(opened * 0.36)]])}<h3>เปิดดูคูปองไหน</h3>${bars(x.to.map((i, k) => [coupons[i].t, k ? opened - first : first]))}`);
+}
+const showMissing = (x) => show(`“${x.w}”`, `ค้น ${num(x.n)} ครั้งใน 1 ชั่วโมงล่าสุด, วันนี้ ${num(x.day)} ครั้ง ยังไม่มีคูปองที่ตรง`, `<p class="tell">โอกาส: ชวน${x.cat}มาลงคูปอง วันนี้มีคนหาแล้ว ${num(x.day)} ครั้ง</p><h3>ไม่เจอแล้วค้นอะไรต่อ</h3><p>ส่วนใหญ่เปลี่ยนไปค้น “${x.then}”</p>`);
+const showPlace = (p) => show(p.w, `รับสิทธิ์ ${num(p.n)} จาก ${num(METRICS[2].get())} สิทธิ์วันนี้`, `<h3>คูปองที่รับจากตรงนี้</h3>${bars(live.map((c) => [c.t, c.by[p.i]]).sort((a, b) => b[1] - a[1]))}`);
+$('table').onclick = () => {
+  const { now, was } = series(metric);
+  show(`${metric.name}รายชั่วโมง`, 'ชั่วโมง 15:00 ยังไม่จบ', `<table><thead><tr><th>ชั่วโมง</th><th>วันนี้</th><th>พฤหัสก่อน</th></tr></thead><tbody>${was.map((v, i) => `<tr><td>${String(i).padStart(2, '0')}:00</td><td>${i <= H ? num(now[i]) : ''}</td><td>${num(v)}</td></tr>`).join('')}</tbody></table>`);
+};
+$('full').onclick = async () => {
+  try { await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()); } catch { $('full').textContent = 'กด F11 แทน'; }
+};
+
+// ---- views, and sample activity so the board moves as the real one would ----
+const VIEWS = { now: paintNow, redeem: paintRedeem, app: paintApp };
+let view = 'now';
+function paint() {
+  const count = { red: 0, yel: 0, ok: 0 };
+  live.forEach((c) => { count[state(c).k] += 1; });
+  $('lights').innerHTML = [['red', 'ด่วน'], ['yel', 'ควรดู'], ['ok', 'ปกติ']].map(([k, w]) => `<span class="${count[k] ? k : 'note'}">${mark(k)}${count[k]} ${w}</span>`).join('');
+  VIEWS[view]();
+}
+function go() {
+  view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'now';
+  for (const k of Object.keys(VIEWS)) $(`v-${k}`).classList.toggle('on', k === view);
+  document.querySelectorAll('nav a').forEach((a) => (a.hash === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  paint();
+  window.scrollTo(0, 0);
+}
+// About as fast as the sample day's last hour: an app open every 4 seconds,
+// some 230 coupons taken and 100 used an hour.
+const start = JSON.stringify({ t: today[H], live });
+let sec = minute * 60;
+const two = (n) => String(n).padStart(2, '0');
+const at = () => `15:${two(Math.floor(sec / 60))}:${two(sec % 60)}`;
+function draft(list, weight) {
+  let r = Math.random() * sum(list.map(weight));
+  return list.find((x) => (r -= weight(x)) <= 0) ?? list[0];
+}
+function tick() {
+  today[H] += 1;
+  const v = draft(live, (c) => c.views);
+  v.seen += 3; v.views += 1;
+  const p = Math.random();
+  if (p < 0.26) {
+    const c = draft(live, (x) => x.hour);
+    if (c.left > 0) { c.by[draft([0, 1, 2, 3], (i) => c.by[i])] += 1; c.left -= 1; feed.unshift([at(), `รับสิทธิ์ ${c.t}`]); }
+  } else if (p < 0.37) {
+    const c = draft(live, (x) => x.used);
+    c.used += 1; feed.unshift([at(), `ใช้สิทธิ์ที่ร้าน ${c.shop}`]);
+  } else if (p < 0.7) {
+    const x = draft([...words, ...missing], (y) => y.n);
+    feed.unshift([at(), `ค้นหา “${x.w}”${x.then ? ' ยังไม่มีคูปอง' : ''}`]);
+  }
+  feed.length = Math.min(feed.length, 8);
+  if (!$('detail').open && view !== 'redeem') paint(); // a list someone is reading stays still
+}
+let off = false;
+function second() {
+  $('link').innerHTML = off ? `<span class="red">${mark('red')}ขาดการเชื่อมต่อ</span>` : `<span class="ok">${mark('ok')}สด</span>`;
+  if (off) return;
+  sec += 1;
+  if (sec >= 3600) { // the sample hour starts over
+    sec = 1200;
+    const o = JSON.parse(start);
+    today[H] = o.t; o.live.forEach((x, i) => Object.assign(live[i], x)); feed.length = 0;
+  }
+  minute = Math.floor(sec / 60);
+  $('clock').textContent = at();
+  if (sec % 4 === 0) tick();
+  // Left on all day: move everything a hair every 2 minutes, so nothing burns into the panel.
+  if (sec % 120 === 0) { const k = (sec / 120) % 4; document.querySelector('.wall').style.translate = `${[0, 2, 2, 0][k]}px ${[0, 0, 2, 2][k]}px`; }
+}
+window.addEventListener('offline', () => { off = true; });
+window.addEventListener('online', () => { off = false; });
+window.addEventListener('hashchange', go);
+go();
+const ro = new ResizeObserver(draw);
+ro.observe($('chart'));
+document.fonts?.ready.then(draw);
+$('clock').textContent = at();
+second();
+setInterval(second, 1000);
+}
+</script>
+</body>
+</html>

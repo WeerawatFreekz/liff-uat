@@ -20,7 +20,7 @@ import (
 //
 // Every press that reaches the database waits for that row lock: fine for a
 // campaign without a rush, which is why big drops should use the queue.
-func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID string) (State, error) {
+func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, source string) (State, error) {
 	// Pressed before, or no seats left: answer from Redis, no database.
 	st, err := q.State(ctx, cid, userID)
 	if err != nil {
@@ -66,8 +66,8 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID stri
 		fresh = true
 		st.Status, st.QueueNo = StatusGranted, int64(granted) // queue number = seat number
 		batch := &pgx.Batch{}
-		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status)
-			VALUES ($1, $2, $3, $4, 'granted')`, cid, workspaceID, userID, st.QueueNo)
+		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source)
+			VALUES ($1, $2, $3, $4, 'granted', $5)`, cid, workspaceID, userID, st.QueueNo, source)
 		queueCodes(batch, cid, codeMode, sharedCode, []string{userID})
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
 		return tx.SendBatch(ctx, batch).Close()

@@ -44,6 +44,8 @@ type Server struct {
 	home      homeCache
 	search    searchCache
 	llmFlight flight // one language-model call per search text at a time
+	stats     appStats
+	dash      dashCache
 }
 
 func (s *Server) Routes() http.Handler {
@@ -61,6 +63,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
 	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
+	mux.HandleFunc("POST /v1/app/open", s.requireUser(s.appOpen))
 	mux.HandleFunc("GET /v1/home", s.requireUser(s.homeFeed))
 	mux.HandleFunc("POST /v1/home/events", s.requireUser(s.homeEvents))
 	mux.HandleFunc("GET /v1/search", s.requireUser(s.searchCampaigns))
@@ -99,6 +102,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/admin/search/brands/{id}", s.requireAdmin(s.adminDeleteBrand))
 	mux.HandleFunc("PATCH /v1/admin/search/interpretations", s.requireAdmin(s.adminMarkInterpretation))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.requireAdmin(s.adminUpdateWorkspace))
+	mux.HandleFunc("GET /v1/admin/screens", s.requireAdmin(s.adminScreens))
+	mux.HandleFunc("POST /v1/admin/screens", s.requireAdmin(s.adminCreateScreen))
+	mux.HandleFunc("DELETE /v1/admin/screens/{id}", s.requireAdmin(s.adminRevokeScreen))
+	// The executive dashboard: a signed-in admin, or a TV with a screen link.
+	mux.HandleFunc("POST /v1/admin/dashboard/open", s.openScreen)
+	mux.HandleFunc("GET /v1/admin/dashboard/now", s.requireScreen(s.dashNow))
+	mux.HandleFunc("GET /v1/admin/dashboard/app", s.requireScreen(s.dashApp))
+	mux.HandleFunc("GET /v1/admin/dashboard/redeemed", s.requireScreen(s.dashRedeemed))
+	mux.HandleFunc("GET /v1/admin/dashboard/campaigns/{id}", s.requireScreen(s.dashCampaign))
+	mux.HandleFunc("GET /v1/admin/dashboard/word", s.requireScreen(s.dashWord))
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/claims/{claim}/redeem", s.requireAdmin(s.adminSetRedeemed))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/claims/{claim}/events", s.requireAdmin(s.adminRedeemEvents))
 	return s.logRequests(mux)

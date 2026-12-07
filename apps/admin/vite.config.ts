@@ -15,6 +15,8 @@ const localAgent = new https.Agent({
 
 export default defineConfig({
   plugins: [react()],
+  // Two pages: the console, and the executive dashboard for TVs.
+  build: { rollupOptions: { input: ['index.html', 'screen.html'] } },
   server: {
     port: 5174,
     proxy: {

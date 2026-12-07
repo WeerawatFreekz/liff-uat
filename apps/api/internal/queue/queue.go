@@ -62,7 +62,7 @@ if tonumber(ARGV[3]) > 0 and n > tonumber(ARGV[3]) then
 end
 redis.call('HSET', KEYS[1], ARGV[1], n)
 redis.call('HSET', KEYS[4], ARGV[1], 'queued')
-redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n)
+redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4])
 redis.call('SADD', KEYS[6], ARGV[2])
 return {1, n}
 `)
@@ -71,12 +71,13 @@ type Queue struct{ R *redis.Client }
 
 // Enqueue puts the user in line. queueLimit caps how many requests are
 // accepted (0 = no cap); beyond it the answer is ErrFull straight away.
-// Pressing again returns the same queue number (fresh=false).
-func (q *Queue) Enqueue(ctx context.Context, campaignID, userID string, queueLimit int) (n int64, fresh bool, err error) {
+// Pressing again returns the same queue number (fresh=false). source is where
+// the person opened the campaign from, kept with the claim.
+func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source string, queueLimit int) (n int64, fresh bool, err error) {
 	k := keys{campaignID}
 	res, err := enqueueScript.Run(ctx, q.R,
 		[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet},
-		userID, campaignID, queueLimit,
+		userID, campaignID, queueLimit, source,
 	).Int64Slice()
 	if err != nil {
 		return 0, false, err

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// RetentionJob deletes old search statistics (worker, once a day). None of
+// RetentionJob deletes old search and app statistics (worker, once a day). None of
 // them name a person; they are still not kept longer than they are useful.
 type RetentionJob struct {
 	DB  *pgxpool.Pool
@@ -22,6 +22,7 @@ var retention = []struct{ table, cond string }{
 	{"search_clicks", "last_at < now() - interval '180 days'"},
 	{"search_interpretations", "last_at < now() - interval '180 days'"},
 	{"search_stats", "day < current_date - 400"}, // a year, plus room to compare with last year
+	{"app_stats", "hour < now() - interval '400 days'"},
 }
 
 func (j *RetentionJob) Run(ctx context.Context) {

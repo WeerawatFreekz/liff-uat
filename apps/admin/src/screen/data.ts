@@ -1,0 +1,211 @@
+// What the executive dashboard reads, and its small calculations.
+// Days are Thai calendar days written "2026-12-07".
+
+export type CouponState = 'ending' | 'full' | 'few_claims' | 'few_used' | 'ok';
+export type Source = 'banner' | 'shelf' | 'search' | 'link' | '';
+
+export interface Coupon {
+  id: string;
+  title: string;
+  shop: string;
+  imageUrl: string;
+  claims: number; // today
+  used: number; // today
+  views: number; // today
+  left: number;
+  capacity: number;
+  hour: number; // taken in the last 60 minutes
+  allUsed: number; // since the campaign began
+  by: Partial<Record<Source, number>>;
+  closesAt: string;
+  state: CouponState;
+}
+
+export interface Word {
+  word: string;
+  n: number;
+  was: number;
+}
+
+export interface FeedEvent {
+  at: string;
+  kind: 'claim' | 'used' | 'search' | 'miss';
+  title?: string;
+  shop?: string;
+  word?: string;
+}
+
+export interface Now {
+  now: string;
+  coupons: Coupon[];
+  span: 'hour' | 'day';
+  words: Word[];
+  missing: Word[];
+  feed: FeedEvent[];
+}
+
+export type Metric = 'open' | 'view' | 'claim' | 'used';
+export interface AppData {
+  now: string;
+  series: Record<Metric, { today: number[]; past: number[] }>;
+  places: { source: Source; n: number; coupons: Named[] }[];
+}
+
+export interface Named {
+  title: string;
+  n: number;
+}
+
+export type Days = Record<string, [number, number]>; // [taken, used]
+
+export interface Ranked {
+  id: string;
+  title: string;
+  shop: string;
+  imageUrl: string;
+  category: string;
+  closesAt: string;
+  ended: boolean;
+  days: Days;
+  old: number;
+}
+
+export interface Redeemed {
+  now: string;
+  coupons: Ranked[];
+}
+
+export interface CampaignDetail {
+  now: string;
+  days: Days;
+  words: Word[];
+}
+
+export interface WordDetail {
+  today: number;
+  opened: number;
+  claimed: number;
+  coupons: Named[];
+  next: Named[];
+}
+
+export class ScreenError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const BASE = `${import.meta.env.VITE_API_URL ?? ''}/v1/admin/dashboard`;
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const stop = new AbortController();
+  const timer = window.setTimeout(() => stop.abort(), 10000);
+  try {
+    const res = await fetch(BASE + path, { credentials: 'same-origin', signal: stop.signal, ...init });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || data === null) throw new ScreenError(res.status, data?.message ?? 'ระบบขัดข้อง');
+    return data as T;
+  } catch (e) {
+    throw e instanceof ScreenError ? e : new ScreenError(0, 'เชื่อมต่อไม่ได้');
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export const dash = {
+  open: (token: string) =>
+    call('/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }),
+  now: () => call<Now>('/now'),
+  app: () => call<AppData>('/app'),
+  redeemed: (p: Period) => call<Redeemed>(`/redeemed?from=${p.from}&to=${p.to}&pfrom=${p.pfrom}&pto=${p.pto}`),
+  campaign: (id: string) => call<CampaignDetail>(`/campaigns/${id}`),
+  word: (q: string) => call<WordDetail>(`/word?q=${encodeURIComponent(q)}`),
+};
+
+// ---- numbers ----
+
+export const num = (n: number) => Math.round(n).toLocaleString('th-TH');
+export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+export const pc = (a: number, b: number) => (b ? Math.round((a * 100) / b) : 0);
+
+/** Time until the coupons run out at the pace of the last hour. */
+export function eta(c: Coupon): string {
+  const h = c.left / c.hour;
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} นาที`;
+  return h < 48 ? `${h.toFixed(1)} ชม.` : `${num(h / 24)} วัน`;
+}
+
+// ---- days ----
+
+const DAY = 864e5;
+const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
+export const addDays = (d: string, n: number) => new Date(ms(d) + n * DAY).toISOString().slice(0, 10);
+export const daysBetween = (a: string, b: string) => Math.round((ms(b) - ms(a)) / DAY);
+export const thaiDay = (at: number) => new Date(at + 7 * 36e5).toISOString().slice(0, 10);
+export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
+  new Date(ms(d)).toLocaleDateString('th-TH', { timeZone: 'UTC', ...o });
+export const clock = (at: number) => new Date(at + 7 * 36e5).toISOString().slice(11, 19);
+export const thaiHour = (at: number) => new Date(at + 7 * 36e5).getUTCHours();
+const WEEKDAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'];
+export const lastWeekday = (d: string) => `${WEEKDAY[new Date(ms(d)).getUTCDay()]}ก่อน`;
+
+export function dayList(from: string, to: string): string[] {
+  return Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
+}
+
+export const within = (days: Days, from: string, to: string, i: 0 | 1) =>
+  sum(Object.entries(days).map(([d, v]) => (d >= from && d <= to ? v[i] : 0)));
+
+// ---- periods ----
+
+export type PeriodKind = 'day' | 'week' | 'month' | 'own';
+export interface Period {
+  from: string;
+  to: string;
+  pfrom: string; // compared with
+  pto: string;
+  name: string;
+  than: string;
+}
+
+const range = (a: string, b: string) => (a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`);
+const min = (a: string, b: string) => (a < b ? a : b);
+
+/** The period `back` steps before the current one, and the one it is compared with. */
+export function period(kind: PeriodKind, back: number, own: [string, string], today: string): Period {
+  if (kind === 'day') {
+    const d = addDays(today, -back);
+    const p = addDays(d, -7);
+    const name = back ? fmtDay(d, { weekday: 'long', day: 'numeric', month: 'short' }) : 'วันนี้';
+    return { from: d, to: d, pfrom: p, pto: p, name, than: 'วันเดียวกันสัปดาห์ก่อน' };
+  }
+  if (kind === 'week') {
+    const monday = addDays(today, -((new Date(ms(today)).getUTCDay() + 6) % 7) - back * 7);
+    const to = min(addDays(monday, 6), today);
+    const name = `${back ? '' : 'สัปดาห์นี้ '}${range(monday, to)}`;
+    return { from: monday, to, pfrom: addDays(monday, -7), pto: addDays(to, -7), name, than: 'สัปดาห์ก่อนหน้า' };
+  }
+  if (kind === 'month') {
+    const [y, m] = today.split('-').map(Number);
+    const first = (n: number) => new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
+    const from = first(-back);
+    const to = min(addDays(first(1 - back), -1), today);
+    const pfrom = first(-back - 1);
+    const pend = addDays(from, -1);
+    const pto = back ? pend : min(pend, addDays(pfrom, daysBetween(from, to)));
+    return { from, to, pfrom, pto, name: fmtDay(from, { month: 'long', year: 'numeric' }), than: 'เดือนก่อนหน้า' };
+  }
+  const [from, to] = own;
+  const len = daysBetween(from, to) + 1;
+  return {
+    from,
+    to,
+    pfrom: addDays(from, -len),
+    pto: addDays(to, -len),
+    name: range(from, to),
+    than: ` ${num(len)} วันก่อนหน้า`,
+  };
+}

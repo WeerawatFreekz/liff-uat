@@ -115,6 +115,7 @@ type request struct {
 	id      string
 	userID  string
 	queueNo int64
+	source  string // where the campaign was opened from; empty for requests queued before it was kept
 }
 
 // decide grants seats in queue order inside one transaction that locks the
@@ -125,7 +126,8 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		u, _ := m.Values["u"].(string)
 		qs, _ := m.Values["q"].(string)
 		n, _ := strconv.ParseInt(qs, 10, 64)
-		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n})
+		src, _ := m.Values["s"].(string)
+		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n, source: src})
 	}
 
 	results := make(map[string]string, len(reqs)) // userID -> status
@@ -189,9 +191,9 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			}
 			results[r.userID] = st
 			batch.Queue(
-				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status)
-				 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
-				cid, workspaceID, r.userID, r.queueNo, st)
+				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source)
+				 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
+				cid, workspaceID, r.userID, r.queueNo, st, r.source)
 		}
 		if len(winners) > 0 {
 			queueCodes(batch, cid, codeMode, sharedCode, winners)

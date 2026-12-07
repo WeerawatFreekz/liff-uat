@@ -22,6 +22,7 @@ const state = {
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
   fromSearch: false, // campaign opened from search results
+  source: 'link', // where the campaign on screen was opened from: banner | shelf | search | link (counted, no person)
   search: { q: '', category: '' }, // last search, kept while the app is open
   // The search a result was opened from (no person in it): a claim made
   // from that result is counted for the search. And the last search that
@@ -285,6 +286,7 @@ const campaignLink = () =>
         label: '‹ กลับ',
         fn: () => {
           state.campaignId = state.linkCampaign;
+          state.source = 'link';
           state.fromHome = false;
           campaignView();
         },
@@ -470,7 +472,7 @@ async function campaignView() {
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
   let c;
   try {
-    c = await api(`/campaigns/${encodeURIComponent(state.campaignId)}`);
+    c = await api(`/campaigns/${encodeURIComponent(state.campaignId)}?from=${state.source}`);
   } catch (x) {
     return alive() && errorView(x);
   }
@@ -504,7 +506,7 @@ async function campaignView() {
     err.textContent = '';
     busy(btn, true, c.claimMode === 'instant' ? 'กำลังรับสิทธิ์…' : 'กำลังเข้าคิว…');
     try {
-      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim`, { method: 'POST' }));
+      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}`, { method: 'POST' }));
       if (st.status === 'queued') queueView(c, st);
       else {
         claimedFromSearch(c, st);
@@ -950,10 +952,11 @@ function watchSeen(el, kind, id) {
   io.observe(el);
 }
 
-function openCampaign(id, from = 'home') {
+function openCampaign(id, source) {
   state.campaignId = id;
-  state.fromHome = from === 'home';
-  state.fromSearch = from === 'search';
+  state.source = source;
+  state.fromHome = source !== 'search';
+  state.fromSearch = source === 'search';
   campaignView();
 }
 
@@ -993,7 +996,7 @@ function bannerCarousel(banners) {
         onclick: b.campaignId
           ? () => {
               homeTap('banner', b.id);
-              openCampaign(b.campaignId);
+              openCampaign(b.campaignId, 'banner');
             }
           : null,
       },
@@ -1041,7 +1044,7 @@ function homeCard(c, shelf, i) {
       type: 'button',
       onclick: () => {
         if (!isDefaultShelf(shelfId)) homeTap('shelf', shelfId);
-        openCampaign(c.id);
+        openCampaign(c.id, 'shelf');
       },
     },
     framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
@@ -1407,6 +1410,7 @@ async function boot() {
     state.campaignId = new URLSearchParams(location.search).get('c');
     state.linkCampaign = state.campaignId;
     await login();
+    api('/app/open', { method: 'POST' }).catch(() => {}); // counted per hour, for the dashboard
     // Bot check: solved in the background while the person reads the page.
     startHuman(state.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
     route();

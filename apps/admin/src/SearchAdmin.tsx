@@ -128,12 +128,12 @@ export function SearchAdmin({
       id: null,
       name,
       aliases: x.query !== name ? x.query : '',
-      sells: x.result.related.join(', '),
+      sells: (x.result.related ?? []).join(', '),
       category: x.result.category,
     });
   }
   function groupFrom(x: SearchInterp) {
-    const words = [x.query, ...x.result.keywords.filter((k) => k !== x.query)];
+    const words = [x.query, ...(x.result.keywords ?? []).filter((k) => k !== x.query)];
     setPromoting(x.query);
     setBrandEdit(null);
     setEditing({ id: null, text: words.join(', '), kind: 'same' });
@@ -429,9 +429,9 @@ export function SearchAdmin({
                       <tr key={x.query}>
                         <td>{x.query}</td>
                         <td className="small">
-                          {x.result.keywords.join(', ')}
+                          {x.result.keywords?.join(', ')}
                           {x.result.brands?.length ? <> · แบรนด์: {x.result.brands.join(', ')}</> : null}
-                          {x.result.related.length ? <span className="muted"> ~ {x.result.related.join(', ')}</span> : null}
+                          {x.result.related?.length ? <span className="muted"> ~ {x.result.related.join(', ')}</span> : null}
                           {x.result.category ? <span className="muted"> · {categoryName(x.result.category)}</span> : null}
                           {x.result.exclude?.length ? <> · ไม่เอา: {x.result.exclude.join(', ')}</> : null}
                           {x.result.soft?.includes('cheap') ? <> · เน้นราคาประหยัด</> : null}

@@ -48,6 +48,19 @@ func (s *Server) adminBrands(r *http.Request) ([]searchBrand, error) {
 	return out, err
 }
 
+// consoleInterpretation: a stored answer for the console. The model often
+// names nothing related (or no keyword): an empty list, never null.
+func consoleInterpretation(raw []byte) search.Interpretation {
+	res, _ := search.ParseInterpretation(string(raw))
+	if res.Keywords == nil {
+		res.Keywords = []string{}
+	}
+	if res.Related == nil {
+		res.Related = []string{}
+	}
+	return res
+}
+
 // adminInterpretations: new answers of the last 30 days, most used first.
 func (s *Server) adminInterpretations(r *http.Request) ([]searchInterp, error) {
 	rows, err := s.DB.Query(r.Context(), `
@@ -67,7 +80,7 @@ func (s *Server) adminInterpretations(r *http.Request) ([]searchInterp, error) {
 		if err := r.Scan(&x.Query, &raw, &x.Times, &x.Model, &x.Version, &x.Clicked, &x.Claimed); err != nil {
 			return x, err
 		}
-		x.Result, _ = search.ParseInterpretation(string(raw))
+		x.Result = consoleInterpretation(raw)
 		return x, nil
 	})
 	if out == nil {

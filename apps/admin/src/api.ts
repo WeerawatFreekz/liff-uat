@@ -171,9 +171,10 @@ export interface SearchBrand {
   category: string;
 }
 export interface Interpretation {
-  keywords: string[];
+  // null from an API older than this page: the model named none
+  keywords: string[] | null;
   brands?: string[];
-  related: string[];
+  related: string[] | null;
   exclude?: string[];
   category: string;
   phase: string;

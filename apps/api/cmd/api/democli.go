@@ -59,6 +59,33 @@ func labelDemoCLI() error {
 	return nil
 }
 
+// demoCampaignsCLI gives the sample campaigns pictures and puts them on the
+// Homepage (see httpapi.DemoCampaigns).
+func demoCampaignsCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	store := imageStore(cfg)
+	done, err := httpapi.DemoCampaigns(ctx, db, store)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d campaigns got a sample picture or text, %d shelves and %d banners added; the Homepage shows them within 15 seconds\n",
+		done.Covers, done.Shelves, done.Banners)
+	if store == nil {
+		fmt.Println("no picture bucket set (R2_BUCKET): the pictures show only in the development app")
+	}
+	return nil
+}
+
 // showcaseCLI deletes every campaign, banner and shelf, then fills the
 // Homepage with the showcase (see httpapi.SeedShowcase). It says what it
 // will delete and goes on only when "DELETE" is typed: run it with a

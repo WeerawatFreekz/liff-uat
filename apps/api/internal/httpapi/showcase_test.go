@@ -56,6 +56,21 @@ func TestShowcaseData(t *testing.T) {
 	}
 }
 
+// Every sample campaign has its cover.
+func TestDemoCovers(t *testing.T) {
+	if len(demoCovers) != len(demoLabels) {
+		t.Errorf("%d covers for %d campaigns", len(demoCovers), len(demoLabels))
+	}
+	for i, c := range demoCovers {
+		if c.series != demoLabels[i].series || c.text == "" {
+			t.Errorf("cover %d: %q for %q", i, c.series, demoLabels[i].series)
+		}
+		if _, err := showcaseFiles.ReadFile("showcase/campaigns/" + c.picture + ".jpg"); err != nil {
+			t.Errorf("%s: %v (run scripts/campaign_covers.py)", c.series, err)
+		}
+	}
+}
+
 // Ours in img/, or an address on the one host pictures are downloaded from.
 func checkShowcasePicture(t *testing.T, what, name, url string) {
 	t.Helper()

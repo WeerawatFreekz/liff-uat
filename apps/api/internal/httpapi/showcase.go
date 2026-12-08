@@ -27,7 +27,7 @@ import (
 // claims of those campaigns; the shops themselves stay. Never on a
 // platform with real customers.
 
-//go:embed showcase/showcase.json showcase/img/*.jpg
+//go:embed showcase/showcase.json showcase/img/*.jpg showcase/campaigns/*.jpg
 var showcaseFiles embed.FS
 
 // showcaseNotice ends every showcase campaign's text: brand names are real,
@@ -98,8 +98,7 @@ func workspaceIDs(ctx context.Context, db *pgxpool.Pool) ([]string, error) {
 const showcasePictureHost = "media-mapps.mcardmall.com"
 
 // showcasePicture: the picture's address. Ours come from img/ by name, the
-// others are downloaded from url. Uploaded to the bucket when there is
-// one; without (a developer's machine) it is kept in the page itself.
+// others are downloaded from url.
 func showcasePicture(ctx context.Context, store *images.Store, name, url string) (string, error) {
 	var raw []byte
 	var err error
@@ -111,6 +110,12 @@ func showcasePicture(ctx context.Context, store *images.Store, name, url string)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
+	return storePicture(ctx, store, name, raw)
+}
+
+// storePicture uploads to the bucket when there is one; without (a
+// developer's machine) the picture is kept in the page itself.
+func storePicture(ctx context.Context, store *images.Store, name string, raw []byte) (string, error) {
 	img, err := images.Process(raw) // pixels only, at most images.MaxSide
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
@@ -275,6 +280,9 @@ func SeedShowcase(ctx context.Context, db *pgxpool.Pool, store *images.Store) (i
 				return n, fmt.Errorf("shelf %q: %w", s.Title, err)
 			}
 		}
+	}
+	if _, err := DemoCampaigns(ctx, db, store); err != nil {
+		return n, fmt.Errorf("campaign covers: %w", err)
 	}
 	return n, nil
 }

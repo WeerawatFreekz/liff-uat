@@ -1,12 +1,13 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search' | 'users' | 'account';
+export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search' | 'users' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
   screens: 'M3 5h18v12H3zM8 21h8M12 17v4',
-  campaigns: 'M4 10v4l11 5V5zM15 9.5a3 3 0 0 1 0 5M7 15.5V20h3v-3.2',
+  groups: 'M4 10v4l11 5V5zM15 9.5a3 3 0 0 1 0 5M7 15.5V20h3v-3.2', // campaigns: coupons that belong together
+  campaigns: 'M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3M13 20h7', // one coupon is a "campaign" in the code
   coupons: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 6v2.5M14 11v2M14 15.5V18',
   shops: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9.5 20v-6h5v6',
   home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
@@ -33,7 +34,8 @@ const MENU: { group: string; items: [Section, string][] }[] = [
   {
     group: 'คูปองและร้าน',
     items: [
-      ['campaigns', 'แคมเปญ'],
+      ['groups', 'แคมเปญ'],
+      ['campaigns', 'จัดการคูปอง'],
       ['coupons', 'คูปองของร้าน'],
       ['shops', 'ร้านค้า / สาขา'],
     ],

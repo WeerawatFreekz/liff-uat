@@ -42,7 +42,7 @@ cd apps/liff; npm install; npm run dev
 ```
 
 หน้า LIFF ที่ http://localhost:5173 ส่ง `/v1` ไป API ใน Docker ให้เอง เมื่อไม่มี `VITE_LIFF_ID`
-จะ login แบบทดสอบ (`?dev=<ชื่อ>`) และเปิดแคมเปญด้วย `?c=<campaignId>`
+จะ login แบบทดสอบ (`?dev=<ชื่อ>`) และเปิดคูปองด้วย `?c=<campaignId>`
 
 ```powershell
 cd apps/admin; npm install; npm run dev
@@ -55,9 +55,9 @@ API ต้องมี Postgres และ Redis: ใช้ `docker compose up -d
 
 ดู [docs/deploy-vps.md](docs/deploy-vps.md)
 
-## ยืนยันเบอร์ + แคมเปญรับสิทธิ์
+## ยืนยันเบอร์ + คูปองรับสิทธิ์
 
-ดู [docs/campaigns.md](docs/campaigns.md) (ตั้ง ThaiBulkSMS, สร้างแคมเปญ, load test)
+ดู [docs/campaigns.md](docs/campaigns.md) (ตั้ง ThaiBulkSMS, สร้างคูปอง, load test)
 
 ## งานที่เหลือ
 

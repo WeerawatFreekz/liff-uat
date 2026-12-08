@@ -90,10 +90,10 @@ export function NowView({ data }: { data: Now }) {
             {first ? (
               <span className="what ok">
                 <Mark k="ok" />
-                ทุกแคมเปญปกติ ตอนนี้ไม่มีเรื่องด่วน
+                ทุกคูปองปกติ ตอนนี้ไม่มีเรื่องด่วน
               </span>
             ) : (
-              <span className="what">ตอนนี้ไม่มีแคมเปญที่เปิดอยู่</span>
+              <span className="what">ตอนนี้ไม่มีคูปองที่เปิดอยู่</span>
             )}
           </li>
         )}
@@ -180,7 +180,7 @@ function Stage({ c, open }: { c: Coupon; open: () => void }) {
       <Pic src={c.imageUrl} />
       <span className="say1">
         <span>
-          <span className="note">{c.claims ? 'อันดับ 1 วันนี้' : 'แคมเปญที่เปิดอยู่'}</span>
+          <span className="note">{c.claims ? 'อันดับ 1 วันนี้' : 'คูปองที่เปิดอยู่'}</span>
           <span className="h1 two">{c.title}</span>
           <span className="note one">{c.shop}</span>
         </span>

@@ -38,11 +38,10 @@ const hidden = (c: ShopCoupon) =>
           ? 'คูปองนี้ตั้งไว้ไม่ให้แสดงบน Homepage ลูกค้าจึงค้นไม่เจอ'
           : 'คูปองนี้ยังไม่ขึ้นในการค้นหา รอสักครู่แล้วลองใหม่';
 
-type Tab = 'shop' | 'category' | 'series' | 'places' | 'all';
+type Tab = 'shop' | 'category' | 'places' | 'all';
 const TABS: [Tab, string][] = [
   ['shop', 'แยกตามร้าน'],
   ['category', 'แยกตามหมวดหมู่'],
-  ['series', 'แยกตามชุดแคมเปญ'],
   ['places', 'แยกตามสถานที่'],
   ['all', 'ข้อมูลคูปองทั้งหมด'],
 ];
@@ -187,7 +186,7 @@ export function ShopCoupons({
       </div>
       {tab === 'places' ? (
         <Places onAuthError={onAuthError} />
-      ) : tab === 'category' || tab === 'series' ? (
+      ) : tab === 'category' ? (
         <CouponGroups
           key={tab}
           by={tab}

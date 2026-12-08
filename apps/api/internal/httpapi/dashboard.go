@@ -623,7 +623,7 @@ type dashCampaignOut struct {
 func (s *Server) dashCampaign(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !uuidRe.MatchString(id) {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	}
 	s.serveDash(w, "campaign "+id, dashPeriodTTL, func(ctx context.Context) (any, error) {

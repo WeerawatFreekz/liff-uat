@@ -101,7 +101,7 @@ func (c *codeSettings) normalize() string {
 			return "ไฟล์ไม่มีรหัส"
 		}
 		if len(c.Codes) > maxPoolCodes {
-			return fmt.Sprintf("นำเข้าได้ไม่เกิน %d รหัสต่อแคมเปญ", maxPoolCodes)
+			return fmt.Sprintf("นำเข้าได้ไม่เกิน %d รหัสต่อคูปอง", maxPoolCodes)
 		}
 		seen := make(map[string]struct{}, len(c.Codes))
 		var bad, dup []string
@@ -154,7 +154,7 @@ func randomSpaceOK(length, capacity int) bool {
 
 func randomPoolOK(length, capacity int) error {
 	if capacity > maxPoolCodes {
-		return badInput{fmt.Sprintf("แบบสุ่มรหัสรองรับไม่เกิน %d สิทธิ์ต่อแคมเปญ", maxPoolCodes)}
+		return badInput{fmt.Sprintf("แบบสุ่มรหัสรองรับไม่เกิน %d สิทธิ์ต่อคูปอง", maxPoolCodes)}
 	}
 	if !randomSpaceOK(length, capacity) {
 		return badInput{"รหัสสั้นเกินไปสำหรับจำนวนสิทธิ์นี้ กรุณาเพิ่มความยาวรหัส"}
@@ -204,7 +204,7 @@ func rebuildPool(ctx context.Context, tx pgx.Tx, cid, wsID, mode, prefix string,
 			return err
 		}
 		if len(taken) > 0 {
-			return badInput{"รหัสซ้ำกับแคมเปญอื่นของร้านนี้: " + firstFew(taken)}
+			return badInput{"รหัสซ้ำกับคูปองอื่นของร้านนี้: " + firstFew(taken)}
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO coupon_codes (campaign_id, workspace_id, code)
@@ -259,7 +259,7 @@ func (s *Server) adminCampaignCodes(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if isInvalidInput(err) {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	}
 	if err != nil {

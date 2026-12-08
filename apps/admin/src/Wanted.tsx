@@ -47,7 +47,7 @@ export function Wanted({ onAuthError }: { onAuthError: (e: unknown) => boolean }
       <div className="head">
         <div className="grow">
           <h2>คูปองที่คนค้นหา แต่ยังไม่มีร้านไหนมี</h2>
-          <p className="muted small">ค้นอย่างน้อย 2 ครั้ง และตอนนี้ไม่มีคูปองที่ตรง ใช้เลือกร้านที่จะชวนหรือแคมเปญที่จะทำต่อ ไม่มีข้อมูลว่าใครค้น</p>
+          <p className="muted small">ค้นอย่างน้อย 2 ครั้ง และตอนนี้ไม่มีคูปองที่ตรง ใช้เลือกร้านที่จะชวนหรือคูปองที่จะทำต่อ ไม่มีข้อมูลว่าใครค้น</p>
         </div>
         <div className="row">
           <select

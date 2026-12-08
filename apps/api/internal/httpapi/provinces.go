@@ -67,7 +67,7 @@ func cleanSeries(s string) (string, bool) {
 
 const (
 	badProvince = "ไม่รู้จักจังหวัดนี้"
-	badSeries   = "ชื่อชุดแคมเปญยาวได้ไม่เกิน 60 ตัวอักษร"
+	badSeries   = "ชื่อแคมเปญยาวได้ไม่เกิน 60 ตัวอักษร"
 )
 
 // GET /v1/provinces — the list every screen chooses from.

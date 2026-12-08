@@ -99,7 +99,7 @@ export function Overview({
           </p>
         </div>
         <button className="btn" onClick={create}>
-          + สร้างแคมเปญ
+          + สร้างคูปอง
         </button>
       </div>
       {err && (
@@ -165,7 +165,7 @@ export function Overview({
           )}
           {live && (
             <section className="card">
-              <h2>แคมเปญ</h2>
+              <h2>คูปอง</h2>
               <dl className="phases">
                 {PHASES.map(([p, label]) => (
                   <div key={p}>
@@ -175,7 +175,7 @@ export function Overview({
                 ))}
               </dl>
               <button className="more" onClick={toCampaigns}>
-                ดูแคมเปญทั้งหมด
+                ดูคูปองทั้งหมด
               </button>
             </section>
           )}
@@ -224,7 +224,7 @@ function todos(
       id: 'codes',
       k: 'red',
       title: noCode.length === 1 ? `${noCode[0].name} ยังไม่ตั้งรหัสยืนยัน` : `${num(noCode.length)} ร้านยังไม่ตั้งรหัสยืนยัน`,
-      what: 'มีแคมเปญเปิดอยู่ แต่ลูกค้าใช้สิทธิ์ที่ร้านไม่ได้',
+      what: 'มีคูปองเปิดอยู่ แต่ลูกค้าใช้สิทธิ์ที่ร้านไม่ได้',
       go: to.toShops,
     });
 

@@ -205,7 +205,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case in.Title != nil && strings.TrimSpace(*in.Title) == "":
-		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่ชื่อแคมเปญ")
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่ชื่อคูปอง")
 		return
 	case in.ImageURL != nil && !s.validImageURL(*in.ImageURL):
 		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())
@@ -289,7 +289,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case in.Codes != nil && mode != "import":
-			return badInput{"นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส"}
+			return badInput{"นำเข้ารหัสได้เฉพาะคูปองแบบนำเข้ารหัส"}
 		case in.Codes != nil:
 			n := len(in.Codes)
 			in.Capacity = &n // one seat per imported code
@@ -372,7 +372,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	}
 	var pg *pgconn.PgError
@@ -493,7 +493,7 @@ func (s *Server) adminClaims(w http.ResponseWriter, r *http.Request) {
 		return rows.Err()
 	})
 	if isInvalidInput(err) {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	}
 	if err != nil {

@@ -16,7 +16,7 @@
 ## สิ่งที่ผ่าน (ตามกฎของ LINE)
 
 - ตัวตนผู้ใช้: LIFF ส่งแค่ ID token ไปให้ API ตรวจเอง ไม่ส่งข้อมูลจาก `liff.getProfile()` / `getDecodedIDToken()` ไปเชื่อที่ server
-- ทุกหน้าสร้างด้วย DOM + `textContent` ไม่มี `innerHTML` / `eval` ในโค้ดของเรา ข้อความแคมเปญจึงฝัง script ไม่ได้
+- ทุกหน้าสร้างด้วย DOM + `textContent` ไม่มี `innerHTML` / `eval` ในโค้ดของเรา ข้อความคูปองจึงฝัง script ไม่ได้
 - token ของระบบเก็บในหน่วยความจำเท่านั้น (ไม่อยู่ใน localStorage / cookie), ปิดแอปแล้วหาย
 - อ่าน `?c=` หลัง `liff.init()` เสร็จ (LINE ลบ access token ออกจาก URL แล้ว), ใช้ `encodeURIComponent` ทุกครั้งที่ต่อ path
 - ไม่มี analytics / script ภายนอก นอกจาก Cloudflare Turnstile
@@ -29,7 +29,7 @@
 | คำเตือน | ประเมิน | ทำอะไร |
 |---|---|---|
 | Server เปิดเผยเวอร์ชัน `nginx/1.24.0 (Ubuntu)` และ "nginx version with known vulnerabilities" | Ubuntu backport แพตช์โดยไม่เปลี่ยนเลขเวอร์ชัน จึงมักเป็น false positive แต่ไม่ควรบอกเวอร์ชัน | **ทำบน server:** `server_tokens off;` ใน nginx ของเครื่อง และ `apt upgrade` เป็นประจำ |
-| CSP `img-src https:` (wildcard) | ตั้งใจ: รูปแคมเปญเป็น URL ที่ Admin ใส่ | ปิดได้เมื่อมีระบบอัปโหลดรูปเอง (checklist กลุ่ม 2) |
+| CSP `img-src https:` (wildcard) | ตั้งใจ: รูปคูปองเป็น URL ที่ Admin ใส่ | ปิดได้เมื่อมีระบบอัปโหลดรูปเอง (checklist กลุ่ม 2) |
 | CSP `style-src 'unsafe-inline'` | ความเสี่ยงต่ำ เพราะไม่มีช่องให้ฝัง markup; Turnstile อาจต้องใช้ | ยอมรับไว้ ทดสอบเอาออกพร้อมการทดสอบใน LINE จริงได้ภายหลัง |
 | Dangerous JS Functions (`eval(`) | อยู่ใน LIFF SDK ของ LINE เอง (`iframe.contentWindow.eval`) ไม่ใช่โค้ดเรา CSP ของเราไม่อนุญาต `eval` | **ทดสอบใน LINE จริง:** ดูว่า console ไม่มี CSP error และทุกฟีเจอร์ LIFF ทำงาน |
 | Cross-Origin-Embedder-Policy ไม่มี | ไม่ใช้ (ถ้าเปิดจะบล็อกรูปจากเว็บอื่นและ Turnstile) | ไม่ทำ |

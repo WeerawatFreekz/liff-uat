@@ -24,9 +24,9 @@ export function needs(c: Coupon): { k: Light; short: string; what: string; so: s
       k: 'red',
       short: 'ใกล้หมด',
       what: `สิทธิ์จะหมดใน ${eta(c)}`,
-      so: `เหลือ ${num(c.left)} สิทธิ์ ควรเตรียมแคมเปญต่อไปไหม`,
+      so: `เหลือ ${num(c.left)} สิทธิ์ ควรเตรียมคูปองต่อไปไหม`,
     }),
-    full: () => ({ k: 'yel', short: 'หมดแล้ว', what: 'สิทธิ์หมดแล้ว', so: 'ควรเปิดแคมเปญต่อไปไหม' }),
+    full: () => ({ k: 'yel', short: 'หมดแล้ว', what: 'สิทธิ์หมดแล้ว', so: 'ควรเปิดคูปองต่อไปไหม' }),
     few_claims: () => ({
       k: 'yel',
       short: 'คนรับน้อย',

@@ -436,7 +436,7 @@ function phoneView(prefill = '', change = false) {
         h('h1', null, 'เข้าสู่ระบบด้วยเบอร์โทรศัพท์'),
         h('p', { class: 'muted' }, 'เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)'),
       )
-    : h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกแคมเปญ และป้องกันการรับสิทธิ์ซ้ำ'));
+    : h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกคูปอง และป้องกันการรับสิทธิ์ซ้ำ'));
   render(
     topbar(change ? { label: '‹ หน้าแรก', fn: homeView } : null),
     h(
@@ -780,7 +780,7 @@ function resultView(c, st) {
         granted && st.queueNo && !c.byBranch ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
         granted
           ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน')
-          : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามแคมเปญถัดไปได้เร็วๆ นี้'),
+          : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้'),
         h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, 'ดูสิทธิ์ของฉัน'),
         ask,
         close,
@@ -1240,7 +1240,7 @@ async function homeView() {
           'div',
           { class: 'empty' },
           h('div', { class: 'empty-icon' }, icon('gift')),
-          h('p', null, 'ยังไม่มีแคมเปญตอนนี้'),
+          h('p', null, 'ยังไม่มีคูปองตอนนี้'),
           h('p', { class: 'small' }, 'แวะมาดูใหม่เร็วๆ นี้'),
         )
       : null;
@@ -1493,9 +1493,9 @@ function searchView() {
                 ? `ไม่พบคูปองสำหรับ “${q}”`
                 : 'ไม่พบคูปองในหมวดนี้',
           ),
-          h('p', { class: 'small' }, 'ลองคำอื่น หรือดูแคมเปญยอดนิยมด้านล่าง'),
+          h('p', { class: 'small' }, 'ลองคำอื่น หรือดูคูปองยอดนิยมด้านล่าง'),
         ),
-        r.items.length ? h('h2', null, 'แคมเปญยอดนิยม') : null,
+        r.items.length ? h('h2', null, 'คูปองยอดนิยม') : null,
         grid(r.items),
       );
       return;

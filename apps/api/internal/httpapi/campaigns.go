@@ -118,7 +118,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	row, err := s.campaigns.get(ctx, id, s.loadCampaignRow)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
-			writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+			writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 			return
 		}
 		s.internal(w, "load campaign", err)
@@ -200,13 +200,13 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := s.loadMeta(ctx, id)
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	}
 	now := time.Now()
 	switch {
 	case m.Status != "open" || !now.Before(m.ClosesAt):
-		writeErr(w, http.StatusConflict, "closed", "แคมเปญนี้ปิดรับแล้ว")
+		writeErr(w, http.StatusConflict, "closed", "คูปองนี้ปิดรับแล้ว")
 		return
 	case now.Before(m.OpensAt):
 		writeErr(w, http.StatusConflict, "not_open", "ยังไม่ถึงเวลาเปิดรับสิทธิ์")
@@ -338,7 +338,7 @@ func (c *newCampaign) check(s *Server) string {
 	case c.mode == "import" && c.Codes == nil:
 		return "กรุณาเลือกไฟล์รหัสที่จะนำเข้า"
 	case c.mode != "import" && c.Codes != nil:
-		return "นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส"
+		return "นำเข้ารหัสได้เฉพาะคูปองแบบนำเข้ารหัส"
 	case c.mode == "shared" && c.shared == "":
 		return "กรุณาใส่รหัสที่ใช้ร่วมกัน"
 	case c.mode == "import":

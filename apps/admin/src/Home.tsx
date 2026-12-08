@@ -16,11 +16,11 @@ const toLocalInput = (iso: string | null) => {
 const ctr = (views: number, clicks: number) => (views ? `${((clicks / views) * 100).toFixed(1)}%` : '–');
 
 export const shelfKindLabel: Record<ShelfKind, string> = {
-  manual: 'เลือกแคมเปญเอง',
+  manual: 'เลือกคูปองเอง',
   open_now: 'อัตโนมัติ: เปิดรับอยู่ตอนนี้',
   upcoming: 'อัตโนมัติ: เร็วๆ นี้',
   ending_soon: 'อัตโนมัติ: ใกล้ปิด (ภายใน 3 วัน)',
-  newest: 'อัตโนมัติ: แคมเปญใหม่ล่าสุด',
+  newest: 'อัตโนมัติ: คูปองใหม่ล่าสุด',
   popular: 'อัตโนมัติ: ยอดนิยม (คนกดรับมากสุด 3 วัน)',
   for_you: 'อัตโนมัติ: แนะนำสำหรับคุณ (ตามประวัติการดู)',
 };
@@ -122,7 +122,7 @@ export function HomeAdmin({
         </div>
       </div>
       <p className="notice">
-        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะแคมเปญในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App
+        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะคูปองในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App
         ต้องผ่าน LY Ads (ดู docs/line-mini-app-policy.md ข้อ 6)
       </p>
       {err && <p className="err">{err}</p>}
@@ -145,7 +145,7 @@ export function HomeAdmin({
                   <div className="grow">
                     <div className="title">{b.title}</div>
                     <div className="muted small">
-                      {b.campaignId ? `→ ${byId.get(b.campaignId)?.title ?? 'แคมเปญ'}` : 'รูปอย่างเดียว (ไม่มีลิงก์)'} · ลำดับ {b.sort}
+                      {b.campaignId ? `→ ${byId.get(b.campaignId)?.title ?? 'คูปอง'}` : 'รูปอย่างเดียว (ไม่มีลิงก์)'} · ลำดับ {b.sort}
                     </div>
                     <div className="muted small">{schedule(b)}</div>
                     <div className="small">
@@ -190,9 +190,9 @@ export function HomeAdmin({
                     <div className="title">{s.title}</div>
                     <div className="muted small">
                       {shelfKindLabel[s.kind]}
-                      {s.kind === 'manual' ? ` · ${s.campaignIds.length} แคมเปญ` : ''} · สูงสุด {s.maxItems} ใบ · ลำดับ {s.sort}
+                      {s.kind === 'manual' ? ` · ${s.campaignIds.length} คูปอง` : ''} · สูงสุด {s.maxItems} ใบ · ลำดับ {s.sort}
                     </div>
-                    <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีแคมเปญเปิดอยู่จะถูกซ่อน</div>
+                    <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน</div>
                     <div className="small">
                       ผู้ชม {num(s.views30)} · แตะ {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
                     </div>
@@ -322,11 +322,11 @@ function BannerForm({
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080)" wide />
         <label className="field">
-          แตะแล้วไปที่ <span className="hint">แคมเปญที่ปิดแล้ว แบนเนอร์จะหายเอง</span>
+          แตะแล้วไปที่ <span className="hint">คูปองที่ปิดแล้ว แบนเนอร์จะหายเอง</span>
           <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
             <option value="">— รูปอย่างเดียว ไม่มีลิงก์ —</option>
             {item?.campaignId && !options.some((c) => c.id === item.campaignId) && (
-              <option value={item.campaignId}>(แคมเปญเดิม ปิดแล้ว)</option>
+              <option value={item.campaignId}>(คูปองเดิม ปิดแล้ว)</option>
             )}
             {options.map((c) => (
               <option key={c.id} value={c.id}>
@@ -385,7 +385,7 @@ function ShelfForm({
       : !(Number.isInteger(m) && m >= 1 && m <= 50)
         ? 'จำนวนสูงสุดต้องอยู่ระหว่าง 1–50'
         : kind === 'manual' && picked.length === 0
-          ? 'กรุณาเลือกแคมเปญอย่างน้อย 1 รายการ'
+          ? 'กรุณาเลือกคูปองอย่างน้อย 1 รายการ'
           : when.error();
     setErr(v);
     if (v) return;
@@ -438,14 +438,14 @@ function ShelfForm({
         </div>
         {kind === 'manual' ? (
           <fieldset className="codes">
-            <legend>แคมเปญใน Shelf (ตามลำดับ)</legend>
+            <legend>คูปองใน Shelf (ตามลำดับ)</legend>
             {picked.length === 0 && <p className="muted small">ยังไม่ได้เลือก</p>}
             {picked.map((id, i) => {
               const c = byId.get(id);
               return (
                 <div key={id} className="row pick">
                   <span className="grow">
-                    {i + 1}. {c ? `${c.title} — ${c.workspaceName}` : 'แคมเปญที่ไม่พบแล้ว'}
+                    {i + 1}. {c ? `${c.title} — ${c.workspaceName}` : 'คูปองที่ไม่พบแล้ว'}
                     {c && (c.status !== 'open' || Date.parse(c.closesAt) <= Date.now()) && (
                       <span className="muted small"> (ไม่แสดง: ปิดแล้วหรือเป็นฉบับร่าง)</span>
                     )}
@@ -467,21 +467,21 @@ function ShelfForm({
               onChange={(e) => e.target.value && setPicked((p) => [...p, e.target.value].slice(0, 50))}
               disabled={picked.length >= 50}
             >
-              <option value="">+ เพิ่มแคมเปญ…</option>
+              <option value="">+ เพิ่มคูปอง…</option>
               {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title} — {c.workspaceName}
                 </option>
               ))}
             </select>
-            <p className="muted small">แคมเปญที่เลือกเองจะแสดงแม้ปิด "แสดงในหน้า Homepage" ไว้ก็ตาม</p>
+            <p className="muted small">คูปองที่เลือกเองจะแสดงแม้ปิด "แสดงในหน้า Homepage" ไว้ก็ตาม</p>
           </fieldset>
         ) : (
           <p className="muted small">
-            ระบบเลือกแคมเปญให้เอง จากแคมเปญที่เปิด "แสดงในหน้า Homepage" ไว้
+            ระบบเลือกคูปองให้เอง จากคูปองที่เปิด "แสดงในหน้า Homepage" ไว้
             {kind === 'popular' && ' · เรียงตามจำนวนคนที่กดรับสิทธิ์ (วันนี้นับมากสุด) แสดงอันดับ #1–#10 บนการ์ด'}
             {kind === 'for_you' &&
-              ' · แต่ละคนเห็นไม่เหมือนกัน: แคมเปญที่คนดูคู่กัน หมวดหมู่เดียวกัน หรือร้านที่เคยดู ไม่แสดงที่รับไปแล้ว · คนที่ยังไม่เคยเปิดดูแคมเปญจะไม่เห็นแถวนี้'}
+              ' · แต่ละคนเห็นไม่เหมือนกัน: คูปองที่คนดูคู่กัน หมวดหมู่เดียวกัน หรือร้านที่เคยดู ไม่แสดงที่รับไปแล้ว · คนที่ยังไม่เคยเปิดดูคูปองจะไม่เห็นแถวนี้'}
           </p>
         )}
         {when.fields}

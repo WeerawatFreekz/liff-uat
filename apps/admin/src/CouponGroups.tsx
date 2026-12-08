@@ -1,4 +1,4 @@
-// Every shop's coupons added up by category or by promotion (series).
+// Every shop's coupons added up by category or by campaign (series in the code).
 import { useEffect, useState } from 'react';
 import { api, categories, type ShopCoupon } from './api';
 
@@ -11,7 +11,7 @@ const nameOf = (by: GroupBy, key: string) =>
   key === NONE
     ? by === 'category'
       ? 'ไม่ระบุหมวด'
-      : 'ไม่อยู่ในชุดแคมเปญ'
+      : 'ไม่อยู่ในแคมเปญ'
     : by === 'category'
       ? (categories.find(([id]) => id === key)?.[1] ?? key)
       : key;
@@ -48,7 +48,7 @@ interface Pick {
   onChange: (key: string) => void;
 }
 const GroupSelect = ({ list, value, onChange, by, all }: Pick & { by: GroupBy; all: string }) => (
-  <select aria-label={by === 'category' ? 'หมวดหมู่' : 'ชุดแคมเปญ'} value={value} onChange={(e) => onChange(e.target.value)}>
+  <select aria-label={by === 'category' ? 'หมวดหมู่' : 'แคมเปญ'} value={value} onChange={(e) => onChange(e.target.value)}>
     <option value="">{all}</option>
     {groups(list, by).map((g) => (
       <option key={g.key} value={g.key}>
@@ -58,15 +58,17 @@ const GroupSelect = ({ list, value, onChange, by, all }: Pick & { by: GroupBy; a
   </select>
 );
 export const CategorySelect = (p: Pick) => <GroupSelect {...p} by="category" all="ทุกหมวด" />;
-export const SeriesSelect = (p: Pick) => <GroupSelect {...p} by="series" all="ทุกชุดแคมเปญ" />;
+export const SeriesSelect = (p: Pick) => <GroupSelect {...p} by="series" all="ทุกแคมเปญ" />;
 
 export function CouponGroups({
   by,
   open,
+  add,
   onAuthError,
 }: {
   by: GroupBy;
   open: (key: string) => void; // the group's coupons
+  add?: (key: string) => void; // a new coupon in the group
   onAuthError: (e: unknown) => boolean;
 }) {
   const { data, err } = useAllCoupons(onAuthError);
@@ -87,20 +89,18 @@ export function CouponGroups({
   });
   return (
     <section className="stack-lg">
-      <div>
-        <h2>{by === 'category' ? 'แยกตามหมวดหมู่' : 'แยกตามชุดแคมเปญ'}</h2>
-        <p className="muted small">
-          {by === 'category'
-            ? 'รวมคูปองทุกร้าน ตั้งหมวดของคูปองได้ที่เมนูแคมเปญ ปุ่มแก้ไข'
-            : 'ชุดแคมเปญคือคูปองหลายร้านที่อยู่ในโปรโมชั่นเดียวกัน ตั้งชื่อชุดได้ที่เมนูแคมเปญ ปุ่มแก้ไข'}
-        </p>
-      </div>
+      {by === 'category' && (
+        <div>
+          <h2>แยกตามหมวดหมู่</h2>
+          <p className="muted small">รวมคูปองทุกร้าน ตั้งหมวดของคูปองได้ที่เมนูจัดการคูปอง ปุ่มแก้ไข</p>
+        </div>
+      )}
       <div className="card table-card">
         {rows.length > 0 ? (
           <table>
             <thead>
               <tr>
-                <th>{by === 'category' ? 'หมวดหมู่' : 'ชุดแคมเปญ'}</th>
+                <th>{by === 'category' ? 'หมวดหมู่' : 'แคมเปญ'}</th>
                 <th className="right">คูปอง</th>
                 <th className="right">รับ / ทั้งหมด</th>
                 <th className="right">ใช้แล้ว</th>
@@ -129,9 +129,16 @@ export function CouponGroups({
                   <td className="num right">{num(g.waiting)}</td>
                   <td className="num right">{num(g.soon)}</td>
                   <td className="right">
-                    <button className="btn ghost small" onClick={() => open(g.key)}>
-                      ดูคูปอง
-                    </button>
+                    <div className="actions">
+                      {add && g.key !== NONE && (
+                        <button className="btn ghost small" aria-label={`เพิ่มคูปองใน ${g.name}`} onClick={() => add(g.key)}>
+                          + เพิ่มคูปอง
+                        </button>
+                      )}
+                      <button className="btn ghost small" onClick={() => open(g.key)}>
+                        ดูคูปอง
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -142,5 +149,31 @@ export function CouponGroups({
         )}
       </div>
     </section>
+  );
+}
+
+/** The campaigns: each a name shared by coupons, usually of several shops. */
+export function Campaigns({
+  open,
+  add,
+  onAuthError,
+}: {
+  open: (key: string) => void;
+  add: (key?: string) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  return (
+    <main className="page">
+      <div className="head">
+        <div>
+          <h1>แคมเปญ</h1>
+          <p className="muted small">แคมเปญรวมคูปองหลายใบจากร้านเดียวหรือหลายร้าน สร้างแคมเปญใหม่ได้โดยใส่ชื่อในช่อง "แคมเปญ" ของคูปอง</p>
+        </div>
+        <button className="btn" onClick={() => add()}>
+          + สร้างคูปอง
+        </button>
+      </div>
+      <CouponGroups by="series" open={open} add={add} onAuthError={onAuthError} />
+    </main>
   );
 }

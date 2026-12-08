@@ -55,7 +55,7 @@ type importCoupon struct {
 	Description string   `json:"description"`
 	ImageURL    string   `json:"imageUrl"`
 	Category    string   `json:"category"`
-	Series      string   `json:"series"`
+	Campaign    string   `json:"campaign"` // series in our code: the group of coupons
 	Tags        []string `json:"tags"`
 	Capacity    int      `json:"capacity"`
 	OpensAt     string   `json:"opensAt"`
@@ -85,6 +85,7 @@ type importBranch struct {
 // importResult: what becomes, or would become, of one coupon in the file.
 type importResult struct {
 	Title     string   `json:"title"`
+	Campaign  string   `json:"campaign"`
 	Shop      string   `json:"shop"`
 	Seats     int      `json:"seats"`
 	OpensAt   string   `json:"opensAt"` // "" = could not be read
@@ -268,7 +269,7 @@ func (s *Server) prepareImport(in *importCoupon, res *importResult) newCampaign 
 
 	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), ImageURL: in.ImageURL, Capacity: res.Seats,
 		OpensAt: opens, ClosesAt: closes, Status: "draft", RedeemDays: in.RedeemDays, ShowOnHome: in.ShowOnHome,
-		Category: in.Category, ClaimMode: in.ClaimMode, Tags: in.Tags, Series: in.Series, Provinces: in.Provinces,
+		Category: in.Category, ClaimMode: in.ClaimMode, Tags: in.Tags, Series: in.Campaign, Provinces: in.Provinces,
 		codeSettings: codeSettings{Mode: in.Code.Mode, Prefix: in.Code.Prefix, Length: in.Code.Length,
 			Shared: in.Code.Shared, Display: in.Code.Display, Codes: in.Code.Codes}}
 }
@@ -496,7 +497,7 @@ func (s *Server) adminImportCoupons(w http.ResponseWriter, r *http.Request) {
 		if msg := strictJSON(raw, in); msg != "" {
 			res.fail("%s", msg)
 		}
-		res.Title = oneLine(in.Title)
+		res.Title, res.Campaign = oneLine(in.Title), oneLine(in.Campaign)
 		if in.Notes != nil {
 			res.Notes = in.Notes
 		}

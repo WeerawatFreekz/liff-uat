@@ -23,6 +23,7 @@ import { Account, Users } from './Users';
 import { exportCoupons, ImportCoupons } from './Import';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
+import { Campaigns } from './CouponGroups';
 import { ProvincesField } from './Places';
 import {
   BranchesField,
@@ -42,7 +43,7 @@ import { noImage, noImageOnError } from './noImage';
 
 type View =
   | { name: Section; tab?: 'all' } // tab: of the shops' coupons
-  | { name: 'form'; campaign?: Campaign }
+  | { name: 'form'; campaign?: Campaign; series?: string } // series: a new coupon for this group
   | { name: 'import' }
   | { name: 'claims'; campaign: Campaign };
 
@@ -175,10 +176,21 @@ export function App() {
             onAuthError={onAuthError}
           />
         )}
+        {view.name === 'groups' && (
+          <Campaigns
+            open={(series) => {
+              setFilters({ ...noFilters, series });
+              list();
+            }}
+            add={(series) => go({ name: 'form', series })}
+            onAuthError={onAuthError}
+          />
+        )}
         {view.name === 'campaigns' && <CampaignList go={go} filters={filters} setFilters={setFilters} {...page} />}
         {view.name === 'form' && (
           <CampaignForm
             campaign={view.campaign}
+            inSeries={view.series}
             notify={notify}
             onDone={(msg) => {
               notify(msg);
@@ -249,7 +261,7 @@ function CampaignList({
     if (!window.confirm(confirmText)) return;
     try {
       await api.update(c, { status });
-      notify(status === 'closed' ? 'ปิดแคมเปญแล้ว' : 'เปิดแคมเปญแล้ว');
+      notify(status === 'closed' ? 'ปิดคูปองแล้ว' : 'เปิดคูปองแล้ว');
       load();
     } catch (e) {
       if (!onAuthError(e)) window.alert((e as Error).message);
@@ -280,7 +292,7 @@ function CampaignList({
   return (
     <main className="page">
       <div className="head">
-        <h1>แคมเปญ</h1>
+        <h1>จัดการคูปอง</h1>
         <div className="row">
           {!!shown?.length && (
             <button className="btn ghost" onClick={download} disabled={exporting}>
@@ -291,7 +303,7 @@ function CampaignList({
             Import JSON
           </button>
           <button className="btn" onClick={() => go({ name: 'form' })}>
-            + สร้างแคมเปญ
+            + สร้างคูปอง
           </button>
         </div>
       </div>
@@ -299,14 +311,14 @@ function CampaignList({
       {items === null && !err && <p className="muted">กำลังโหลด…</p>}
       {items?.length === 0 && (
         <div className="card empty">
-          <p>ยังไม่มีแคมเปญ</p>
-          <p className="muted small">กด "สร้างแคมเปญ" เพื่อเริ่ม</p>
+          <p>ยังไม่มีคูปอง</p>
+          <p className="muted small">กด "สร้างคูปอง" เพื่อเริ่ม</p>
         </div>
       )}
       {!!items?.length && <CampaignFilters list={items} value={filters} onChange={setFilters} />}
       {!!items?.length && isFiltered(filters) && (
         <div className="row small" role="status">
-          {shown?.length ? `พบ ${num(shown.length)} จาก ${num(items.length)} แคมเปญ` : 'ไม่พบแคมเปญที่ตรงกับตัวกรอง'}
+          {shown?.length ? `พบ ${num(shown.length)} จาก ${num(items.length)} คูปอง` : 'ไม่พบคูปองที่ตรงกับตัวกรอง'}
           <button className="btn ghost small" onClick={() => setFilters(noFilters)}>
             ล้างตัวกรอง
           </button>
@@ -383,12 +395,14 @@ const NEW_WS = '__new__';
 
 function CampaignForm({
   campaign,
+  inSeries = '',
   notify,
   onDone,
   onCancel,
   onAuthError,
 }: {
   campaign?: Campaign;
+  inSeries?: string;
   notify: (m: string) => void;
   onDone: (msg: string) => void;
   onCancel: () => void;
@@ -419,7 +433,7 @@ function CampaignForm({
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
   const [tags, setTags] = useState((campaign?.tags ?? []).join(', '));
-  const [series, setSeries] = useState(campaign?.series ?? '');
+  const [series, setSeries] = useState(campaign?.series ?? inSeries);
   const [allSeries, setAllSeries] = useState<string[]>([]); // names in use, to choose from
   const [provinces, setProvinces] = useState(campaign?.provinces ?? []);
   const store = useBranches(onAuthError);
@@ -479,7 +493,7 @@ function CampaignForm({
   }, [imageUrl]);
 
   function validate(): string {
-    if (!title.trim()) return 'กรุณาใส่ชื่อแคมเปญ';
+    if (!title.trim()) return 'กรุณาใส่ชื่อคูปอง';
     if (tagList.length > 10) return 'แท็กใส่ได้ไม่เกิน 10 คำ';
     if (tagList.some((t) => t.length > 30)) return 'แท็กแต่ละคำยาวได้ไม่เกิน 30 ตัวอักษร';
     if (addingBranch) return 'มีสาขาที่กรอกค้างอยู่ กด "บันทึกสาขา" หรือ "ยกเลิก" ก่อน';
@@ -552,7 +566,7 @@ function CampaignForm({
           tags: tagList,
           ...codeBody(codes),
         });
-        onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างแคมเปญแล้ว');
+        onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างคูปองแล้ว');
       }
     } catch (e) {
       if (!onAuthError(e)) setErr((e as Error).message);
@@ -564,7 +578,7 @@ function CampaignForm({
   return (
     <main className="page narrow">
       <div className="head">
-        <h1>{editing ? 'แก้ไขแคมเปญ' : 'สร้างแคมเปญ'}</h1>
+        <h1>{editing ? 'แก้ไขคูปอง' : 'สร้างคูปอง'}</h1>
         <button className="btn ghost" onClick={onCancel}>
           ยกเลิก
         </button>
@@ -612,11 +626,11 @@ function CampaignForm({
         )}
 
         <label className="field">
-          ชื่อแคมเปญ
+          ชื่อคูปอง
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
         <label className="field">
-          หมวดหมู่ <span className="hint">ใช้หาแคมเปญที่เกี่ยวข้องในแถว "แนะนำสำหรับคุณ"</span>
+          หมวดหมู่ <span className="hint">ใช้หาคูปองที่เกี่ยวข้องในแถว "แนะนำสำหรับคุณ"</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)}>
             {categories.map(([id, label]) => (
               <option key={id} value={id}>
@@ -626,7 +640,7 @@ function CampaignForm({
           </select>
         </label>
         <label className="field">
-          ชุดแคมเปญ <span className="hint">ไม่บังคับ เช่น ปีใหม่ 2570 คูปองหลายร้านที่ใช้ชื่อเดียวกันจะรวมยอดด้วยกัน</span>
+          แคมเปญ <span className="hint">ไม่บังคับ เช่น ปีใหม่ 2570 คูปองที่ใส่ชื่อเดียวกันอยู่ในแคมเปญเดียวกัน เลือกชื่อเดิมหรือพิมพ์ชื่อใหม่</span>
           <input value={series} onChange={(e) => setSeries(e.target.value)} maxLength={60} list="series-names" />
           <datalist id="series-names">
             {allSeries.map((s) => (
@@ -653,7 +667,7 @@ function CampaignForm({
         {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
         <label className="field">
           แท็กสำหรับค้นหา{' '}
-          <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอแคมเปญนี้</span>
+          <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอคูปองนี้</span>
           <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="นวดเท้า, ผ่อนคลาย" />
         </label>
         <label className="field">
@@ -685,7 +699,7 @@ function CampaignForm({
             <span className="hint">
               {claimMode === 'queue'
                 ? 'ได้เลขคิว แล้วระบบแจกตามลำดับ · เหมาะกับคนกดพร้อมกันเยอะ'
-                : 'กดแล้วได้คูปองทันที · เหมาะกับแคมเปญที่คนไม่แย่งกัน'}
+                : 'กดแล้วได้คูปองทันที · เหมาะกับคูปองที่คนไม่แย่งกัน'}
             </span>
             <select value={claimMode} onChange={(e) => setClaimMode(e.target.value as ClaimMode)} disabled={locked}>
               <option value="queue">เข้าคิว (Queue)</option>

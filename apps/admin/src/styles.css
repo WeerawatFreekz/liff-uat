@@ -266,7 +266,8 @@ ol.top .me { font-weight: 700; }
 
 /* campaign list: filters */
 .campaign-filters { display: grid; gap: 12px; padding: 14px; }
-.campaign-filters .fields { display: grid; grid-template-columns: minmax(0, 1fr) 200px 240px; gap: 10px; }
+.campaign-filters .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.campaign-filters input { grid-column: 1 / -1; }
 .campaign-filters select { text-overflow: ellipsis; }
 .campaign-filters select.on { border-color: var(--brand-deep); background: var(--brand-soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

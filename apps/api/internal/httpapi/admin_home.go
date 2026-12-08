@@ -120,7 +120,7 @@ func (s *Server) homeWriteErr(w http.ResponseWriter, what string, err error) {
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบรายการนี้")
 	case errors.As(err, &pg) && pg.Code == "23503": // campaign does not exist
-		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบแคมเปญที่เลือก")
+		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบคูปองที่เลือก")
 	case errors.As(err, &pg) && pg.Code == "23514":
 		writeErr(w, http.StatusBadRequest, "bad_request", "เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม")
 	default:
@@ -146,7 +146,7 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 	case create && (in.ImageURL == nil || *in.ImageURL == ""), in.ImageURL != nil && (*in.ImageURL == "" || !s.validImageURL(*in.ImageURL)):
 		msg = s.imageURLMessage()
 	case in.CampaignID != nil && *in.CampaignID != "" && !uuidRe.MatchString(*in.CampaignID):
-		msg = "แคมเปญไม่ถูกต้อง"
+		msg = "คูปองไม่ถูกต้อง"
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -210,11 +210,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	case in.MaxItems != nil && (*in.MaxItems < 1 || *in.MaxItems > 50):
 		msg = "จำนวนสูงสุดต้องอยู่ระหว่าง 1–50"
 	case len(in.CampaignIDs) > 50:
-		msg = "เลือกได้ไม่เกิน 50 แคมเปญ"
+		msg = "เลือกได้ไม่เกิน 50 คูปอง"
 	}
 	for _, c := range in.CampaignIDs {
 		if !uuidRe.MatchString(c) {
-			msg = "แคมเปญไม่ถูกต้อง"
+			msg = "คูปองไม่ถูกต้อง"
 		}
 	}
 	if msg != "" {

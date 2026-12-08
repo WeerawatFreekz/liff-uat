@@ -38,7 +38,7 @@ export interface Campaign {
   category: string; // one of categories; '' = not set
   claimMode: ClaimMode;
   tags: string[]; // extra words the campaign is found by in LIFF search
-  series: string; // the promotion it belongs to, across shops; '' = none
+  series: string; // แคมเปญ: the group it belongs to, across shops; '' = none
   provinces: string[]; // where it can be used; empty = everywhere
   byBranch: boolean; // seats per branch
   branches: CampaignBranch[]; // where it can be used; empty = not tied to branches
@@ -405,6 +405,7 @@ export interface TriedWord {
 // What a JSON file of coupons makes, or would make (dryRun).
 export interface ImportRow {
   title: string;
+  campaign: string; // the group it goes to; '' = none
   shop: string;
   seats: number;
   opensAt: string; // '' = could not be read

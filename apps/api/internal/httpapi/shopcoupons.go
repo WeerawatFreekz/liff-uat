@@ -651,7 +651,7 @@ func (s *Server) adminChangeWord(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "too_many", "คูปองนี้มีครบ 10 คำแล้ว เอาคำที่ไม่ค่อยมีคนค้นออกก่อน")
 		return
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบแคมเปญนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบคูปองนี้")
 		return
 	case err != nil:
 		s.internal(w, "change word", err)

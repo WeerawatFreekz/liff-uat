@@ -275,7 +275,7 @@ function RankDetail({ c, p, today, close }: { c: Ranked | undefined; p: Period; 
         <span>{fmtDay(from)}</span>
         <span>{p.to === today ? 'วันนี้' : fmtDay(p.to)}</span>
       </div>
-      {c.ended && <p className="tell">แคมเปญนี้จบแล้ว</p>}
+      {c.ended && <p className="tell">คูปองนี้จบแล้ว</p>}
     </Detail>
   );
 }

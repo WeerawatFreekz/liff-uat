@@ -94,16 +94,7 @@ export function Login({ onDone }: { onDone: (me: Me) => void }) {
               autoFocus
             />
           ) : (
-            <input
-              key="totp"
-              className="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="000000"
-              value={code}
-              onChange={(e) => setCode(digits(e.target.value))}
-              autoFocus
-            />
+            <CodeInput key="totp" value={code} onChange={setCode} />
           )}
           {err && <p className="err">{err}</p>}
           <button className="btn" disabled={busy || (useRecovery ? code.length < 10 : code.length !== 6)}>
@@ -133,16 +124,64 @@ export function Login({ onDone }: { onDone: (me: Me) => void }) {
               ‹ กลับ
             </button>
           </div>
+          {useRecovery && (
+            <p className="muted small">ไม่มีทั้งมือถือและ recovery code? ให้ผู้ดูแลระบบกด Reset MFA ที่หน้า "ผู้ใช้งาน" แล้วส่งลิงก์ตั้งค่าให้คุณ</p>
+          )}
         </form>
       )}
     </div>
   );
 }
 
-// First-time setup (or reset) from the link printed by `api -admin-invite`.
+/** The 6-digit code of the authenticator app. */
+export function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      className="code"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      placeholder="000000"
+      value={value}
+      onChange={(e) => onChange(digits(e.target.value))}
+      autoFocus
+    />
+  );
+}
+
+export function RecoveryCodes({ email, codes }: { email: string; codes: string[] }) {
+  function downloadCodes() {
+    const text = `Admin Console recovery codes for ${email}\nEach code works once.\n\n${codes.join('\n')}\n`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = 'admin-recovery-codes.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  return (
+    <>
+      <div className="codes">
+        {codes.map((c) => (
+          <code key={c}>{c}</code>
+        ))}
+      </div>
+      <div className="row">
+        <button type="button" className="btn ghost small" onClick={() => navigator.clipboard.writeText(codes.join('\n'))}>
+          คัดลอก
+        </button>
+        <button type="button" className="btn ghost small" onClick={downloadCodes}>
+          ดาวน์โหลด .txt
+        </button>
+      </div>
+    </>
+  );
+}
+
+// First-time setup (or reset) from the link an owner makes in the console, or
+// `api -admin-invite` prints. Link kind mfa: the password stays, only the authenticator is replaced.
 export function Setup({ token, onDone }: { token: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
   const [minPw, setMinPw] = useState(12);
+  const [mfaOnly, setMfaOnly] = useState(false);
   const [step, setStep] = useState<'loading' | 'invalid' | 'password' | 'pair' | 'codes'>('loading');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
@@ -160,6 +199,7 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
       .then((r) => {
         setEmail(r.email);
         setMinPw(r.minPassword);
+        setMfaOnly(r.kind === 'mfa');
         setStep('password');
       })
       .catch((x) => {
@@ -171,8 +211,8 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
   async function submitPassword(e: FormEvent) {
     e.preventDefault();
     setErr('');
-    if (pw.length < minPw) return setErr(`รหัสผ่านต้องยาวอย่างน้อย ${minPw} ตัวอักษร`);
-    if (pw !== pw2) return setErr('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+    if (!mfaOnly && pw.length < minPw) return setErr(`รหัสผ่านต้องยาวอย่างน้อย ${minPw} ตัวอักษร`);
+    if (!mfaOnly && pw !== pw2) return setErr('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
     setBusy(true);
     try {
       const r = await auth.setupStart(token, pw);
@@ -208,20 +248,11 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
     }
   }
 
-  function downloadCodes() {
-    const text = `Admin Console recovery codes for ${email}\nEach code works once.\n\n${codes.join('\n')}\n`;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    a.download = 'admin-recovery-codes.txt';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
   return (
     <div className="login">
       <div className="card form" style={{ maxWidth: 440 }}>
         <div>
-          <h1>ตั้งค่าบัญชี Admin</h1>
+          <h1>{mfaOnly ? 'ตั้งค่า MFA ใหม่' : 'ตั้งค่าบัญชี Admin'}</h1>
           {email && <p className="muted small">{email}</p>}
         </div>
 
@@ -230,19 +261,25 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
 
         {step === 'password' && (
           <form className="form" onSubmit={submitPassword}>
-            <p className="small">ขั้นที่ 1/3: ตั้งรหัสผ่าน (อย่างน้อย {minPw} ตัวอักษร ใช้วลียาวๆ จำง่ายได้)</p>
+            <p className="small">
+              {mfaOnly
+                ? 'ขั้นที่ 1/3: ยืนยันด้วยรหัสผ่านเดิมของคุณ'
+                : `ขั้นที่ 1/3: ตั้งรหัสผ่าน (อย่างน้อย ${minPw} ตัวอักษร ใช้วลียาวๆ จำง่ายได้)`}
+            </p>
             <input type="email" autoComplete="username" value={email} readOnly hidden />
             <label className="field">
-              รหัสผ่านใหม่
-              <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+              {mfaOnly ? 'รหัสผ่านเดิม' : 'รหัสผ่านใหม่'}
+              <input type="password" autoComplete={mfaOnly ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
             </label>
-            <label className="field">
-              ยืนยันรหัสผ่าน
-              <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
-            </label>
+            {!mfaOnly && (
+              <label className="field">
+                ยืนยันรหัสผ่าน
+                <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+              </label>
+            )}
             {err && <p className="err">{err}</p>}
-            <button className="btn" disabled={busy || !pw || !pw2}>
-              {busy ? 'กำลังบันทึก…' : 'ถัดไป'}
+            <button className="btn" disabled={busy || !pw || (!mfaOnly && !pw2)}>
+              {busy ? 'กำลังตรวจสอบ…' : 'ถัดไป'}
             </button>
           </form>
         )}
@@ -260,15 +297,7 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
             </details>
             <label className="field">
               รหัส 6 หลักที่แอปแสดง
-              <input
-                className="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="000000"
-                value={code}
-                onChange={(e) => setCode(digits(e.target.value))}
-                autoFocus
-              />
+              <CodeInput value={code} onChange={setCode} />
             </label>
             {err && <p className="err">{err}</p>}
             <button className="btn" disabled={busy || code.length !== 6}>
@@ -283,19 +312,7 @@ export function Setup({ token, onDone }: { token: string; onDone: () => void }) 
               ขั้นที่ 3/3: เก็บ <b>recovery codes</b> ไว้ที่ปลอดภัย (เช่น password manager)
               ใช้แทนรหัส 6 หลักได้เมื่อมือถือหาย แต่ละชุดใช้ได้ครั้งเดียว และจะไม่แสดงอีก
             </p>
-            <div className="codes">
-              {codes.map((c) => (
-                <code key={c}>{c}</code>
-              ))}
-            </div>
-            <div className="row">
-              <button type="button" className="btn ghost small" onClick={() => navigator.clipboard.writeText(codes.join('\n'))}>
-                คัดลอก
-              </button>
-              <button type="button" className="btn ghost small" onClick={downloadCodes}>
-                ดาวน์โหลด .txt
-              </button>
-            </div>
+            <RecoveryCodes email={email} codes={codes} />
             <label className="row small" style={{ fontWeight: 400 }}>
               <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} style={{ width: 'auto' }} />
               ฉันเก็บ recovery codes ไว้แล้ว

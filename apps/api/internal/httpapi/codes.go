@@ -152,6 +152,16 @@ func randomSpaceOK(length, capacity int) bool {
 	return math.Pow(32, float64(length)) >= float64(capacity)*1000
 }
 
+func randomPoolOK(length, capacity int) error {
+	if capacity > maxPoolCodes {
+		return badInput{fmt.Sprintf("แบบสุ่มรหัสรองรับไม่เกิน %d สิทธิ์ต่อแคมเปญ", maxPoolCodes)}
+	}
+	if !randomSpaceOK(length, capacity) {
+		return badInput{"รหัสสั้นเกินไปสำหรับจำนวนสิทธิ์นี้ กรุณาเพิ่มความยาวรหัส"}
+	}
+	return nil
+}
+
 // rebuildPool replaces a campaign's unassigned codes, before anyone queued.
 // tx must already be scoped to the workspace.
 func rebuildPool(ctx context.Context, tx pgx.Tx, cid, wsID, mode, prefix string, length, capacity int, codes []string) error {
@@ -160,11 +170,8 @@ func rebuildPool(ctx context.Context, tx pgx.Tx, cid, wsID, mode, prefix string,
 	}
 	switch mode {
 	case "random":
-		if capacity > maxPoolCodes {
-			return badInput{fmt.Sprintf("แบบสุ่มรหัสรองรับไม่เกิน %d สิทธิ์ต่อแคมเปญ", maxPoolCodes)}
-		}
-		if !randomSpaceOK(length, capacity) {
-			return badInput{"รหัสสั้นเกินไปสำหรับจำนวนสิทธิ์นี้ กรุณาเพิ่มความยาวรหัส"}
+		if err := randomPoolOK(length, capacity); err != nil {
+			return err
 		}
 		// Collisions are skipped by ON CONFLICT; top up until every seat has a code.
 		for range 10 {

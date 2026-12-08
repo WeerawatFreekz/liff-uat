@@ -293,3 +293,10 @@ h3 { font-size: 0.95rem; margin: 0; }
 fieldset .subform { background: var(--surface); border: 1px solid var(--line); }
 .quota { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .quota input { width: 110px; text-align: right; }
+
+/* import from JSON */
+textarea.json { min-height: 220px; max-height: 60vh; font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.findings { margin: 4px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+.findings:empty { display: none; }
+.findings .bad { color: var(--danger); }
+.findings .warn { color: var(--warn); }

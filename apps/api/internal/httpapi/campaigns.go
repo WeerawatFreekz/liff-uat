@@ -286,121 +286,153 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	return st, err
 }
 
-// POST /v1/admin/campaigns — temporary way to create campaigns during UAT,
-// until the Admin console has a form. Requires ADMIN_TOKEN.
+// newCampaign: a coupon to create, from the form, a script or an import.
+type newCampaign struct {
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	ImageURL    string    `json:"imageUrl"`
+	Capacity    int       `json:"capacity"`
+	OpensAt     time.Time `json:"opensAt"`
+	ClosesAt    time.Time `json:"closesAt"`
+	Status      string    `json:"status"`     // draft | open (default open)
+	RedeemDays  int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
+	ShowOnHome  *bool     `json:"showOnHome"` // default true
+	Category    string    `json:"category"`
+	ClaimMode   string    `json:"claimMode"` // queue (default) | instant
+	Tags        []string  `json:"tags"`
+	Series      string    `json:"series"`
+	Provinces   []string  `json:"provinces"`
+	// When given, they decide the provinces, and their seats the capacity.
+	Branches []branchChoice `json:"branches"`
+	codeSettings
+
+	// Set by check: the code settings with their defaults.
+	mode, prefix, shared, display string
+	length                        int
+	perBranch                     bool
+}
+
+// check fills in defaults; it returns a message for the user.
+func (c *newCampaign) check(s *Server) string {
+	if msg := c.normalize(); msg != "" {
+		return msg
+	}
+	// Defaults: 10 random characters, shown as QR + barcode + text.
+	c.mode, c.prefix, c.length, c.shared, c.display = "random", "", defaultCodeLen, "", "all"
+	if c.Mode != nil {
+		c.mode = *c.Mode
+	}
+	if c.Prefix != nil {
+		c.prefix = *c.Prefix
+	}
+	if c.Length != nil {
+		c.length = *c.Length
+	}
+	if c.Shared != nil {
+		c.shared = *c.Shared
+	}
+	if c.Display != nil {
+		c.display = *c.Display
+	}
+	switch {
+	case c.mode == "import" && c.Codes == nil:
+		return "กรุณาเลือกไฟล์รหัสที่จะนำเข้า"
+	case c.mode != "import" && c.Codes != nil:
+		return "นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส"
+	case c.mode == "shared" && c.shared == "":
+		return "กรุณาใส่รหัสที่ใช้ร่วมกัน"
+	case c.mode == "import":
+		c.Capacity = len(c.Codes) // one seat per imported code
+	}
+	total, perBranch, msg := branchSeats(c.Branches)
+	if msg != "" {
+		return msg
+	}
+	c.perBranch = perBranch
+	if perBranch && c.mode != "import" {
+		c.Capacity = total
+	}
+	if c.Status == "" {
+		c.Status = "open"
+	}
+	if c.Status != "draft" && c.Status != "open" {
+		return "สถานะเริ่มต้นต้องเป็น draft หรือ open"
+	}
+	var ok bool
+	c.Tags, msg = cleanWords(c.Tags, maxTags)
+	if msg != "" {
+		return "แท็ก: " + msg
+	}
+	if c.Tags == nil {
+		c.Tags = []string{}
+	}
+	if c.Series, ok = cleanSeries(c.Series); !ok {
+		return badSeries
+	}
+	if c.Provinces, ok = cleanProvinces(c.Provinces); !ok {
+		return badProvince
+	}
+	if c.ClaimMode == "" {
+		c.ClaimMode = "queue"
+	}
+	if !validClaimMode(c.ClaimMode) {
+		return "วิธีรับสิทธิ์ต้องเป็น queue หรือ instant"
+	}
+	if !campaignCategories[c.Category] {
+		return "หมวดหมู่ไม่ถูกต้อง"
+	}
+	if c.RedeemDays < 0 || c.RedeemDays > 3650 {
+		return "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน"
+	}
+	if !s.validImageURL(c.ImageURL) {
+		return s.imageURLMessage()
+	}
+	if c.Title == "" || c.Capacity <= 0 || !c.ClosesAt.After(c.OpensAt) {
+		return "ต้องมีชื่อคูปอง จำนวนสิทธิ์มากกว่า 0 และเวลาปิดหลังเวลาเปิด"
+	}
+	return ""
+}
+
+// insert adds a checked coupon, without its pool of codes. tx must already be
+// scoped to the workspace.
+func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id string, err error) {
+	err = tx.QueryRow(ctx, `
+		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
+		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
+		                       series, provinces)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20) RETURNING id::text`,
+		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.RedeemDays,
+		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces,
+	).Scan(&id)
+	if err != nil {
+		return "", err
+	}
+	if err := setBranches(ctx, tx, wsID, id, c.Branches, c.perBranch); err != nil {
+		return "", err
+	}
+	return id, checkSeats(ctx, tx, id)
+}
+
+func (c *newCampaign) pool(ctx context.Context, tx pgx.Tx, wsID, id string) error {
+	return rebuildPool(ctx, tx, id, wsID, c.mode, c.prefix, c.length, c.Capacity, c.Codes)
+}
+
+// POST /v1/admin/campaigns — the admin form, and scripts with ADMIN_TOKEN.
 func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		WorkspaceSlug string    `json:"workspaceSlug"`
-		WorkspaceName string    `json:"workspaceName"`
-		Title         string    `json:"title"`
-		Description   string    `json:"description"`
-		ImageURL      string    `json:"imageUrl"`
-		Capacity      int       `json:"capacity"`
-		OpensAt       time.Time `json:"opensAt"`
-		ClosesAt      time.Time `json:"closesAt"`
-		Status        string    `json:"status"`     // draft | open (default open)
-		RedeemDays    int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
-		ShowOnHome    *bool     `json:"showOnHome"` // default true
-		Category      string    `json:"category"`
-		ClaimMode     string    `json:"claimMode"` // queue (default) | instant
-		Tags          []string  `json:"tags"`
-		Series        string    `json:"series"`
-		Provinces     []string  `json:"provinces"`
-		// When given, they decide the provinces, and their seats the capacity.
-		Branches []branchChoice `json:"branches"`
-		codeSettings
+		WorkspaceSlug string `json:"workspaceSlug"`
+		WorkspaceName string `json:"workspaceName"`
+		newCampaign
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
 		return
 	}
-	if msg := in.normalize(); msg != "" {
+	if msg := in.check(s); msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
-	// Defaults: 10 random characters, shown as QR + barcode + text.
-	mode, prefix, length, shared, display := "random", "", defaultCodeLen, "", "all"
-	if in.Mode != nil {
-		mode = *in.Mode
-	}
-	if in.Prefix != nil {
-		prefix = *in.Prefix
-	}
-	if in.Length != nil {
-		length = *in.Length
-	}
-	if in.Shared != nil {
-		shared = *in.Shared
-	}
-	if in.Display != nil {
-		display = *in.Display
-	}
-	switch {
-	case mode == "import" && in.Codes == nil:
-		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกไฟล์รหัสที่จะนำเข้า")
-		return
-	case mode != "import" && in.Codes != nil:
-		writeErr(w, http.StatusBadRequest, "bad_request", "นำเข้ารหัสได้เฉพาะแคมเปญแบบนำเข้ารหัส")
-		return
-	case mode == "shared" && shared == "":
-		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่รหัสที่ใช้ร่วมกัน")
-		return
-	case mode == "import":
-		in.Capacity = len(in.Codes) // one seat per imported code
-	}
-	branchTotal, perBranch, branchMsg := branchSeats(in.Branches)
-	if branchMsg != "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", branchMsg)
-		return
-	}
-	if perBranch && mode != "import" {
-		in.Capacity = branchTotal
-	}
-	if in.Status == "" {
-		in.Status = "open"
-	}
-	if in.Status != "draft" && in.Status != "open" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "สถานะเริ่มต้นต้องเป็น draft หรือ open")
-		return
-	}
-	tags, msg := cleanWords(in.Tags, maxTags)
-	if msg != "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "แท็ก: "+msg)
-		return
-	}
-	if tags == nil {
-		tags = []string{}
-	}
-	series, ok := cleanSeries(in.Series)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "bad_request", badSeries)
-		return
-	}
-	provinces, ok := cleanProvinces(in.Provinces)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
-		return
-	}
-	if in.ClaimMode == "" {
-		in.ClaimMode = "queue"
-	}
-	if !validClaimMode(in.ClaimMode) {
-		writeErr(w, http.StatusBadRequest, "bad_request", "วิธีรับสิทธิ์ต้องเป็น queue หรือ instant")
-		return
-	}
-	if !campaignCategories[in.Category] {
-		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
-		return
-	}
-	if in.RedeemDays < 0 || in.RedeemDays > 3650 {
-		writeErr(w, http.StatusBadRequest, "bad_request", "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน")
-		return
-	}
-	if !s.validImageURL(in.ImageURL) {
-		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())
-		return
-	}
-	if in.WorkspaceSlug == "" || in.Title == "" || in.Capacity <= 0 || !in.ClosesAt.After(in.OpensAt) {
-		writeErr(w, http.StatusBadRequest, "bad_request", "ต้องมี workspaceSlug, title, capacity > 0 และ closesAt หลัง opensAt")
+	if in.WorkspaceSlug == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "ต้องมี workspaceSlug")
 		return
 	}
 	if in.WorkspaceName == "" {
@@ -415,24 +447,11 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "upsert workspace", err)
 		return
 	}
-	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-			                       series, provinces)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20) RETURNING id::text`,
-			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode, tags, series, provinces,
-		).Scan(&id); err != nil {
+	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) (err error) {
+		if id, err = in.insert(ctx, tx, wsID); err != nil {
 			return err
 		}
-		if err := setBranches(ctx, tx, wsID, id, in.Branches, perBranch); err != nil {
-			return err
-		}
-		if err := checkSeats(ctx, tx, id); err != nil {
-			return err
-		}
-		return rebuildPool(ctx, tx, id, wsID, mode, prefix, length, in.Capacity, in.Codes)
+		return in.pool(ctx, tx, wsID, id)
 	})
 	if msg, ok := asBadInput(err); ok {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -445,6 +464,6 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	s.home.forget()
 	s.search.forget()
 	s.auditAs(r, "campaign_create", id, map[string]any{"title": in.Title, "capacity": in.Capacity, "status": in.Status,
-		"codeMode": mode, "claimMode": in.ClaimMode})
+		"codeMode": in.mode, "claimMode": in.ClaimMode})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "workspaceId": wsID})
 }

@@ -19,6 +19,8 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
+import { Account, Users } from './Users';
+import { exportCoupons, ImportCoupons } from './Import';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
 import { ProvincesField } from './Places';
@@ -41,6 +43,7 @@ import { noImage, noImageOnError } from './noImage';
 type View =
   | { name: Section; tab?: 'all' } // tab: of the shops' coupons
   | { name: 'form'; campaign?: Campaign }
+  | { name: 'import' }
   | { name: 'claims'; campaign: Campaign };
 
 const fmt = (iso: string) =>
@@ -62,6 +65,9 @@ const phaseLabel: Record<Campaign['phase'], string> = {
   closed: 'ปิดแล้ว',
 };
 
+/** A page under the campaign list, not in the menu itself. */
+const inCampaigns = (v: View): v is Exclude<View, { name: Section }> => v.name === 'form' || v.name === 'claims' || v.name === 'import';
+
 const setupToken = () => location.hash.match(/^#\/setup\/([\w-]+)$/)?.[1] ?? '';
 
 export function App() {
@@ -78,7 +84,7 @@ export function App() {
   }, []);
 
   const go = useCallback((v: View) => {
-    const path = v.name === 'form' || v.name === 'claims' ? `#/campaigns/${v.name}` : `#/${v.name}`;
+    const path = inCampaigns(v) ? `#/campaigns/${v.name}` : `#/${v.name}`;
     if (location.hash !== path) history.pushState(null, '', path);
     setView(v);
     setVisit((n) => n + 1);
@@ -135,9 +141,10 @@ export function App() {
   };
   return (
     <Shell
-      section={view.name === 'form' || view.name === 'claims' ? 'campaigns' : view.name}
+      section={inCampaigns(view) ? 'campaigns' : view.name}
       go={open}
       email={me.email}
+      owner={me.role === 'owner'}
       logout={async () => {
         await auth.logout().catch(() => undefined);
         setMe(null);
@@ -145,10 +152,13 @@ export function App() {
         setView({ name: 'overview' });
       }}
     >
-      {me.recoveryCodesLeft !== undefined && me.recoveryCodesLeft <= 3 && !me.viaToken && (
+      {me.recoveryCodesLeft !== undefined && me.recoveryCodesLeft <= 3 && !me.viaToken && view.name !== 'account' && (
         <div className="page" style={{ paddingBottom: 0 }}>
           <p className="notice">
-            เหลือ recovery code {me.recoveryCodesLeft} ชุด ขอลิงก์ตั้งค่าใหม่ (-admin-reset) เพื่อออกชุดใหม่
+            เหลือ recovery code {me.recoveryCodesLeft} ชุด{' '}
+            <button className="btn link small" onClick={() => open('account')}>
+              ออกชุดใหม่
+            </button>
           </p>
         </div>
       )}
@@ -179,12 +189,24 @@ export function App() {
             onAuthError={onAuthError}
           />
         )}
+        {view.name === 'import' && (
+          <ImportCoupons
+            back={list}
+            toDrafts={() => {
+              setFilters({ ...noFilters, phase: 'draft' });
+              list();
+            }}
+            {...page}
+          />
+        )}
         {view.name === 'claims' && <Claims campaign={view.campaign} back={list} {...page} />}
         {view.name === 'shops' && <Shops {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
         {view.name === 'screens' && <Screens {...page} />}
         {view.name === 'home' && <HomeAdmin {...page} />}
+        {view.name === 'users' && <Users me={me} {...page} />}
+        {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}
       </Fragment>
       {toast && <div className="toast">{toast}</div>}
     </Shell>
@@ -205,6 +227,7 @@ function CampaignList({
   onAuthError: (e: unknown) => boolean;
 }) {
   const [items, setItems] = useState<Campaign[] | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -244,13 +267,33 @@ function CampaignList({
   }
 
   const shown = items && fits(items, filters);
+  async function download() {
+    setExporting(true);
+    try {
+      await exportCoupons(shown!);
+    } catch (e) {
+      if (!onAuthError(e)) window.alert((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
   return (
     <main className="page">
       <div className="head">
         <h1>แคมเปญ</h1>
-        <button className="btn" onClick={() => go({ name: 'form' })}>
-          + สร้างแคมเปญ
-        </button>
+        <div className="row">
+          {!!shown?.length && (
+            <button className="btn ghost" onClick={download} disabled={exporting}>
+              Export JSON ({num(shown.length)})
+            </button>
+          )}
+          <button className="btn ghost" onClick={() => go({ name: 'import' })}>
+            Import JSON
+          </button>
+          <button className="btn" onClick={() => go({ name: 'form' })}>
+            + สร้างแคมเปญ
+          </button>
+        </div>
       </div>
       {err && <p className="err">{err}</p>}
       {items === null && !err && <p className="muted">กำลังโหลด…</p>}

@@ -252,8 +252,26 @@ export interface SearchAdminData {
   llm: string; // which: host · model
 }
 
+export type AdminRole = 'owner' | 'operator'; // an owner also manages accounts
+export interface AdminUser {
+  id: string;
+  email: string;
+  role: AdminRole;
+  status: 'pending' | 'active' | 'disabled'; // pending: has not finished the setup link
+  hasPassword: boolean;
+  lastLoginAt: string | null;
+  recoveryLeft: number;
+  linkExpiresAt: string | null;
+}
+export interface SetupLink {
+  email: string;
+  token: string;
+  expiresAt: string;
+}
+
 export interface Me {
   email: string;
+  role: AdminRole | ''; // '' = signed in with the script token
   viaToken: boolean;
   recoveryCodesLeft?: number;
   imageUploads?: boolean; // the server stores uploaded pictures (R2)
@@ -266,9 +284,10 @@ export const auth = {
   mfa: (mfaToken: string, code: string) =>
     request<{ email: string; recoveryCodesLeft: number }>('POST', '/auth/mfa', { mfaToken, code }),
   logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
-  setupCheck: (token: string) => request<{ email: string; minPassword: number }>('POST', '/auth/setup/check', { token }),
+  setupCheck: (token: string) => request<{ email: string; kind: 'full' | 'mfa'; minPassword: number }>('POST', '/auth/setup/check', { token }),
   setupStart: (token: string, password: string) =>
     request<{ email: string; secret: string; otpauthUri: string }>('POST', '/auth/setup/start', { token, password }),
+  newRecovery: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/auth/recovery', { code }),
   setupFinish: (token: string, code: string) =>
     request<{ email: string; recoveryCodes: string[] }>('POST', '/auth/setup/finish', { token, code }),
 };
@@ -383,6 +402,29 @@ export interface TriedWord {
   top: { id: string; title: string; shop: string }[];
 }
 
+// What a JSON file of coupons makes, or would make (dryRun).
+export interface ImportRow {
+  title: string;
+  shop: string;
+  seats: number;
+  opensAt: string; // '' = could not be read
+  closesAt: string;
+  branches: string[];
+  creates: string[]; // shop, places and branches made for it
+  errors: string[];
+  warnings: string[];
+  notes: string[]; // what the AI could not find in the document
+  duplicate: boolean; // there is one like it: left out
+  id: string;
+}
+export interface ImportReport {
+  dryRun: boolean;
+  ok: boolean;
+  created: number; // dryRun: would be
+  errors: string[]; // about the places
+  coupons: ImportRow[];
+}
+
 export const api = {
   regions: async (): Promise<Region[]> => {
     const res = await fetch(`${API_URL}/v1/provinces`); // the same list the customers' app uses
@@ -404,11 +446,17 @@ export const api = {
     call<TriedWord>('GET', `/workspaces/${ws}/campaigns/${id}/word?q=${encodeURIComponent(word)}`),
   changeWord: (ws: string, id: string, word: string, remove: boolean) =>
     call<{ tags: string[] }>('POST', `/workspaces/${ws}/campaigns/${id}/words`, { word, remove }),
+  users: () => call<AdminUser[]>('GET', '/users'),
+  inviteUser: (email: string, role: AdminRole, code: string) => call<SetupLink>('POST', '/users', { email, role, code }),
+  resetUser: (id: string, kind: 'mfa' | 'full', code: string) => call<SetupLink>('POST', `/users/${id}/reset`, { kind, code }),
+  updateUser: (id: string, body: { role?: AdminRole; disabled?: boolean; code: string }) =>
+    call<{ ok: boolean }>('PATCH', `/users/${id}`, body),
   screens: () => request<ScreenLink[]>('GET', '/screens'),
   createScreen: (name: string) => request<{ token: string }>('POST', '/screens', { name }),
   revokeScreen: (id: string) => request<{ ok: boolean }>('DELETE', `/screens/${id}`),
   workspaces: () => call<Workspace[]>('GET', '/workspaces'),
   campaigns: () => call<Campaign[]>('GET', '/campaigns'),
+  importCoupons: (file: unknown, dryRun: boolean) => call<ImportReport>('POST', '/coupons/import', { dryRun, file }),
   create: (body: Record<string, unknown>) => call<{ id: string; workspaceId: string }>('POST', '/campaigns', body),
   update: (c: Pick<Campaign, 'id' | 'workspaceId'>, body: Record<string, unknown>) =>
     call<Campaign>('PATCH', `/workspaces/${c.workspaceId}/campaigns/${c.id}`, body),

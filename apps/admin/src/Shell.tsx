@@ -1,7 +1,7 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search';
+export type Section = 'overview' | 'screens' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search' | 'users' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -11,6 +11,8 @@ const ICON: Record<Section | 'menu' | 'out', string> = {
   shops: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9.5 20v-6h5v6',
   home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
   search: 'M10.5 4a6.5 6.5 0 1 0 .01 0ZM15.3 15.3 20.5 20.5',
+  users: 'M9 4a3.5 3.5 0 1 0 .01 0ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6',
+  account: 'M12 4a4 4 0 1 0 .01 0ZM4.5 20.5a7.5 7.5 0 0 1 15 0',
   menu: 'M4 7h16M4 12h16M4 17h16',
   out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',
 };
@@ -43,6 +45,13 @@ const MENU: { group: string; items: [Section, string][] }[] = [
       ['search', 'การค้นหา'],
     ],
   },
+  {
+    group: 'ระบบ',
+    items: [
+      ['users', 'ผู้ใช้งาน'],
+      ['account', 'บัญชีของฉัน'],
+    ],
+  },
 ];
 const names = new Map(MENU.flatMap((g) => g.items));
 
@@ -56,12 +65,14 @@ export function Shell({
   section,
   go,
   email,
+  owner,
   logout,
   children,
 }: {
   section: Section;
   go: (s: Section) => void;
   email: string;
+  owner: boolean; // sees the accounts page
   logout: () => void;
   children: ReactNode;
 }) {
@@ -102,7 +113,7 @@ export function Shell({
             <div className="navgroup" key={g.group}>
               <p id={`nav-${g.items[0][0]}`}>{g.group}</p>
               <ul aria-labelledby={`nav-${g.items[0][0]}`}>
-                {g.items.map(([s, label]) => (
+                {g.items.filter(([s]) => owner || s !== 'users').map(([s, label]) => (
                   <li key={s}>
                     <a href={`#/${s}`} aria-current={s === section ? 'page' : undefined} onClick={(e) => pick(e, s)}>
                       <Icon k={s} />

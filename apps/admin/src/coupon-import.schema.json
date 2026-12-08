@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "liff-coupons version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "coupons"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "const": "liff-coupons" },
+    "version": { "const": 1 },
+    "places": {
+      "description": "เฉพาะสถานที่ที่ยังไม่มีในระบบ และมีสาขาใน coupons อ้างถึง",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "province"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 80, "description": "เช่น เดอะมอลล์บางกะปิ" },
+          "province": { "type": "string", "description": "ชื่อเต็มภาษาไทย ไม่มีคำว่าจังหวัด" },
+          "tags": { "type": "array", "maxItems": 15, "items": { "type": "string", "maxLength": 40 }, "description": "เขต ย่าน ถนน" },
+          "lat": { "type": ["number", "null"], "description": "ใส่คู่กับ lng เฉพาะเมื่อเอกสารระบุพิกัด" },
+          "lng": { "type": ["number", "null"] }
+        }
+      }
+    },
+    "coupons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shop", "title"],
+        "properties": {
+          "shop": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slug", "name"],
+            "properties": {
+              "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,40}$", "description": "ร้านที่มีแล้วใช้ slug เดิม ร้านใหม่ตั้งเป็นภาษาอังกฤษตัวเล็ก เช่น cafe-siam" },
+              "name": { "type": "string" }
+            }
+          },
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000, "description": "รายละเอียดและเงื่อนไขที่ลูกค้าเห็น" },
+          "imageUrl": { "type": "string", "description": "ปกติเว้นเป็น \"\" แล้วอัปโหลดรูปในหน้าแก้ไขหลังนำเข้า" },
+          "category": { "enum": ["", "food", "drink", "dessert", "beauty", "fashion", "travel", "lifestyle", "other"] },
+          "series": { "type": "string", "maxLength": 60, "description": "ชื่อชุดแคมเปญที่คูปองหลายใบใช้ร่วมกัน เช่น ปีใหม่ 2570" },
+          "tags": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 30 }, "description": "คำที่ลูกค้าน่าจะใช้ค้นหา" },
+          "capacity": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "จำนวนสิทธิ์ทั้งหมด (code.mode random ไม่เกิน 100000) ไม่ต้องใส่เมื่อทุกสาขามี quota หรือใช้ code.codes" },
+          "opensAt": { "type": "string", "description": "ต้องมีก่อนนำเข้า เวลาไทย ปี ค.ศ. เช่น 2027-01-01T10:00 ถ้าใส่แค่วันที่ = 00:00" },
+          "closesAt": { "type": "string", "description": "ต้องมีก่อนนำเข้า เวลาไทย ปี ค.ศ. ถ้าใส่แค่วันที่ = 23:59 ของวันนั้น" },
+          "redeemDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "ใช้คูปองได้กี่วันหลังได้สิทธิ์ 0 = ใช้ได้ถึง closesAt" },
+          "claimMode": { "enum": ["queue", "instant"], "description": "queue (ค่าเริ่มต้น) = เข้าคิว เหมาะกับคนกดพร้อมกันมาก, instant = ได้ทันที" },
+          "showOnHome": { "type": "boolean", "description": "ค่าเริ่มต้น true, false = แจกผ่านลิงก์อย่างเดียว" },
+          "code": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "รหัสบนคูปองของลูกค้า ไม่ใส่ = สุ่มคนละรหัส ยาว 10 ตัว",
+            "properties": {
+              "mode": { "enum": ["random", "shared", "import"], "description": "random = สุ่ม, shared = ทุกคนรหัสเดียวกัน, import = ใช้รายการใน codes" },
+              "prefix": { "type": "string", "pattern": "^[A-Z0-9-]{0,12}$", "description": "คำนำหน้า ใช้กับ random" },
+              "length": { "type": "integer", "minimum": 6, "maximum": 16, "description": "ความยาวส่วนที่สุ่ม ใช้กับ random" },
+              "shared": { "type": "string", "maxLength": 64, "description": "รหัสที่ทุกคนใช้ ต้องมีเมื่อ mode เป็น shared" },
+              "display": { "enum": ["all", "qr", "barcode", "text"] },
+              "codes": { "type": "array", "maxItems": 100000, "items": { "type": "string", "maxLength": 64 }, "description": "ต้องมีเมื่อ mode เป็น import หนึ่งรหัสต่อหนึ่งสิทธิ์ ห้ามแต่งรหัสเอง" }
+            }
+          },
+          "provinces": { "type": "array", "items": { "type": "string" }, "description": "จังหวัดที่ใช้ได้ [] = ทั่วประเทศ เว้นเป็น [] เมื่อมี branches" },
+          "branches": {
+            "type": "array",
+            "description": "สาขาที่ใช้ได้ [] = ไม่ผูกกับสาขา",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "type": "string", "maxLength": 80, "description": "ชื่อสาขา ไม่ต้องมีคำว่าสาขาหรือชื่อร้านนำหน้า" },
+                "place": { "type": "string", "description": "ชื่อสถานที่ที่มีในระบบ หรือใน places ต้องมีเมื่อเป็นสาขาใหม่" },
+                "quota": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000, "description": "สิทธิ์ของสาขานี้ ใส่ครบทุกสาขา หรือไม่ใส่เลย = ใช้จำนวนรวมร่วมกัน" }
+              }
+            }
+          },
+          "notes": { "type": "array", "items": { "type": "string" }, "description": "สิ่งที่เอกสารไม่ระบุ ขัดแย้งกัน หรือคนต้องตรวจ ลูกค้าไม่เห็น" }
+        }
+      }
+    }
+  }
+}

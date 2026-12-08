@@ -30,6 +30,7 @@ func main() {
 	runMigrate := flag.Bool("migrate", false, "apply database migrations (MIGRATE_DATABASE_URL, owner role) and exit")
 	invite := flag.String("admin-invite", "", "create an admin console account and print its setup link")
 	reset := flag.String("admin-reset", "", "wipe an admin's password and authenticator and print a new setup link")
+	resetMFA := flag.String("admin-reset-mfa", "", "wipe an admin's authenticator and recovery codes, keep the password, and print a setup link")
 	disable := flag.String("admin-disable", "", "block an admin account and sign it out everywhere")
 	importImages := flag.Bool("images-import", false, "copy campaign and banner pictures that are links to other sites into the R2 bucket")
 	seedDemo := flag.Bool("seed-demo", false, "create (or recreate) the demo shops and campaigns for showing search")
@@ -68,7 +69,7 @@ func main() {
 		}
 		return
 	}
-	for action, email := range map[string]string{"invite": *invite, "reset": *reset, "disable": *disable} {
+	for action, email := range map[string]string{"invite": *invite, "reset": *reset, "reset-mfa": *resetMFA, "disable": *disable} {
 		if email == "" {
 			continue
 		}

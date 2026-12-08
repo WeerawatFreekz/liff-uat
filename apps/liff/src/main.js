@@ -11,7 +11,7 @@ import { startHuman, withHuman } from './human.js';
 import './style.css';
 import noImage from './no-image.svg';
 import { icon } from './icons.js';
-import { LANGS, lang, locale, setLang, showLang, t } from './i18n.js';
+import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
 const app = document.getElementById('app');
@@ -271,10 +271,11 @@ function langSheet() {
           type: 'button',
           lang: id,
           'aria-pressed': String(id === lang()),
-          onclick: () => {
+          onclick: async () => {
             close();
             if (id === lang()) return;
             setLang(id);
+            await loadTexts();
             (state.again ?? (() => location.reload()))();
           },
         },
@@ -2104,6 +2105,7 @@ function route() {
 
 async function boot() {
   showLang();
+  const texts = loadTexts(); // while signing in
   try {
     if (LIFF_ID) {
       await liff.init({ liffId: LIFF_ID });
@@ -2117,6 +2119,7 @@ async function boot() {
     state.start = { near: link.has('near'), series: link.get('s') };
     state.linkCampaign = state.campaignId;
     await login();
+    await texts;
     // Counted per hour, for the dashboard.
     api('/app/open', { method: 'POST' })
       .then((r) => setNear(r.near))

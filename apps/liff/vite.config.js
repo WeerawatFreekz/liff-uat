@@ -15,6 +15,7 @@ const localAgent = new https.Agent({
 export default defineConfig({
   server: {
     host: true,
+    fs: { allow: ['.', '../api/internal/apptexts'] }, // the list of texts
     port: 5173,
     // อนุญาตให้เปิดผ่าน tunnel (เช่น ngrok) ตอนทดสอบใน LINE
     allowedHosts: true,

@@ -118,7 +118,7 @@ export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
 };
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, read?: (res: Response) => Promise<T>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/v1/admin${path}`, {
@@ -132,6 +132,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, 'network', 'เชื่อมต่อ API ไม่ได้');
   }
+  if (res.ok && read) return read(res);
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = new ApiError(res.status, data?.error ?? 'error', data?.message ?? `ผิดพลาด (${res.status})`);
@@ -408,6 +409,32 @@ export interface CustomerProvinces {
   agreed: number; // of those, want offers over LINE, whether or not they told a province
   provinces: { province: string; people: number; agreed: number }[]; // agreed: want offers over LINE
 }
+// The app's own texts (menus, buttons, messages) in other languages.
+export type TextLang = 'en' | 'zh';
+export interface AppText {
+  thai: string;
+  section: string;
+  note: string;
+  legal: boolean;
+  ours: Record<TextLang, string>; // as the app was built
+  changed: Partial<Record<TextLang, string>>; // shown instead
+}
+export interface TextsReport {
+  dryRun: boolean;
+  ready: number; // saved, or would be
+  same: number;
+  changes: {
+    where: string; // sheet and row
+    thai: string;
+    lang: TextLang;
+    was: string;
+    text: string;
+    error: string; // why it is left out
+    long: boolean; // may not fit
+    legal: boolean;
+  }[];
+  comments: { where: string; thai: string; text: string }[];
+}
 export interface MissedWord {
   word: string;
   searches: number;
@@ -493,6 +520,10 @@ export const api = {
   revokeScreen: (id: string) => request<{ ok: boolean }>('DELETE', `/screens/${id}`),
   workspaces: () => call<Workspace[]>('GET', '/workspaces'),
   campaigns: () => call<Campaign[]>('GET', '/campaigns'),
+  texts: () => call<AppText[]>('GET', '/texts'),
+  saveText: (body: { thai: string } & Record<TextLang, string>) => call<{ ok: boolean }>('PUT', '/texts', body),
+  importTexts: (data: string, dryRun: boolean) => call<TextsReport>('POST', '/texts/import', { dryRun, data }),
+  exportTexts: () => request<Blob>('GET', '/texts/export', undefined, (res) => res.blob()),
   importCoupons: (file: unknown, dryRun: boolean) => call<ImportReport>('POST', '/coupons/import', { dryRun, file }),
   create: (body: Record<string, unknown>) => call<{ id: string; workspaceId: string }>('POST', '/campaigns', body),
   update: (c: Pick<Campaign, 'id' | 'workspaceId'>, body: Record<string, unknown>) =>

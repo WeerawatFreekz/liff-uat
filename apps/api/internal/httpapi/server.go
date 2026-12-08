@@ -42,6 +42,7 @@ type Server struct {
 
 	campaigns rowCache
 	home      homeCache
+	texts     textsCache
 	search    searchCache
 	llmFlight flight // one language-model call per search text at a time
 	stats     appStats
@@ -58,6 +59,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
 	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.setProvince))
 	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
+	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
 	mux.HandleFunc("POST /v1/human", s.requireUser(s.human))
 	mux.HandleFunc("POST /v1/phone/otp", s.requireUser(s.requestOTP))
 	mux.HandleFunc("POST /v1/phone/verify", s.requireUser(s.verifyOTP))
@@ -111,6 +113,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/series", s.requireAdmin(s.adminSaveSeries))
 	mux.HandleFunc("PUT /v1/admin/series", s.requireAdmin(s.adminSaveSeries))
 	mux.HandleFunc("DELETE /v1/admin/series", s.requireAdmin(s.adminDeleteSeries))
+	mux.HandleFunc("GET /v1/admin/texts", s.requireAdmin(s.adminTexts))
+	mux.HandleFunc("PUT /v1/admin/texts", s.requireAdmin(s.adminSaveText))
+	mux.HandleFunc("GET /v1/admin/texts/export", s.requireAdmin(s.adminExportTexts))
+	mux.HandleFunc("POST /v1/admin/texts/import", s.requireAdmin(s.adminImportTexts))
 	mux.HandleFunc("GET /v1/admin/search", s.requireAdmin(s.adminSearch))
 	mux.HandleFunc("GET /v1/admin/search/wanted", s.requireAdmin(s.adminWanted))
 	mux.HandleFunc("POST /v1/admin/search/synonyms", s.requireAdmin(s.adminSaveSynonyms))

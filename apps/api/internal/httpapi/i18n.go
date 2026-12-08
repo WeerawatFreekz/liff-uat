@@ -2,7 +2,7 @@ package httpapi
 
 // What customers read, in their language. Content only: the app has the texts
 // of its own screens, and translates our error messages by their Thai text
-// (apps/liff/src/i18n.js).
+// (package apptexts).
 
 import (
 	"database/sql/driver"

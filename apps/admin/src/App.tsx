@@ -20,6 +20,7 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
+import { AppTexts } from './AppTexts';
 import { Account, Users } from './Users';
 import { exportCoupons, ImportCoupons } from './Import';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
@@ -224,6 +225,7 @@ export function App() {
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
         {view.name === 'screens' && <Screens {...page} />}
         {view.name === 'home' && <HomeAdmin {...page} />}
+        {view.name === 'texts' && <AppTexts {...page} />}
         {view.name === 'users' && <Users me={me} {...page} />}
         {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}
       </Fragment>

@@ -5,19 +5,22 @@ ARG APP
 ARG VITE_LIFF_ID=""
 ARG VITE_API_URL=""
 ENV VITE_LIFF_ID=$VITE_LIFF_ID VITE_API_URL=$VITE_API_URL
-WORKDIR /app
+WORKDIR /src/apps/${APP}
 COPY apps/${APP}/package.json apps/${APP}/package-lock.json ./
 RUN npm ci
 COPY apps/${APP}/ ./
+# The customers' app is built with the API's list of texts.
+COPY apps/api/internal/apptexts/texts.json /src/apps/api/internal/apptexts/
 RUN npm run build
 
 # Unprivileged nginx: runs as non-root on port 8080.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
+ARG APP
 # The base image lags behind Alpine's security fixes (Trivy: ~70 HIGH);
 # take the fixed packages at build time, then drop back to the nginx user.
 USER root
 RUN apk upgrade --no-cache
 USER 101
 COPY infra/web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /src/apps/${APP}/dist /usr/share/nginx/html
 EXPOSE 8080

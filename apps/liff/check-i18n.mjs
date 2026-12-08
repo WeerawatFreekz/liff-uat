@@ -1,5 +1,6 @@
 // npm run check:i18n: every Thai text customers can see, in the app and in the
-// API's answers, has its English and Chinese in src/i18n.js. The staff screen
+// API's answers, has its English and Chinese in
+// apps/api/internal/apptexts/texts.json. The staff screen
 // is in Thai on purpose.
 import { readFileSync } from 'node:fs';
 
@@ -9,8 +10,8 @@ const thai = (s) => /[฀-๿]/.test(s);
 const all = (s, re) => [...s.matchAll(re)].map((m) => m[1]);
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
-const source = read('src/i18n.js');
-const texts = new Function(`return {${source.split('const TEXTS = {')[1].split('\n};')[0]}}`)();
+const texts = {};
+for (const s of JSON.parse(read('../api/internal/apptexts/texts.json'))) for (const x of s.texts) texts[x.th] = [x.en, x.zh];
 
 const need = new Map(); // text -> where
 const add = (where, list) => list.filter(thai).forEach((s) => need.set(s, where));

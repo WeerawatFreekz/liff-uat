@@ -1,8 +1,9 @@
 /* Theme: change these to rebrand. Everything below reads from them. */
 :root {
-  --brand: #06c755;
+  --brand: #e11d48;
   --brand-ink: #ffffff;
-  --brand-soft: #e7f8ee;
+  --brand-soft: #fff0f3;
+  --brand-deep: #be123c; /* brand colour for text */
 
   --bg: #f5f6f8;
   --surface: #ffffff;
@@ -10,10 +11,12 @@
   --muted: #6b7280;
   --line: #e5e7eb;
 
-  --ok: #06a04a;
+  /* States keep their own colours: green is good, whatever the brand. */
+  --ok: #067a3b;
+  --ok-soft: #e7f8ee;
   --warn: #b45309;
   --warn-soft: #fff7ed;
-  --danger: #dc2626;
+  --danger: #b91c1c;
   --danger-soft: #fef2f2;
 
   --radius: 14px;
@@ -48,7 +51,7 @@ body {
 .topbar .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
 .who .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.link { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; padding: 6px 4px; cursor: pointer; }
+.link { background: none; border: 0; color: var(--brand-deep); font: inherit; font-weight: 600; padding: 6px 4px; cursor: pointer; }
 
 /* cards and text */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
@@ -105,7 +108,7 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .meter { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width 0.4s ease; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 0.8rem; font-weight: 700; background: var(--brand-soft); color: var(--ok); }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 0.8rem; font-weight: 700; background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.off { background: var(--line); color: var(--muted); }
 .countdown { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
@@ -113,7 +116,7 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .long.cut:not(.open) .long-text { max-height: 12em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .long.brief { --over: 0px; }
 .long.brief.cut:not(.open) .long-text { max-height: 6em; }
-.long .more { display: block; width: 100%; min-height: 44px; text-align: center; color: #04713a; }
+.long .more { display: block; width: 100%; min-height: 44px; text-align: center; color: var(--brand-deep); }
 .long .more[hidden] { display: none; }
 /* Open, the button to close it stays in reach above the menu. */
 .long.open .more { position: sticky; bottom: calc(var(--over, 70px) + max(34px, env(safe-area-inset-bottom))); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); margin-top: 8px; }
@@ -138,7 +141,7 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 /* queue + result */
 .big-number { font-size: 4.5rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--brand); }
 .icon { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font-size: 2.4rem; margin: 0 auto 12px; }
-.icon.ok { background: var(--brand-soft); color: var(--ok); }
+.icon.ok { background: var(--ok-soft); color: var(--ok); }
 .icon.no { background: var(--danger-soft); color: var(--danger); }
 .spinner { width: 36px; height: 36px; border: 3.5px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -240,7 +243,7 @@ div.banner { cursor: default; }
 /* near me */
 .here { display: flex; align-items: center; gap: 12px; }
 .here h2 { margin: 0; overflow-wrap: anywhere; }
-.here-icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: #04713a; font-size: 1.5rem; }
+.here-icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-deep); font-size: 1.5rem; }
 .places { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .places > p { padding: 16px; }
 .place { font: inherit; color: inherit; text-align: left; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
@@ -303,10 +306,11 @@ button.menu-row { cursor: pointer; }
 .ic-patch { fill: var(--brand); opacity: 0.22; }
 .ic.plain .ic-patch { display: none; }
 .icon .ic { width: 44px; height: 44px; }
+.icon.ok .ic-patch, .pill .ic-patch { fill: var(--ok); }
 .icon.no .ic-patch { fill: var(--danger); }
 .empty-icon { font-size: 2.4rem; color: var(--muted); line-height: 1; }
 .nav-item.on .ic-patch { opacity: 0.45; }
 .gear { color: var(--ink); }
 /* near me: where a coupon is */
-.shelf-card .at { display: flex; gap: 4px; align-items: flex-start; color: var(--brand); font-weight: 600; }
+.shelf-card .at { display: flex; gap: 4px; align-items: flex-start; color: var(--brand-deep); font-weight: 600; }
 .shelf-card .at span { min-width: 0; overflow-wrap: anywhere; }

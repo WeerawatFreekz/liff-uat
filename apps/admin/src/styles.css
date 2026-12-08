@@ -1,18 +1,20 @@
 /* Theme: same variables as the LIFF app; change here to rebrand. */
 :root {
-  --brand: #06c755;
+  --brand: #e11d48;
   --brand-ink: #ffffff;
-  --brand-soft: #e7f8ee;
-  --brand-deep: #04713a; /* brand colour for text */
+  --brand-soft: #fff0f3;
+  --brand-deep: #be123c; /* brand colour for text */
   --bg: #f5f6f8;
   --surface: #ffffff;
   --ink: #16181d;
   --muted: #6b7280;
   --line: #e5e7eb;
-  --ok: #06a04a;
+  /* States keep their own colours: green is good, whatever the brand. */
+  --ok: #067a3b;
+  --ok-soft: #e7f8ee;
   --warn: #b45309;
   --warn-soft: #fff7ed;
-  --danger: #dc2626;
+  --danger: #b91c1c;
   --danger-soft: #fef2f2;
   --info: #2563eb;
   --info-soft: #eff6ff;
@@ -26,7 +28,7 @@ body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--
 h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0; }
 p { margin: 0; }
-a { color: var(--brand); }
+a { color: var(--brand-deep); }
 
 /* frame: menu on the left, page beside it; a drawer on small screens */
 .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
@@ -72,11 +74,11 @@ a { color: var(--brand); }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .btn.danger { background: var(--surface); color: var(--danger); border-color: #f3c2c2; }
 .btn.small { padding: 5px 10px; font-size: 0.82rem; }
-.btn.link { background: none; border: 0; color: var(--brand); padding: 4px 2px; }
+.btn.link { background: none; border: 0; color: var(--brand-deep); padding: 4px 2px; }
 
 /* pills */
 .pill { display: inline-block; white-space: nowrap; padding: 2px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 700; }
-.pill.open { background: var(--brand-soft); color: var(--ok); }
+.pill.open { background: var(--ok-soft); color: var(--ok); }
 .pill.upcoming { background: var(--info-soft); color: var(--info); }
 .pill.full, .pill.closed { background: var(--line); color: var(--muted); }
 .pill.draft { background: var(--warn-soft); color: var(--warn); }
@@ -130,7 +132,7 @@ input.code { text-align: center; font-size: 1.5rem; letter-spacing: 0.35em; font
 .codes code { font-size: 0.95rem; text-align: center; letter-spacing: 0.05em; }
 details summary { cursor: pointer; }
 
-.pill.coupon-ready { background: var(--brand-soft); color: var(--ok); }
+.pill.coupon-ready { background: var(--ok-soft); color: var(--ok); }
 .pill.coupon-used { background: var(--danger-soft); color: var(--danger); }
 .pill.coupon-expired { background: var(--line); color: var(--muted); }
 tr.history td { background: var(--bg); }
@@ -207,7 +209,7 @@ ol.top .me { font-weight: 700; }
 .overview ul, .overview ol, .overview dl, .overview dd { list-style: none; margin: 0; padding: 0; }
 .overview .red { color: var(--danger); font-weight: 600; }
 .overview .yel { color: var(--warn); font-weight: 600; }
-.overview .ok { color: var(--brand-deep); font-weight: 600; }
+.overview .ok { color: var(--ok); font-weight: 600; }
 .overview .mk { width: 20px; height: 20px; fill: currentColor; }
 .overview .mk path + path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .today { display: grid; grid-template-columns: repeat(4, 1fr); padding: 18px 0; }

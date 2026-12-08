@@ -80,12 +80,14 @@ export function HomeAdmin({
 }) {
   const [data, setData] = useState<{ banners: HomeBanner[]; shelves: HomeShelf[] } | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [names, setNames] = useState<string[]>([]); // campaigns, also those without coupons
   const [edit, setEdit] = useState<Edit>(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(() => {
-    Promise.all([api.home(), api.campaigns()])
-      .then(([h, cs]) => {
+    Promise.all([api.home(), api.campaigns(), api.series()])
+      .then(([h, cs, infos]) => {
+        setNames(infos.map((s) => s.name));
         setData(h);
         setCampaigns(cs);
       })
@@ -122,6 +124,7 @@ export function HomeAdmin({
       <BannerForm
         item={edit.item}
         campaigns={campaigns}
+        names={names}
         onDone={(msg) => {
           notify(msg);
           setEdit(null);
@@ -136,6 +139,7 @@ export function HomeAdmin({
       <ShelfForm
         item={edit.item}
         campaigns={campaigns}
+        names={names}
         onDone={(msg) => {
           notify(msg);
           setEdit(null);
@@ -307,8 +311,8 @@ const isLive = (c: Campaign) => c.status === 'open' && Date.parse(c.closesAt) > 
 
 // Campaigns (groups of coupons) by name, with how many of their coupons
 // customers would see; those with none yet come last.
-function seriesOptions(cs: Campaign[]): Option[] {
-  const n = new Map<string, number>();
+function seriesOptions(cs: Campaign[], names: string[]): Option[] {
+  const n = new Map<string, number>(names.map((name) => [name, 0]));
   for (const c of cs) if (c.series) n.set(c.series, (n.get(c.series) ?? 0) + Number(isLive(c) && c.showOnHome));
   return [...n]
     .sort((a, b) => Number(!a[1]) - Number(!b[1]) || a[0].localeCompare(b[0], 'th'))
@@ -469,12 +473,14 @@ const targetLabel: [BannerTarget, string][] = [
 function BannerForm({
   item,
   campaigns,
+  names,
   onDone,
   onCancel,
   onAuthError,
 }: {
   item?: HomeBanner;
   campaigns: Campaign[];
+  names: string[];
   onDone: (msg: string) => void;
   onCancel: () => void;
   onAuthError: (e: unknown) => boolean;
@@ -557,7 +563,7 @@ function BannerForm({
             hint="เปิดหน้าแคมเปญ คูปองที่เพิ่มทีหลังขึ้นเอง · ไม่มีคูปองเปิดอยู่ แบนเนอร์จะหายเอง"
             value={series}
             onChange={setSeries}
-            options={seriesOptions(campaigns)}
+            options={seriesOptions(campaigns, names)}
             gone={series}
           />
         )}
@@ -576,12 +582,14 @@ function BannerForm({
 function ShelfForm({
   item,
   campaigns,
+  names,
   onDone,
   onCancel,
   onAuthError,
 }: {
   item?: HomeShelf;
   campaigns: Campaign[];
+  names: string[];
   onDone: (msg: string) => void;
   onCancel: () => void;
   onAuthError: (e: unknown) => boolean;
@@ -596,7 +604,7 @@ function ShelfForm({
   const when = useWhen(item);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const campaignNames = useMemo(() => seriesOptions(campaigns), [campaigns]);
+  const campaignNames = useMemo(() => seriesOptions(campaigns, names), [campaigns, names]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

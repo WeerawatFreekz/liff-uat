@@ -297,62 +297,6 @@ func cleanSeriesList(in []string) ([]string, string) {
 	return out, ""
 }
 
-type adminSeriesInfo struct {
-	Name        string `json:"name"`
-	ImageURL    string `json:"imageUrl"`
-	Description string `json:"description"`
-}
-
-// GET /v1/admin/series — pictures and texts of campaigns (the groups of coupons).
-func (s *Server) adminSeries(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description FROM series_info ORDER BY name`)
-	if err != nil {
-		s.internal(w, "series", err)
-		return
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[adminSeriesInfo])
-	if err != nil {
-		s.internal(w, "series", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// PUT /v1/admin/series {name, imageUrl, description}
-func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
-	var in adminSeriesInfo
-	if !readJSON(w, r, &in) {
-		return
-	}
-	name, ok := cleanSeries(in.Name)
-	in.Description = strings.TrimSpace(in.Description)
-	msg := ""
-	switch {
-	case !ok:
-		msg = badSeries
-	case name == "":
-		msg = "กรุณาใส่ชื่อแคมเปญ"
-	case !s.validImageURL(in.ImageURL):
-		msg = s.imageURLMessage()
-	case len([]rune(in.Description)) > 1000:
-		msg = "รายละเอียดยาวได้ไม่เกิน 1,000 ตัวอักษร"
-	}
-	if msg != "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", msg)
-		return
-	}
-	if _, err := s.DB.Exec(r.Context(), `
-		INSERT INTO series_info (name, image_url, description) VALUES ($1, $2, $3)
-		ON CONFLICT (name) DO UPDATE SET image_url = $2, description = $3, updated_at = now()`,
-		name, in.ImageURL, in.Description); err != nil {
-		s.internal(w, "save series", err)
-		return
-	}
-	s.home.forget()
-	s.auditAs(r, "series_save", name, nil)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
 // POST /v1/admin/home/shelves and PATCH /v1/admin/home/shelves/{id}
 func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

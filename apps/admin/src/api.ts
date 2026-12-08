@@ -166,7 +166,8 @@ export interface HomeBanner extends HomeItem {
   campaignIds: string[]; // coupons, in order
   series: string; // series: the campaign's name
 }
-// A campaign's (series) picture and text; only those that were given any.
+// A campaign's (series) picture and text. Not every campaign has a row: one
+// typed in a coupon's form is only a name.
 export interface SeriesInfo {
   name: string;
   imageUrl: string;
@@ -491,7 +492,10 @@ export const api = {
   homeShelf: (id: string | null, body: Record<string, unknown>) =>
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
   series: () => call<SeriesInfo[]>('GET', '/series'),
-  saveSeries: (body: SeriesInfo) => call<{ ok: boolean }>('PUT', '/series', body),
+  // was '' = a new campaign
+  saveSeries: (was: string, body: SeriesInfo & { add: string[]; remove: string[] }) =>
+    call<{ ok: boolean }>(was ? 'PUT' : 'POST', '/series', { ...body, was }),
+  deleteSeries: (name: string) => call<{ ok: boolean }>('DELETE', `/series?name=${encodeURIComponent(name)}`),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
   search: () => call<SearchAdminData>('GET', '/search'),

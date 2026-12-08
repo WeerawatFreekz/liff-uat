@@ -462,8 +462,8 @@ function CampaignForm({
   }, [editing, onAuthError]);
 
   useEffect(() => {
-    api.campaigns().then(
-      (list) => setAllSeries([...new Set(list.map((c) => c.series).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'))),
+    Promise.all([api.campaigns(), api.series()]).then(
+      ([list, infos]) => setAllSeries([...new Set([...infos.map((s) => s.name), ...list.map((c) => c.series)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'))),
       () => {}, // only suggestions
     );
   }, []);

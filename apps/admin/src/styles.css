@@ -161,6 +161,7 @@ fieldset.codes legend { font-weight: 700; padding: 0 6px; }
 .check-line > span { display: flex; flex-direction: column; gap: 2px; }
 .check-line .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
 .pick { flex-wrap: nowrap; }
+.tick-list { display: flex; flex-direction: column; gap: 12px; max-height: 380px; overflow-y: auto; }
 @media (max-width: 760px) { .item.banner-item { grid-template-columns: 64px 1fr; } .thumb.wide { width: 64px; height: 36px; } .item.no-thumb { grid-template-columns: 1fr; } }
 
 /* a shop's coupons and their search words */

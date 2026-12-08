@@ -32,6 +32,7 @@ type campaignView struct {
 	// Capacity and Remaining are 0 then, so no screen can show the total.
 	ByBranch bool         `json:"byBranch"`
 	Branches []viewBranch `json:"branches"` // where it can be used; empty = not tied to branches
+	Paused   bool         `json:"paused"`   // no coupon can be claimed for now (Admin, สถานะระบบ)
 	Now      time.Time    `json:"now"`      // server time, so the countdown is not off by the phone's clock
 
 	Me *queue.State `json:"me,omitempty"`
@@ -137,6 +138,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 			c.Branches[i].Quota, c.Branches[i].Remaining = *b.Quota, max(*b.Quota-b.Granted, 0)
 		}
 	}
+	c.Paused = s.paused.Load()
 	granted, status := row.Granted, row.Status
 	c.Now = time.Now()
 	c.Remaining = max(c.Capacity-granted, 0)
@@ -192,6 +194,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	if !sess.PhoneVerified {
 		writeErr(w, http.StatusForbidden, "phone_required", "กรุณายืนยันเบอร์โทรศัพท์ก่อนรับสิทธิ์")
+		return
+	}
+	if s.paused.Load() {
+		writeErr(w, http.StatusServiceUnavailable, "claims_paused", claimsPausedText)
 		return
 	}
 	id := r.PathValue("id")

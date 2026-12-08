@@ -57,6 +57,18 @@ func (c *Chain) resting(i int, now time.Time) bool {
 	return now.Before(c.down[i])
 }
 
+// Resting: the models skipped now because they did not answer.
+func (c *Chain) Resting() []string {
+	now := time.Now()
+	var out []string
+	for i, m := range c.Models {
+		if c.resting(i, now) {
+			out = append(out, m.Model)
+		}
+	}
+	return out
+}
+
 func (c *Chain) rest(i int, now time.Time) {
 	d := c.Rest
 	if d == 0 {

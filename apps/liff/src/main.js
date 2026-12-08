@@ -683,7 +683,7 @@ async function campaignView() {
   if (c.me?.status && c.me.status !== 'branch_full') return resultView(c, c.me);
 
   const img = safeImage(c.imageUrl);
-  const btn = h('button', { class: 'btn big', type: 'button', disabled: c.phase !== 'open' });
+  const btn = h('button', { class: 'btn big', type: 'button', disabled: true });
   const err = h('p', { class: 'err', role: 'alert' });
   const countdown = h('div', { class: 'countdown' });
 
@@ -699,14 +699,17 @@ async function campaignView() {
     full: t('สิทธิ์เต็มแล้ว'),
     closed: t('ปิดรับสิทธิ์แล้ว'),
   }[c.phase];
+  // Every coupon is paused: what has not ended yet says so.
+  const paused = c.paused && (c.phase === 'open' || c.phase === 'upcoming');
 
   // Seats per branch: choose one first; only that branch's seats are shown.
   let branch = null;
   let opened = c.phase === 'open';
   const seats = h('div', { class: 'stack seats' });
   const ready = () => {
-    btn.disabled = !opened;
-    if (opened) btn.textContent = c.byBranch && !branch ? t('เลือกสาขาเพื่อรับสิทธิ์') : t('รับสิทธิ์');
+    btn.disabled = paused || !opened;
+    if (paused) btn.textContent = t('หยุดรับชั่วคราว');
+    else if (opened) btn.textContent = c.byBranch && !branch ? t('เลือกสาขาเพื่อรับสิทธิ์') : t('รับสิทธิ์');
   };
   const choose = (b) => {
     branch = b;
@@ -790,10 +793,11 @@ async function campaignView() {
       { class: 'card stack' },
       // What people look for, in order: seats left, what it is, the rest. The
       // picture has told most of the story; the text comes last.
-      h('div', null, pills[c.phase]),
+      h('div', null, paused ? h('span', { class: 'pill warn' }, t('หยุดรับชั่วคราว')) : pills[c.phase]),
       c.byBranch ? null : seats,
       opening,
       h('h1', { style: 'margin:0' }, c.title),
+      paused ? h('p', { class: 'notice', role: 'status' }, t('หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ')) : null,
       note,
       picker,
       c.byBranch ? seats : null,

@@ -8,6 +8,7 @@ import {
   type Campaign,
   type Claim,
   type ClaimMode,
+  type ClaimsPause,
   type I18n,
   type Me,
   type RedeemEvent,
@@ -21,6 +22,7 @@ import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
 import { AppTexts } from './AppTexts';
+import { System } from './System';
 import { Account, Users } from './Users';
 import { exportCoupons, ImportCoupons } from './Import';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
@@ -82,6 +84,7 @@ export function App() {
   const [filters, setFilters] = useState(noFilters); // kept here, so coming back from a campaign finds the same list
   const [expanded, setExpanded] = useState<string[]>([]); // campaigns showing their coupons, kept for the same reason
   const [toast, setToast] = useState('');
+  const [pause, setPause] = useState<ClaimsPause | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -125,6 +128,16 @@ export function App() {
       .catch(() => setMe(null));
   }, [setup]);
 
+  // Every page says so while claims are stopped, or it might be forgotten.
+  const signedIn = !!me;
+  useEffect(() => {
+    if (!signedIn) return;
+    const load = () => api.claimsPause().then(setPause, () => undefined);
+    load();
+    const t = window.setInterval(() => !document.hidden && load(), 30_000);
+    return () => window.clearInterval(t);
+  }, [signedIn, visit]);
+
   if (setup)
     return (
       <Setup
@@ -163,6 +176,16 @@ export function App() {
             เหลือ recovery code {me.recoveryCodesLeft} ชุด{' '}
             <button className="btn link small" onClick={() => open('account')}>
               ออกชุดใหม่
+            </button>
+          </p>
+        </div>
+      )}
+      {pause?.paused && view.name !== 'system' && (
+        <div className="page" style={{ paddingBottom: 0 }}>
+          <p className="notice" role="status">
+            หยุดรับคูปองชั่วคราวอยู่ทุกร้าน{' '}
+            <button className="btn link small" onClick={() => open('system')}>
+              ดูสถานะระบบ
             </button>
           </p>
         </div>
@@ -226,6 +249,7 @@ export function App() {
         {view.name === 'screens' && <Screens {...page} />}
         {view.name === 'home' && <HomeAdmin {...page} />}
         {view.name === 'texts' && <AppTexts {...page} />}
+        {view.name === 'system' && <System owner={me.role === 'owner' && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
         {view.name === 'users' && <Users me={me} {...page} />}
         {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}
       </Fragment>

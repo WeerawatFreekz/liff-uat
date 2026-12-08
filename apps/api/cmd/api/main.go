@@ -189,6 +189,7 @@ func run(log *slog.Logger) error {
 		log.Info("image uploads", "bucket", cfg.R2Bucket, "url", cfg.ImageURL)
 	}
 
+	api.WatchPause(ctx)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           api.Routes(),

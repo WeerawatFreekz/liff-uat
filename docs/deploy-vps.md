@@ -366,6 +366,21 @@ CRON
 ถ้าคัดลอกออกนอกเครื่อง ให้เก็บใน storage ส่วนตัวเท่านั้น และเก็บ `DATA_KEY` แยกจากไฟล์ backup
 backup ที่ไม่เคยทดสอบ restore ถือว่ายังไม่มี
 
+ดูเวลาที่สำเร็จล่าสุดได้ใน Admin เมนู **สถานะระบบ**
+
+## ลบ Docker build cache เก่า
+
+การ build ทุกครั้งทิ้ง cache สะสมไว้ ตั้งให้ลบส่วนที่ไม่ได้ใช้เกิน 7 วัน ทุกวันอาทิตย์ 04:30 (ไม่แตะข้อมูลหรือ container แต่มีผลกับ cache ของทุกโปรเจกต์บนเครื่อง):
+
+```bash
+cat > /etc/cron.d/docker-build-cache <<'CRON'
+30 4 * * 0 root docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1
+CRON
+chmod 644 /etc/cron.d/docker-build-cache
+```
+
+ห้ามใช้ `docker volume prune` หรือ `docker system prune --volumes` บนเครื่องนี้ เพราะอาจลบฐานข้อมูล
+
 ## เพิ่มกำลังบนเครื่องเดิม
 
 ```bash

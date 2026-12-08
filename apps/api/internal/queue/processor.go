@@ -23,6 +23,8 @@ type Processor struct {
 	Owner string // unique per worker process, for the per-campaign lock
 
 	BatchSize int
+
+	beaten time.Time // see beat
 }
 
 // Run loops until ctx is cancelled. Several worker containers may run it:
@@ -34,6 +36,7 @@ func (p *Processor) Run(ctx context.Context) {
 	}
 	var swept time.Time
 	for ctx.Err() == nil {
+		p.beat(ctx)
 		if time.Since(swept) > sweepEvery {
 			p.sweep(ctx)
 			swept = time.Now()
@@ -88,6 +91,7 @@ func (p *Processor) processCampaign(ctx context.Context, cid string) (int, error
 			return total, err // not acked: retried on the next pass
 		}
 		total += len(msgs)
+		p.beat(ctx)
 		// Renew the lock between batches on long queues.
 		p.Q.R.PExpire(ctx, keys{cid}.lock(), 30*time.Second)
 	}

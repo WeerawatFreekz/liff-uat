@@ -465,6 +465,25 @@ export interface TriedWord {
   top: { id: string; title: string; shop: string }[];
 }
 
+// One part of the platform, as it was just found.
+export interface SystemPart {
+  name: string;
+  state: 'ok' | 'warn' | 'down' | 'off';
+  text: string;
+  todo?: string;
+}
+export interface SystemStatus {
+  at: string;
+  parts: SystemPart[];
+}
+// The switch that stops every new claim.
+export interface ClaimsPause {
+  paused: boolean;
+  reason: string;
+  changedBy: string;
+  changedAt: string;
+}
+
 // What a JSON file of coupons makes, or would make (dryRun).
 export interface ImportRow {
   title: string;
@@ -510,6 +529,9 @@ export const api = {
     call<TriedWord>('GET', `/workspaces/${ws}/campaigns/${id}/word?q=${encodeURIComponent(word)}`),
   changeWord: (ws: string, id: string, word: string, remove: boolean) =>
     call<{ tags: string[] }>('POST', `/workspaces/${ws}/campaigns/${id}/words`, { word, remove }),
+  system: () => call<SystemStatus>('GET', '/system'),
+  claimsPause: () => call<ClaimsPause>('GET', '/system/claims'),
+  setClaimsPause: (paused: boolean, reason: string, code: string) => call<ClaimsPause>('PUT', '/system/claims', { paused, reason, code }),
   users: () => call<AdminUser[]>('GET', '/users'),
   inviteUser: (email: string, role: AdminRole, code: string) => call<SetupLink>('POST', '/users', { email, role, code }),
   resetUser: (id: string, kind: 'mfa' | 'full', code: string) => call<SetupLink>('POST', `/users/${id}/reset`, { kind, code }),

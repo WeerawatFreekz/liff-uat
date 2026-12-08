@@ -222,6 +222,7 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 	var ref string
 	if s.OTP.Remote != nil {
 		token, r, err := s.OTP.Remote.Request(ctx, e164)
+		s.smsResult(ctx, err)
 		ref = r
 		if errors.Is(err, phone.ErrRateLimited) {
 			s.Log.Warn("request otp", "err", err, "to", phone.Mask(e164))
@@ -247,7 +248,9 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 			text = "OTP: %s (valid 5 minutes). Do not share this code."
 		}
 		msg := fmt.Sprintf(text, code)
-		if err := s.OTP.SMS.Send(ctx, e164, msg); err != nil {
+		err = s.OTP.SMS.Send(ctx, e164, msg)
+		s.smsResult(ctx, err)
+		if err != nil {
 			s.Redis.Del(ctx, cdKey)
 			s.Log.Error("send sms", "err", err, "to", phone.Mask(e164))
 			writeErr(w, http.StatusBadGateway, "sms_failed", "ส่ง SMS ไม่สำเร็จ ลองใหม่อีกครั้ง")

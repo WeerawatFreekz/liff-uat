@@ -42,7 +42,7 @@ function describe(u: AdminUser, a: Action): { title: string; text: string; dange
   }
 }
 
-function Confirm({
+export function Confirm({
   title,
   text,
   danger,

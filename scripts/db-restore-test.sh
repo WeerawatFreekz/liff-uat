@@ -35,5 +35,12 @@ for t in users workspaces campaigns claims; do
 done
 
 # Live data may have grown since the dump; only a missing table is a failure.
-if [ "$status" -eq 0 ]; then echo "RESTORE TEST PASSED"; else echo "RESTORE TEST FAILED" >&2; fi
-exit "$status"
+if [ "$status" -ne 0 ]; then echo "RESTORE TEST FAILED" >&2; exit "$status"; fi
+echo "RESTORE TEST PASSED"
+
+# For the console's status page. The job itself is done: failing here only warns.
+docker compose exec -T postgres psql -U "$PGUSER" -d "$PGDB" -qX -v ON_ERROR_STOP=1 -v detail="$(basename "$dump")" <<'SQL' ||
+INSERT INTO system_jobs (name, ok_at, detail) VALUES ('restore_test', now(), :'detail')
+ON CONFLICT (name) DO UPDATE SET ok_at = excluded.ok_at, detail = excluded.detail;
+SQL
+  echo "could not record it for the status page" >&2

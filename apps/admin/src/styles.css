@@ -325,3 +325,6 @@ textarea.json { min-height: 220px; max-height: 60vh; font: 0.85rem/1.5 ui-monosp
 .text-row dd del { color: var(--muted); }
 .text-row > .line { align-items: flex-start; }
 .text-row .subform { margin-top: 8px; }
+
+/* system status */
+.parts p { margin: 2px 0 0; overflow-wrap: anywhere; }

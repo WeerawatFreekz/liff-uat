@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,6 +48,9 @@ type Server struct {
 	llmFlight flight // one language-model call per search text at a time
 	stats     appStats
 	dash      dashCache
+
+	paused   atomic.Bool  // no new claims; kept by WatchPause
+	pauseSeq atomic.Int64 // changes made here
 }
 
 func (s *Server) Routes() http.Handler {
@@ -117,6 +121,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /v1/admin/texts", s.requireAdmin(s.adminSaveText))
 	mux.HandleFunc("GET /v1/admin/texts/export", s.requireAdmin(s.adminExportTexts))
 	mux.HandleFunc("POST /v1/admin/texts/import", s.requireAdmin(s.adminImportTexts))
+	mux.HandleFunc("GET /v1/admin/system", s.requireAdmin(s.adminSystem))
+	mux.HandleFunc("GET /v1/admin/system/claims", s.requireAdmin(s.adminPause))
+	mux.HandleFunc("PUT /v1/admin/system/claims", s.requireOwner(s.adminSetPause))
 	mux.HandleFunc("GET /v1/admin/search", s.requireAdmin(s.adminSearch))
 	mux.HandleFunc("GET /v1/admin/search/wanted", s.requireAdmin(s.adminWanted))
 	mux.HandleFunc("POST /v1/admin/search/synonyms", s.requireAdmin(s.adminSaveSynonyms))

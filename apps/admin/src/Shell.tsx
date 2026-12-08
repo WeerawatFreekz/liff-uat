@@ -47,7 +47,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
     items: [
       ['home', 'หน้า Homepage'],
       ['search', 'การค้นหา'],
-      ['texts', 'คำแปลในแอป'],
+      ['texts', 'ข้อความในแอป'],
     ],
   },
   {

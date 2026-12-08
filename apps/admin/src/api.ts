@@ -410,9 +410,9 @@ export interface CustomerProvinces {
   provinces: { province: string; people: number; agreed: number }[]; // agreed: want offers over LINE
 }
 // The app's own texts (menus, buttons, messages) in other languages.
-export type TextLang = 'en' | 'zh';
+export type TextLang = 'th' | 'en' | 'zh';
 export interface AppText {
-  thai: string;
+  thai: string; // as it stands in the code: names the text, also once the Thai is changed
   section: string;
   note: string;
   legal: boolean;

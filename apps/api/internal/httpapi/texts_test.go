@@ -25,6 +25,7 @@ func TestReadTexts(t *testing.T) {
 		row("เหลือ {n} ครั้ง", "left", ""),       // without its variable
 		row("ไม่มีข้อความนี้", "x", ""),          // not ours
 		row("บันทึก", "Save everything now", ""), // long for a button
+		{Sheet: "s", Line: 8, Thai: "ตั้งค่า", New: map[string]string{"th": "การตั้งค่า"}},
 		{Sheet: "s", Line: 9, Thai: "ปิด", Comment: "?"},
 	}, now)
 	bad, long := 0, 0
@@ -36,10 +37,10 @@ func TestReadTexts(t *testing.T) {
 			long++
 		}
 	}
-	if rep.Ready != 3 || rep.Same != 1 || bad != 3 || long != 1 || len(rep.Comments) != 1 {
+	if rep.Ready != 4 || rep.Same != 1 || bad != 3 || long != 1 || len(rep.Comments) != 1 {
 		t.Errorf("%+v", rep)
 	}
-	if set["en"]["ปิด"] != "Close" || set["zh"]["ปิด"] != "关" || len(set["en"]) != 2 || len(set["zh"]) != 1 {
+	if set["en"]["ปิด"] != "Close" || set["zh"]["ปิด"] != "关" || len(set["en"]) != 2 || len(set["zh"]) != 1 || set["th"]["ตั้งค่า"] != "การตั้งค่า" {
 		t.Errorf("%v", set)
 	}
 }

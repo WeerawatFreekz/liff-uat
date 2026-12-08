@@ -49,12 +49,12 @@ export function showLang() {
   document.title = t('รับสิทธิ์');
 }
 
-// What admins changed since this version was built (Admin, คำแปลในแอป). Never in
+// What admins changed since this version was built (Admin, ข้อความในแอป). Never in
 // the way: without an answer soon, our own texts are shown.
 const changed = {};
 export async function loadTexts() {
   const id = current;
-  if (id === 'th' || changed[id]) return;
+  if (changed[id]) return;
   try {
     const res = await fetch(`/v1/texts/${id}`, { signal: AbortSignal.timeout?.(2500) });
     if (res.ok) changed[id] = await res.json();
@@ -78,9 +78,10 @@ export function setLang(id) {
 // here (a coupon's own) comes back as it is.
 export function t(thai, vars = {}) {
   let found = thai;
-  if (current !== 'th' && Object.hasOwn(TEXTS, thai)) {
+  if (Object.hasOwn(TEXTS, thai)) {
     const own = changed[current];
-    found = own && Object.hasOwn(own, thai) ? own[thai] : TEXTS[thai][current === 'en' ? 0 : 1];
+    if (own && Object.hasOwn(own, thai)) found = own[thai];
+    else if (current !== 'th') found = TEXTS[thai][current === 'en' ? 0 : 1];
   }
   return found
     .replace(/\[([^|\]]*)\|([^\]]*)\]/g, (_, one, more) => (String(vars.n) === '1' ? one : more))

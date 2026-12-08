@@ -15,13 +15,13 @@ import (
 )
 
 const (
-	hThai    = "ไทย (ต้นฉบับ)"
+	hThai    = "ไทย (ต้นฉบับ)" // the text in the code: which text the row is about
 	hComment = "ความเห็น / คำถามของผู้แปล"
 )
 
 var (
-	hNow     = map[string]string{"en": "อังกฤษ ปัจจุบัน", "zh": "จีนตัวย่อ ปัจจุบัน"}
-	hNew     = map[string]string{"en": "อังกฤษ ที่แก้", "zh": "จีนตัวย่อ ที่แก้"}
+	hNow     = map[string]string{"th": "ไทย ปัจจุบัน", "en": "อังกฤษ ปัจจุบัน", "zh": "จีนตัวย่อ ปัจจุบัน"}
+	hNew     = map[string]string{"th": "ไทย ที่แก้", "en": "อังกฤษ ที่แก้", "zh": "จีนตัวย่อ ที่แก้"}
 	sheets   = []string{"ข้อความในแอป", "ภาคและจังหวัด"}
 	varNames = map[string]string{
 		"{n}": "ตัวเลข", "{time}": "เวลา", "{date}": "วันที่และเวลา", "{to}": "เบอร์โทรที่ปิดบางหลัก", "{places}": "รายชื่อสถานที่หรือสาขา",
@@ -34,8 +34,9 @@ var (
 		`4. [day|days] ในภาษาอังกฤษ คือ เอกพจน์|พหูพจน์ แก้คำได้ แต่คงเครื่องหมาย [ | ] ไว้`,
 		`5. ปุ่ม เมนู และป้าย ควรสั้นใกล้เคียงของเดิม เพราะพื้นที่บนมือถือจำกัด`,
 		`6. แถวที่ช่องไทยเป็นสีชมพู คือข้อความยินยอมหรือความเป็นส่วนตัว ต้องมีความหมายตรงกับภาษาไทยทุกประเด็น`,
-		`7. ห้ามแก้หัวตารางและช่องไทย ถ้าต้นฉบับไทยควรแก้ ให้เขียนในช่องความเห็น`,
-		`8. ช่อง "ตรวจอัตโนมัติ" จะเตือนเมื่อคำแปลที่แก้ขาด { }`,
+		`7. ช่อง "ไทย ที่แก้" ใช้เมื่อต้องการเปลี่ยนข้อความไทยในแอป ผู้แปลที่เห็นว่าไทยควรแก้ ให้เขียนในช่องความเห็น`,
+		`8. ช่อง "ตรวจอัตโนมัติ" จะเตือนเมื่อข้อความที่แก้ขาด { }`,
+		`9. ห้ามแก้หัวตารางและช่องสุดท้าย "ไทย (ต้นฉบับ)" ระบบใช้ช่องนี้หาว่าเป็นข้อความไหน`,
 	}
 	glossary = [][]any{
 		{"คำไทย", "ความหมายในแอปนี้", "อังกฤษที่ใช้อยู่", "จีนที่ใช้อยู่"},
@@ -146,9 +147,9 @@ func Write(w io.Writer, now Changes) error {
 		width float64
 		style int
 	}{
-		{"รหัส", 8, gray}, {"หน้าจอ", 16, gray}, {hThai, 42, plain},
+		{"รหัส", 8, gray}, {"หน้าจอ", 16, gray}, {hNow["th"], 42, plain}, {hNew["th"], 34, edit},
 		{hNow["en"], 42, plain}, {hNew["en"], 42, edit}, {hNow["zh"], 34, zh}, {hNew["zh"], 34, zhEdit},
-		{"คำอธิบายสำหรับผู้แปล", 38, gray}, {hComment, 30, edit}, {"ตรวจอัตโนมัติ", 22, red},
+		{"คำอธิบายสำหรับผู้แปล", 38, gray}, {hComment, 30, edit}, {"ตรวจอัตโนมัติ", 22, red}, {hThai, 42, gray},
 	}
 	for n, sheet := range sheets {
 		_, err := b.NewSheet(sheet)
@@ -171,8 +172,8 @@ func Write(w io.Writer, now Changes) error {
 			for _, t := range s.Texts {
 				r++
 				note := noteFor(t)
-				en, cn := now.In("en", t), now.In("zh", t)
-				for i, v := range []string{fmt.Sprintf("%c%03d", "AP"[n], r-1), s.Name, t.Thai, en, "", cn, "", note, "", ""} {
+				th, en, cn := now.In("th", t), now.In("en", t), now.In("zh", t)
+				for i, v := range []string{fmt.Sprintf("%c%03d", "AP"[n], r-1), s.Name, th, "", en, "", cn, "", note, "", "", t.Thai} {
 					cell := fmt.Sprintf("%c%d", 'A'+i, r)
 					if v != "" {
 						b.do(b.SetCellStr(sheet, cell, v))
@@ -184,21 +185,21 @@ func Write(w io.Writer, now Changes) error {
 					b.do(b.SetCellStyle(sheet, cell, cell, st))
 				}
 				var check []string
-				for _, c := range [][2]string{{"E", "อังกฤษ"}, {"G", "จีน"}} {
+				for _, c := range [][2]string{{"D", "ไทย"}, {"F", "อังกฤษ"}, {"H", "จีน"}} {
 					for _, v := range vars(t.Thai) {
 						check = append(check, fmt.Sprintf(`IF(AND(LEN(%[1]s%[2]d)>0,ISERROR(FIND("%[3]s",%[1]s%[2]d))),"%[4]sขาด %[3]s ","")`, c[0], r, v, c[1]))
 					}
 				}
 				if len(check) > 0 {
-					b.do(b.SetCellFormula(sheet, fmt.Sprintf("J%d", r), strings.Join(check, "&")))
+					b.do(b.SetCellFormula(sheet, fmt.Sprintf("K%d", r), strings.Join(check, "&")))
 				}
 				// Rows do not grow by themselves; Chinese letters are twice as wide.
-				lines := max(rows(t.Thai, 38, 1), rows(en, 40, 1), rows(cn, 32, 2), rows(note, 36, 1))
+				lines := max(rows(th, 38, 1), rows(t.Thai, 38, 1), rows(en, 40, 1), rows(cn, 32, 2), rows(note, 36, 1))
 				b.do(b.SetRowHeight(sheet, r, float64(8+15*lines)))
 			}
 		}
 		b.do(b.SetPanes(sheet, &excelize.Panes{Freeze: true, XSplit: 3, YSplit: 1, TopLeftCell: "D2", ActivePane: "bottomRight"}))
-		b.do(b.AutoFilter(sheet, fmt.Sprintf("A1:J%d", r), nil))
+		b.do(b.AutoFilter(sheet, fmt.Sprintf("A1:L%d", r), nil))
 	}
 	full := true
 	b.do(b.SetCalcProps(&excelize.CalcPropsOptions{FullCalcOnLoad: &full}))
@@ -259,7 +260,7 @@ func Read(r io.Reader) ([]Row, error) {
 			}
 			if head == nil {
 				// The first row only: the guide in an older file shows an example further down.
-				if !slices.Contains(cells, hThai) || !(slices.Contains(cells, hNew["en"]) || slices.Contains(cells, hNew["zh"])) {
+				if !slices.Contains(cells, hThai) || !slices.ContainsFunc(Langs, func(l string) bool { return slices.Contains(cells, hNew[l]) }) {
 					break
 				}
 				head, found = cells, true

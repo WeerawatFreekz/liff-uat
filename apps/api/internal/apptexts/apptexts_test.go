@@ -15,7 +15,7 @@ func TestOurTexts(t *testing.T) {
 		for _, x := range s.Texts {
 			n++
 			for _, l := range Langs {
-				if bad := Check(x, x.In(l)); x.In(l) == "" || bad != "" {
+				if bad := Check(x, l, x.In(l)); x.In(l) == "" || bad != "" {
 					t.Errorf("%s (%s): %s", x.Thai, l, bad)
 				}
 			}
@@ -53,15 +53,24 @@ func TestCheck(t *testing.T) {
 		{back, "Go back", false},
 		{back, "‹ [a|b]", false},
 	} {
-		if bad := Check(c.text, c.s); (bad == "") != c.ok {
+		if bad := Check(c.text, "en", c.s); (bad == "") != c.ok {
 			t.Errorf("%q: %q", c.s, bad)
+		}
+	}
+}
+
+func TestCheckThai(t *testing.T) {
+	tries, _ := Find("เหลือ {n} ครั้ง")
+	for s, ok := range map[string]bool{"ลองได้อีก {n} ครั้ง": true, "ลองได้อีก": false, "ลองได้อีก {n} {date}": false} {
+		if bad := Check(tries, "th", s); (bad == "") != ok {
+			t.Errorf("%q: %q", s, bad)
 		}
 	}
 }
 
 func TestExcelRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
-	now := Changes{"en": {"ปิด": "Shut"}}
+	now := Changes{"en": {"ปิด": "Shut"}, "th": {"ปิด": "ปิดหน้าต่าง"}}
 	if err := Write(&buf, now); err != nil {
 		t.Fatal(err)
 	}
@@ -75,21 +84,38 @@ func TestExcelRoundTrip(t *testing.T) {
 	}
 	list, _ := f.GetRows(sheets[0])
 	for i, r := range list {
-		if len(r) > 3 && r[2] == "ปิด" {
-			if r[3] != "Shut" {
-				t.Errorf("shows %q, not what customers read", r[3])
+		if len(r) > 11 && r[11] == "ปิด" {
+			if r[2] != "ปิดหน้าต่าง" || r[4] != "Shut" {
+				t.Errorf("shows %q, not what customers read", r)
 			}
-			cell, _ := excelize.CoordinatesToCellName(7, i+1)
+			cell, _ := excelize.CoordinatesToCellName(4, i+1)
+			f.SetCellStr(sheets[0], cell, "ปิดเลย")
+			cell, _ = excelize.CoordinatesToCellName(8, i+1)
 			f.SetCellStr(sheets[0], cell, " 关 ")
 		}
 	}
-	f.SetCellStr(sheets[1], "I2", "why?")
+	f.SetCellStr(sheets[1], "J2", "why?")
 	buf.Reset()
 	if err := f.Write(&buf); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = Read(&buf)
-	if err != nil || len(rows) != 2 || rows[0].Thai != "ปิด" || rows[0].New["zh"] != "关" || len(rows[0].New) != 1 || rows[1].Comment != "why?" {
+	if err != nil || len(rows) != 2 || rows[0].Thai != "ปิด" || rows[0].New["zh"] != "关" || rows[0].New["th"] != "ปิดเลย" || len(rows[0].New) != 2 || rows[1].Comment != "why?" {
+		t.Errorf("%+v %v", rows, err)
+	}
+}
+
+// Files sent out before Thai could be changed: other columns, same headings.
+func TestReadOlderFile(t *testing.T) {
+	f := excelize.NewFile()
+	f.SetSheetRow("Sheet1", "A1", &[]any{"รหัส", "หน้าจอ", "ไทย (ต้นฉบับ)", "อังกฤษ ปัจจุบัน", "อังกฤษ ที่แก้", "จีนตัวย่อ ปัจจุบัน", "จีนตัวย่อ ที่แก้"})
+	f.SetSheetRow("Sheet1", "A2", &[]any{"A001", "ทั่วไป", "ปิด", "Close", "Shut", "关闭", ""})
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Read(&buf)
+	if err != nil || len(rows) != 1 || rows[0].Thai != "ปิด" || rows[0].New["en"] != "Shut" || len(rows[0].New) != 1 {
 		t.Errorf("%+v %v", rows, err)
 	}
 }

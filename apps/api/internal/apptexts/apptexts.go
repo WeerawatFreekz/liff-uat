@@ -1,5 +1,5 @@
-// Package apptexts holds the texts of the customers' app with their English
-// and Chinese, and the Excel file translators work in. texts.json is the one
+// Package apptexts holds the texts of the customers' app in Thai, English and
+// Chinese, and the Excel file translators work in. texts.json is the one
 // list: the app is built with it (apps/liff/src/i18n.js), and what admins change
 // is kept apart, in the database.
 package apptexts
@@ -30,16 +30,19 @@ type Text struct {
 
 // In: the text we wrote in a language.
 func (t Text) In(lang string) string {
-	if lang == "en" {
+	switch lang {
+	case "th":
+		return t.Thai
+	case "en":
 		return t.En
 	}
 	return t.Zh
 }
 
 // Langs in the order of the file's columns.
-var Langs = []string{"en", "zh"}
+var Langs = []string{"th", "en", "zh"}
 
-var LangName = map[string]string{"en": "อังกฤษ", "zh": "จีน"}
+var LangName = map[string]string{"th": "ไทย", "en": "อังกฤษ", "zh": "จีน"}
 
 //go:embed texts.json
 var raw []byte
@@ -69,8 +72,17 @@ func Find(thai string) (Text, bool) {
 	return t, ok
 }
 
-// Changes: what admins wrote instead of our texts, by language, then by Thai text.
+// Changes: what admins wrote instead of our texts, by language, then by our
+// Thai text (also for Thai itself).
 type Changes map[string]map[string]string
+
+func NewChanges() Changes {
+	c := Changes{}
+	for _, l := range Langs {
+		c[l] = map[string]string{}
+	}
+	return c
+}
 
 func (c Changes) In(lang string, t Text) string {
 	if s := c[lang][t.Thai]; s != "" {
@@ -92,9 +104,9 @@ func vars(s string) []string {
 	return slices.Compact(v)
 }
 
-// Check says what is wrong with a translation ("" = nothing): the app fills in
+// Check says what is wrong with a text in a language ("" = nothing): the app fills in
 // {…} and picks from [one|more], so those must be whole.
-func Check(t Text, s string) string {
+func Check(t Text, lang, s string) string {
 	want, got := vars(t.Thai), vars(s)
 	for _, v := range want {
 		if !slices.Contains(got, v) {
@@ -119,7 +131,7 @@ func Check(t Text, s string) string {
 		return "ใช้ [เอกพจน์|พหูพจน์] ได้เฉพาะข้อความที่มี {n}"
 	case strings.HasPrefix(t.Thai, "‹") && !strings.HasPrefix(s, "‹"):
 		return "ต้องขึ้นต้นด้วย ‹ เหมือนต้นฉบับ"
-	case strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Thai, r) }):
+	case lang != "th" && strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Thai, r) }):
 		return "มีตัวอักษรไทยปนอยู่"
 	case strings.ContainsFunc(s, unicode.IsControl):
 		return "ต้องอยู่ในบรรทัดเดียว"

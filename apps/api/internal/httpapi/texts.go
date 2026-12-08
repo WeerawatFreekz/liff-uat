@@ -1,6 +1,6 @@
 package httpapi
 
-// Translations of the app's own texts (package apptexts). What admins change
+// The app's own texts in three languages (package apptexts). What admins change
 // here, one by one or from the translators' Excel file, customers read without
 // a new version of the app.
 
@@ -43,7 +43,7 @@ func (s *Server) loadTexts(ctx context.Context) (apptexts.Changes, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := apptexts.Changes{"en": {}, "zh": {}}
+	out := apptexts.NewChanges()
 	var lang, thai, text string
 	_, err = pgx.ForEachRow(rows, []any{&lang, &thai, &text}, func() error {
 		// A text the app no longer has stays in the table, unused.
@@ -58,7 +58,7 @@ func (s *Server) loadTexts(ctx context.Context) (apptexts.Changes, error) {
 // GET /v1/texts/{lang}: what differs from the texts the app was built with.
 func (s *Server) appTexts(w http.ResponseWriter, r *http.Request) {
 	lang := r.PathValue("lang")
-	if languages[lang] == "" {
+	if apptexts.LangName[lang] == "" {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่รู้จักภาษานี้")
 		return
 	}
@@ -140,36 +140,43 @@ func (s *Server) saveTexts(ctx context.Context, set apptexts.Changes) error {
 	return err
 }
 
-// PUT /v1/admin/texts {thai, en, zh}: one text; "" = back to ours.
+// PUT /v1/admin/texts {thai, th, en, zh}: one text, named by our Thai. A
+// language left out stays as it is; "" = back to ours.
 func (s *Server) adminSaveText(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Thai string `json:"thai"`
-		En   string `json:"en"`
-		Zh   string `json:"zh"`
+		Thai string  `json:"thai"`
+		Th   *string `json:"th"`
+		En   *string `json:"en"`
+		Zh   *string `json:"zh"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	in.En, in.Zh = strings.TrimSpace(in.En), strings.TrimSpace(in.Zh)
 	t, ok := apptexts.Find(in.Thai)
 	if !ok {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบข้อความนี้ในแอป")
 		return
 	}
-	set := apptexts.Changes{"en": {t.Thai: in.En}, "zh": {t.Thai: in.Zh}}
-	for _, l := range apptexts.Langs {
-		if text := set[l][t.Thai]; text != "" {
-			if bad := apptexts.Check(t, text); bad != "" {
+	set, saved := apptexts.Changes{}, map[string]any{}
+	for i, v := range []*string{in.Th, in.En, in.Zh} { // as in Langs
+		if v == nil {
+			continue
+		}
+		l, text := apptexts.Langs[i], strings.TrimSpace(*v)
+		if text != "" {
+			if bad := apptexts.Check(t, l, text); bad != "" {
 				writeErr(w, http.StatusBadRequest, "bad_request", "ภาษา"+apptexts.LangName[l]+": "+bad)
 				return
 			}
 		}
+		set[l] = map[string]string{t.Thai: text}
+		saved[l] = text
 	}
 	if err := s.saveTexts(r.Context(), set); err != nil {
 		s.internal(w, "save text", err)
 		return
 	}
-	s.auditAs(r, "text_save", t.Thai, map[string]any{"en": in.En, "zh": in.Zh})
+	s.auditAs(r, "text_save", t.Thai, saved)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -219,7 +226,7 @@ type textsReport struct {
 // own, so a wrong one is left out and the rest can go in.
 func readTexts(rows []apptexts.Row, now apptexts.Changes) (textsReport, apptexts.Changes) {
 	rep := textsReport{Changes: []textChange{}, Comments: []textComment{}}
-	set := apptexts.Changes{"en": {}, "zh": {}}
+	set := apptexts.NewChanges()
 	for _, row := range rows {
 		where := row.Sheet + " แถว " + strconv.Itoa(row.Line)
 		if row.Comment != "" {
@@ -235,15 +242,15 @@ func readTexts(rows []apptexts.Row, now apptexts.Changes) (textsReport, apptexts
 			before, twice := set[l][t.Thai]
 			if ok {
 				c.Was = now.In(l, t)
-				c.Error = apptexts.Check(t, text)
+				c.Error = apptexts.Check(t, l, text)
 			} else {
-				c.Error = "ไม่พบข้อความไทยนี้ในแอป อาจถูกแก้ในไฟล์ หรือแอปเปลี่ยนไปแล้ว"
+				c.Error = "ไม่พบข้อความนี้ในแอป ช่อง ไทย (ต้นฉบับ) อาจถูกแก้ในไฟล์ หรือแอปเปลี่ยนไปแล้ว"
 			}
 			if c.Error == "" && twice {
 				if before == text {
 					continue
 				}
-				c.Error = "ข้อความนี้มีคำแปลอื่นในไฟล์แล้ว ใช้อันแรก"
+				c.Error = "ข้อความนี้ถูกแก้เป็นอย่างอื่นในไฟล์แล้ว ใช้อันแรก"
 			}
 			if c.Error == "" {
 				if text == c.Was {
@@ -276,7 +283,7 @@ func (s *Server) adminImportTexts(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := apptexts.Read(bytes.NewReader(file))
 	if errors.Is(err, apptexts.ErrNoTable) {
-		writeErr(w, http.StatusBadRequest, "no_table", "ไม่พบตารางคำแปลในไฟล์ ใช้ไฟล์ที่ Export จากหน้านี้ และอย่าแก้หัวตาราง")
+		writeErr(w, http.StatusBadRequest, "no_table", "ไม่พบตารางข้อความในไฟล์ ใช้ไฟล์ที่ Export จากหน้านี้ และอย่าแก้หัวตาราง")
 		return
 	}
 	if err != nil {

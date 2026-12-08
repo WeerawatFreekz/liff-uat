@@ -1,4 +1,4 @@
-// The app's own texts (menus, buttons, messages) in English and Chinese: out to
+// The app's own texts (menus, buttons, messages) in three languages: out to
 // translators as an Excel file and back in, or one changed here. Coupons, shops
 // and the rest have their translations in their own forms.
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -6,6 +6,7 @@ import { api, type AppText, type TextLang, type TextsReport } from './api';
 import { toBase64 } from './ImageField';
 
 const LANGS: [TextLang, string][] = [
+  ['th', 'ไทย'],
   ['en', 'อังกฤษ'],
   ['zh', 'จีน'],
 ];
@@ -40,7 +41,7 @@ export function AppTexts({ notify, onAuthError }: PageProps) {
     try {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await api.exportTexts());
-      a.download = `app-translations-${new Date().toLocaleDateString('sv-SE')}.xlsx`;
+      a.download = `app-texts-${new Date().toLocaleDateString('sv-SE')}.xlsx`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } catch (e) {
@@ -54,9 +55,9 @@ export function AppTexts({ notify, onAuthError }: PageProps) {
     <main className="page narrow">
       <div className="head">
         <div>
-          <h1>คำแปลในแอป</h1>
+          <h1>ข้อความในแอป</h1>
           <p className="muted small">
-            เมนู ปุ่ม และข้อความของแอปลูกค้า ภาษาอังกฤษและจีนตัวย่อ ส่วนชื่อคูปอง แคมเปญ แบนเนอร์ และร้าน แปลในฟอร์มของแต่ละรายการ
+            เมนู ปุ่ม และข้อความของแอปลูกค้า แก้ได้ทั้งไทย อังกฤษ และจีนตัวย่อ ส่วนชื่อคูปอง แคมเปญ แบนเนอร์ และร้าน แก้ในฟอร์มของแต่ละรายการ
           </p>
         </div>
         <button className="btn ghost" disabled={busy} onClick={download}>
@@ -88,7 +89,7 @@ function ImportTexts({ onSaved, notify, onAuthError }: { onSaved: () => void } &
       setReport(r);
       if (!dryRun) {
         setFile(null);
-        notify(`นำเข้าคำแปลแล้ว ${num(r.ready)} รายการ`);
+        notify(`นำเข้าข้อความแล้ว ${num(r.ready)} รายการ`);
         onSaved();
       }
     } catch (e) {
@@ -137,7 +138,7 @@ function ImportTexts({ onSaved, notify, onAuthError }: { onSaved: () => void } &
             {report.dryRun
               ? report.ready
                 ? `${file?.name}: พร้อมนำเข้า ${num(report.ready)} รายการ`
-                : `${file?.name}: ไม่มีคำแปลใหม่ให้นำเข้า`
+                : `${file?.name}: ไม่มีข้อความใหม่ให้นำเข้า`
               : `นำเข้าแล้ว ${num(report.ready)} รายการ ลูกค้าเห็นเมื่อเปิดแอปครั้งถัดไป`}
           </h3>
           {(wrong.length > 0 || report.same > 0) && (
@@ -261,18 +262,19 @@ function TextList({ texts, reload, ...page }: { texts: AppText[]; reload: () => 
           <li key={t.thai} className="text-row">
             <div className="line">
               <div className="grow">
-                <b>{t.thai}</b> {isChanged(t) && <span className="pill open">แก้แล้ว</span>}
+                <b>{t.changed.th ?? t.thai}</b> {isChanged(t) && <span className="pill open">แก้แล้ว</span>}
                 <p className="muted small">{[t.section, t.note].filter(Boolean).join(' · ')}</p>
                 {editing !== t.thai && (
                   <dl>
-                    {LANGS.map(([id, label]) => (
+                    {t.changed.th && <TextLine id="th" label="ไทยเดิม" text={t.thai} />}
+                    {LANGS.filter(([id]) => id !== 'th').map(([id, label]) => (
                       <TextLine key={id} id={id} label={label} text={t.changed[id] ?? t.ours[id]} />
                     ))}
                   </dl>
                 )}
               </div>
               {editing !== t.thai && (
-                <button className="btn ghost small" aria-label={`แก้คำแปลของ ${t.thai}`} onClick={() => setEditing(t.thai)}>
+                <button className="btn ghost small" aria-label={`แก้ไข ${t.thai}`} onClick={() => setEditing(t.thai)}>
                   แก้ไข
                 </button>
               )}
@@ -308,7 +310,7 @@ const TextLine = ({ id, label, text }: { id: TextLang; label: string; text: stri
 );
 
 function EditText({ text, close, onSaved, notify, onAuthError }: { text: AppText; close: () => void; onSaved: () => void } & PageProps) {
-  const [value, setValue] = useState<Record<TextLang, string>>({ en: text.changed.en ?? text.ours.en, zh: text.changed.zh ?? text.ours.zh });
+  const [value, setValue] = useState<Record<TextLang, string>>({ ...text.ours, ...text.changed });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -318,7 +320,7 @@ function EditText({ text, close, onSaved, notify, onAuthError }: { text: AppText
     setBusy(true);
     try {
       await api.saveText({ thai: text.thai, ...value });
-      notify('บันทึกคำแปลแล้ว');
+      notify('บันทึกข้อความแล้ว ลูกค้าเห็นเมื่อเปิดแอปครั้งถัดไป');
       onSaved();
     } catch (x) {
       if (!onAuthError(x)) setErr((x as Error).message);
@@ -329,13 +331,14 @@ function EditText({ text, close, onSaved, notify, onAuthError }: { text: AppText
   return (
     <form className="subform" onSubmit={save}>
       {/\{\w+\}/.test(text.thai) && <p className="muted small">คงคำใน {'{ }'} ไว้ทุกตัวอักษร ระบบเติมข้อมูลให้ · [day|days] คือ เอกพจน์|พหูพจน์</p>}
+      {text.legal && <p className="notice">ข้อความยินยอมหรือความเป็นส่วนตัว ควรให้ผู้ดูแลเรื่อง PDPA ตรวจก่อน และทั้ง 3 ภาษาต้องมีความหมายตรงกัน</p>}
       {LANGS.map(([id, label], i) => (
         <label key={id} className="field">
           <span>
             {label}{' '}
             {value[id] !== text.ours[id] && (
               <button type="button" className="btn link small" onClick={() => setValue({ ...value, [id]: text.ours[id] })}>
-                คืนคำแปลตั้งต้น
+                คืนข้อความตั้งต้น
               </button>
             )}
           </span>
@@ -347,6 +350,7 @@ function EditText({ text, close, onSaved, notify, onAuthError }: { text: AppText
             onChange={(e) => setValue({ ...value, [id]: e.target.value.replace(/\n/g, ' ') })}
             autoFocus={i === 0}
           />
+          {id === 'th' && value.th !== (text.changed.th ?? text.ours.th) && <span className="hint">อังกฤษและจีนไม่เปลี่ยนตาม ถ้าความหมายเปลี่ยน ให้แก้ด้วย</span>}
         </label>
       ))}
       {err && (

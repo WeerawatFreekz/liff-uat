@@ -37,8 +37,10 @@ func couponState(redeemedAt *time.Time, expiresAt, now time.Time) string {
 type myClaim struct {
 	CampaignID  string     `json:"campaignId"`
 	Title       string     `json:"title"`
+	TitleThai   string     `json:"titleThai,omitempty"` // when Title is a translation: staff read it
 	ImageURL    string     `json:"imageUrl"`
 	ShopName    string     `json:"shopName"`
+	ShopThai    string     `json:"shopThai,omitempty"` // like TitleThai
 	QueueNo     int64      `json:"queueNo"`
 	Code        string     `json:"code"`        // shown as QR / barcode / text
 	CodeMode    string     `json:"codeMode"`    // random | shared | import
@@ -55,22 +57,37 @@ type myClaim struct {
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at,
-	       CASE WHEN cl.branch_id IS NOT NULL THEN ARRAY(SELECT 'สาขา' || name FROM branches WHERE id = cl.branch_id)
-	            WHEN EXISTS (SELECT 1 FROM campaign_branches cb WHERE cb.campaign_id = c.id) THEN
-	                 ARRAY(SELECT 'สาขา' || b.name FROM campaign_branches cb JOIN branches b ON b.id = cb.branch_id
-	                       WHERE cb.campaign_id = c.id ORDER BY b.name)
-	            ELSE c.provinces END,
+	SELECT c.id::text, c.title, c.image_url, ` + couponI18n + `, w.name, w.i18n, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at,
+	       (SELECT COALESCE(json_agg(json_build_object('name', b.name, 'i18n', b.i18n) ORDER BY b.name), '[]') FROM branches b
+	        WHERE b.id = cl.branch_id OR cl.branch_id IS NULL
+	          AND b.id IN (SELECT cb.branch_id FROM campaign_branches cb WHERE cb.campaign_id = c.id)),
+	       c.provinces,
 	       cl.branch_id IS NOT NULL
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
 	WHERE cl.user_id = $1 AND cl.status = 'granted'`
 
-func scanMyClaim(row pgx.Row, m *myClaim, now time.Time) error {
-	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Places, &m.ByBranch); err != nil {
+func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
+	var tr, shop translations
+	var branches []campaignBranch
+	*m = myClaim{}
+	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch); err != nil {
 		return err
+	}
+	if title := tr.title(lang, m.Title); title != m.Title {
+		m.Title, m.TitleThai = title, m.Title
+	}
+	if name := shop.title(lang, m.ShopName); name != m.ShopName {
+		m.ShopName, m.ShopThai = name, m.ShopName
+	}
+	m.ImageURL = tr.image(lang, m.ImageURL)
+	if len(branches) > 0 {
+		m.Places = make([]string, len(branches))
+		for i, b := range branches {
+			m.Places[i] = branchLabel(lang, b.I18n.title(lang, b.Name))
+		}
 	}
 	m.State = couponState(m.RedeemedAt, m.ExpiresAt, now)
 	return nil
@@ -90,7 +107,7 @@ func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var m myClaim
-			if err := scanMyClaim(rows, &m, now); err != nil {
+			if err := scanMyClaim(rows, &m, now, langOf(r)); err != nil {
 				return err
 			}
 			out = append(out, m)
@@ -113,9 +130,9 @@ func (s *Server) claimDetails(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 	}
 	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT c.description FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
+		return tx.QueryRow(ctx, `SELECT COALESCE(c.i18n->$3::text->>'description', c.description) FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
 			WHERE cl.user_id = $1 AND cl.campaign_id = $2 AND cl.status = 'granted'`,
-			sess.UserID, r.PathValue("campaignId")).Scan(&out.Description)
+			sess.UserID, r.PathValue("campaignId"), langOf(r)).Scan(&out.Description)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบสิทธิ์นี้")
@@ -170,7 +187,7 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		if err := row.Scan(&claimID, &wsID, &shopCode, &chosen); err != nil {
 			return err
 		}
-		return scanMyClaim(tx.QueryRow(ctx, myClaimSelect+` AND cl.id = $2`, sess.UserID, claimID), &m, now)
+		return scanMyClaim(tx.QueryRow(ctx, myClaimSelect+` AND cl.id = $2`, sess.UserID, claimID), &m, now, langOf(r))
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบสิทธิ์นี้")
@@ -233,7 +250,7 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		return scanMyClaim(tx.QueryRow(ctx, myClaimSelect+` AND cl.id = $2`, sess.UserID, claimID), &m, time.Now())
+		return scanMyClaim(tx.QueryRow(ctx, myClaimSelect+` AND cl.id = $2`, sess.UserID, claimID), &m, time.Now(), langOf(r))
 	})
 	if err != nil {
 		s.internal(w, "reload coupon", err)
@@ -258,20 +275,28 @@ func validRedeemCode(c string) bool {
 	return true
 }
 
-// PATCH /v1/admin/workspaces/{ws} {"redeemCode": "..."}
+// PATCH /v1/admin/workspaces/{ws} {"redeemCode": "...", "i18n": {...}} — either or both
 func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		RedeemCode *string `json:"redeemCode"`
+		RedeemCode *string      `json:"redeemCode"`
+		I18n       translations `json:"i18n"` // its name; nil = unchanged
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.RedeemCode == nil {
+	if in.RedeemCode == nil && in.I18n == nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่มีข้อมูลที่จะแก้")
 		return
 	}
-	code := strings.TrimSpace(*in.RedeemCode)
-	if !validRedeemCode(code) {
+	if msg := s.cleanI18n(in.I18n, maxI18nTitle, 0); msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
+	code := "" // unchanged
+	if in.RedeemCode != nil {
+		code = strings.TrimSpace(*in.RedeemCode)
+	}
+	if in.RedeemCode != nil && !validRedeemCode(code) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง")
 		return
 	}
@@ -289,8 +314,8 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.DB.QueryRow(ctx, `
-		UPDATE workspaces SET redeem_code = $2 WHERE id = $1
-		RETURNING id::text, slug, name, redeem_code`, wsID, code).Scan(&ws.ID, &ws.Slug, &ws.Name, &ws.RedeemCode)
+		UPDATE workspaces SET redeem_code = COALESCE(NULLIF($2, ''), redeem_code), i18n = COALESCE($3::jsonb, i18n) WHERE id = $1
+		RETURNING id::text, slug, name, redeem_code, i18n`, wsID, code, in.I18n).Scan(&ws.ID, &ws.Slug, &ws.Name, &ws.RedeemCode, &ws.I18n)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบร้านนี้")
 		return
@@ -299,7 +324,14 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "update workspace", err)
 		return
 	}
-	s.auditAs(r, "redeem_code_change", wsID, nil) // the code itself stays out of the log
+	if in.RedeemCode != nil {
+		s.auditAs(r, "redeem_code_change", wsID, nil) // the code itself stays out of the log
+	}
+	if in.I18n != nil {
+		s.home.forget()
+		s.search.forget()
+		s.auditAs(r, "workspace_i18n", wsID, nil)
+	}
 	writeJSON(w, http.StatusOK, ws)
 }
 

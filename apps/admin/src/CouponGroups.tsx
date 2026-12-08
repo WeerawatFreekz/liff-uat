@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, seriesLink, type Campaign, type NearCampaign, type SeriesInfo, type ShopCoupon } from './api';
 import { ImageField } from './ImageField';
+import { TranslationFields } from './Translations';
 
 export type GroupBy = 'category' | 'series';
 export const NONE = '-'; // coupons without one
@@ -380,6 +381,7 @@ function CampaignEditor({
   const [name, setName] = useState(was);
   const [imageUrl, setImageUrl] = useState(info?.imageUrl ?? '');
   const [description, setDescription] = useState(info?.description ?? '');
+  const [i18n, setI18n] = useState(info?.i18n ?? {});
   const [coupons, setCoupons] = useState<Campaign[] | null>(null);
   const [changed, setChanged] = useState<Record<string, boolean>>({}); // ticked or unticked here
   const [text, setText] = useState('');
@@ -436,6 +438,7 @@ function CampaignEditor({
       name: name.trim(),
       imageUrl: imageUrl.trim(),
       description,
+      i18n,
       add: list.filter((c) => ticked(c) && !inIt(c)).map((c) => c.id),
       remove: list.filter((c) => !ticked(c) && inIt(c)).map((c) => c.id),
     };
@@ -464,6 +467,7 @@ function CampaignEditor({
           รายละเอียด <span className="hint">แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
           <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
         <fieldset className="codes">
           <legend>คูปองในแคมเปญ ({num(total)})</legend>
           {!coupons ? (
@@ -532,6 +536,7 @@ function NearEditor({
   const [name, setName] = useState(near.name);
   const [imageUrl, setImageUrl] = useState(near.imageUrl);
   const [description, setDescription] = useState(near.description);
+  const [i18n, setI18n] = useState(near.i18n);
   const [changed, setChanged] = useState<Record<string, boolean>>({}); // ticked or unticked here
   const [coupons, setCoupons] = useState<Campaign[] | null>(null);
   const [text, setText] = useState('');
@@ -574,6 +579,7 @@ function NearEditor({
         name: name.trim(),
         imageUrl: imageUrl.trim(),
         description,
+        i18n,
         active,
         hide: list.filter((n) => !ticked(n) && !n.hidden).map((n) => n.id),
         show: list.filter((n) => ticked(n) && n.hidden).map((n) => n.id),
@@ -613,6 +619,7 @@ function NearEditor({
           รายละเอียด <span className="hint">แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
           <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
         <div className="field">
           ลิงก์เข้าหน้านี้โดยตรง <span className="hint">ใส่ใน Rich menu หรือข้อความ LINE</span>
           <div className="row">

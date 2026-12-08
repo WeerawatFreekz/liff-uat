@@ -21,12 +21,13 @@ func (s *Server) adminNear(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out := struct {
 		nearInfo
+		I18n    translations      `json:"i18n"`
 		Active  bool              `json:"active"`
 		Coupons []adminNearCoupon `json:"coupons"`
 	}{Coupons: []adminNearCoupon{}}
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT name, image_url, description, active FROM near_campaign`).
-			Scan(&out.Name, &out.ImageURL, &out.Description, &out.Active); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name, image_url, description, active, i18n FROM near_campaign`).
+			Scan(&out.Name, &out.ImageURL, &out.Description, &out.Active, &out.I18n); err != nil {
 			return err
 		}
 		return inWorkspaces(ctx, tx, func(ws string) error {
@@ -56,9 +57,10 @@ func (s *Server) adminNear(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		nearInfo
-		Active bool     `json:"active"`
-		Hide   []string `json:"hide"` // coupons to take out
-		Show   []string `json:"show"` // and to put back
+		I18n   translations `json:"i18n"` // nil = unchanged
+		Active bool         `json:"active"`
+		Hide   []string     `json:"hide"` // coupons to take out
+		Show   []string     `json:"show"` // and to put back
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -77,6 +79,8 @@ func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 		msg = "เปลี่ยนได้ครั้งละไม่เกิน 500 คูปอง"
 	case !s.validImageURL(in.ImageURL):
 		msg = s.imageURLMessage()
+	default:
+		msg = s.cleanI18n(in.I18n, maxI18nTitle, 2000)
 	}
 	for _, id := range append(append([]string{}, in.Hide...), in.Show...) {
 		if !uuidRe.MatchString(id) {
@@ -89,8 +93,8 @@ func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE near_campaign SET name = $1, image_url = $2, description = $3, active = $4`,
-			name, in.ImageURL, in.Description, in.Active); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE near_campaign SET name = $1, image_url = $2, description = $3, active = $4, i18n = COALESCE($5::jsonb, i18n)`,
+			name, in.ImageURL, in.Description, in.Active, in.I18n); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM near_hidden WHERE campaign_id = ANY ($1::uuid[])`, in.Show); err != nil {

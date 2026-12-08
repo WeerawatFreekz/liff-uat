@@ -11,6 +11,7 @@ import { startHuman, withHuman } from './human.js';
 import './style.css';
 import noImage from './no-image.svg';
 import { icon } from './icons.js';
+import { LANGS, lang, locale, setLang, showLang, t } from './i18n.js';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
 const app = document.getElementById('app');
@@ -23,6 +24,7 @@ const state = {
   fromHome: false, // campaign opened from the Homepage
   fromSearch: false, // campaign opened from search results
   fromList: null, // campaign opened from a list of coupons: { banner }, { series }, { place } or { near } (the near me page), and source
+  again: null, // shows the screen again, in another language
   source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
   start: null, // the page a link opens: { near } (?near=1) or { series } (?s=), once
   near: false, // the "near me" campaign is on (the server says so)
@@ -77,7 +79,7 @@ function longText(text, cls, brief = false) {
   const set = (open) => {
     const top = box.getBoundingClientRect().top;
     box.classList.toggle('open', open);
-    more.textContent = open ? 'ย่อรายละเอียด' : 'อ่านรายละเอียดทั้งหมด';
+    more.textContent = open ? t('ย่อรายละเอียด') : t('อ่านรายละเอียดทั้งหมด');
     more.setAttribute('aria-expanded', String(open));
     // Closed from far down: back to where the text starts, not somewhere below it.
     if (!open && top < 0) window.scrollTo(0, window.scrollY + box.getBoundingClientRect().top - 16);
@@ -102,7 +104,7 @@ const every = (ms, fn) => timers.push(setInterval(fn, ms));
 function busy(btn, on, label) {
   if (on) {
     btn.dataset.label = btn.textContent;
-    btn.textContent = label ?? 'กรุณารอสักครู่…';
+    btn.textContent = label ?? t('กรุณารอสักครู่…');
   } else if (btn.dataset.label) {
     btn.textContent = btn.dataset.label;
   }
@@ -111,8 +113,8 @@ function busy(btn, on, label) {
 
 const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner', role: 'status' }));
 const fmtDate = (s) =>
-  new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s));
-const fmtNum = (n) => Number(n).toLocaleString('th-TH');
+  new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s));
+const fmtNum = (n) => Number(n).toLocaleString(locale());
 const serverNow = () => Date.now() + state.clockOffset;
 
 function fmtCountdown(ms) {
@@ -120,7 +122,7 @@ function fmtCountdown(ms) {
   const d = Math.floor(s / 86400);
   const pad = (n) => String(n).padStart(2, '0');
   const hms = `${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
-  return d > 0 ? `${d} วัน ${hms}` : hms;
+  return d > 0 ? t('{n} วัน {time}', { n: d, time: hms }) : hms;
 }
 
 function safeImage(url) {
@@ -157,9 +159,15 @@ function pic(url, props = {}) {
 // ---------------------------------------------------------------------------
 // API
 
+const isThai = (text) => /[\u0e00-\u0e7f]/.test(text);
+
 class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || 'ระบบขัดข้อง ลองใหม่อีกครั้ง');
+    const thai = body?.message || 'ระบบขัดข้อง ลองใหม่อีกครั้ง';
+    const said = t(thai);
+    // One we have no translation for: better something they can read.
+    super(lang() !== 'th' && isThai(said) ? t('ระบบขัดข้อง ลองใหม่อีกครั้ง') : said);
+    this.thai = thai; // for staff
     this.status = status;
     this.code = body?.error;
     this.extra = body?.extra;
@@ -167,7 +175,7 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = 'GET', body, retry = true } = {}) {
-  const headers = {};
+  const headers = { 'X-Lang': lang() };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   if (body) headers['Content-Type'] = 'application/json';
   let res;
@@ -244,10 +252,38 @@ function topbar(action) {
       { class: 'top-actions' },
       action ? h('button', { class: 'link', type: 'button', onclick: action.fn }, action.label) : null,
       u.phoneVerified
-        ? h('button', { class: 'gear', type: 'button', 'aria-label': 'ตั้งค่า', onclick: settingsMenu }, icon('gear'))
-        : null,
+        ? h('button', { class: 'gear', type: 'button', 'aria-label': t('ตั้งค่า'), onclick: settingsMenu }, icon('gear'))
+        : h('button', { class: 'link', type: 'button', 'aria-label': t('ภาษา'), onclick: langSheet }, LANGS.find(([id]) => id === lang())[1]),
     ),
   );
+}
+
+// The texts in another language: the screen is shown again, and what comes from
+// the server is asked for again.
+function langSheet() {
+  sheet((close) => [
+    h('h2', null, t('ภาษา')),
+    ...LANGS.map(([id, name]) =>
+      h(
+        'button',
+        {
+          class: 'menu-row',
+          type: 'button',
+          lang: id,
+          'aria-pressed': String(id === lang()),
+          onclick: () => {
+            close();
+            if (id === lang()) return;
+            setLang(id);
+            (state.again ?? (() => location.reload()))();
+          },
+        },
+        name,
+        id === lang() ? icon('check', 'plain') : null,
+      ),
+    ),
+    h('button', { class: 'btn secondary', type: 'button', onclick: close }, t('ปิด')),
+  ]);
 }
 
 // A sheet over the screen; render() of the next screen takes it away too.
@@ -268,7 +304,7 @@ function sheet(build) {
 let regionList = null;
 function provinceSelect(first, value = '') {
   const el = h('select', null, h('option', { value: '' }, first));
-  const add = (box, names) => names.forEach((p) => box.append(h('option', { value: p }, p)));
+  const add = (box, names) => names.forEach((p) => box.append(h('option', { value: p }, t(p))));
   if (value) add(el, [value]); // shown until the list is here
   el.value = value;
   regionList ??= api('/provinces').catch((x) => {
@@ -280,8 +316,8 @@ function provinceSelect(first, value = '') {
       const now = el.value;
       el.replaceChildren(el.options[0]);
       for (const r of regions) {
-        const g = h('optgroup', { label: r.name });
-        add(g, r.provinces);
+        const g = h('optgroup', { label: t(r.name) });
+        add(g, lang() === 'th' ? r.provinces : r.provinces.toSorted?.((a, b) => t(a).localeCompare(t(b), locale())) ?? r.provinces);
         el.append(g);
       }
       el.value = now;
@@ -297,11 +333,11 @@ function provinceSheet(done = () => {}) {
   const offers = h('input', { type: 'checkbox' });
   offers.checked = !!state.user.offers;
   const err = h('p', { class: 'err' });
-  const save = h('button', { class: 'btn', type: 'button' }, 'บันทึก');
+  const save = h('button', { class: 'btn', type: 'button' }, t('บันทึก'));
   sheet((close) => {
     save.onclick = async () => {
       err.textContent = '';
-      busy(save, true, 'กำลังบันทึก…');
+      busy(save, true, t('กำลังบันทึก…'));
       try {
         const r = await api('/me/province', { method: 'PUT', body: { province: select.value, offers: offers.checked } });
         Object.assign(state.user, r);
@@ -313,24 +349,38 @@ function provinceSheet(done = () => {}) {
       }
     };
     return [
-      h('h2', null, 'จังหวัดของคุณ'),
-      h('p', { class: 'muted small' }, 'เราใช้ดูว่าลูกค้าอยู่จังหวัดไหน เพื่อหาคูปองใกล้บ้านมาให้ ไม่เก็บตำแหน่ง GPS เปลี่ยนหรือลบได้ที่ปุ่มตั้งค่า'),
-      h('label', { class: 'field' }, 'จังหวัดที่อยู่', select),
-      h('label', { class: 'check' }, offers, h('span', null, 'ยินยอมรับข่าวโปรโมชั่นทาง LINE โดยดูจากจังหวัดที่อยู่ และสาขาหรือสถานที่ที่รับหรือใช้คูปอง (ไม่บังคับ)')),
+      h('h2', null, t('จังหวัดของคุณ')),
+      h('p', { class: 'muted small' }, t('เราใช้ดูว่าลูกค้าอยู่จังหวัดไหน เพื่อหาคูปองใกล้บ้านมาให้ ไม่เก็บตำแหน่ง GPS เปลี่ยนหรือลบได้ที่ปุ่มตั้งค่า')),
+      h('label', { class: 'field' }, t('จังหวัดที่อยู่'), select),
+      h('label', { class: 'check' }, offers, h('span', null, t('ยินยอมรับข่าวโปรโมชั่นทาง LINE โดยดูจากจังหวัดที่อยู่ และสาขาหรือสถานที่ที่รับหรือใช้คูปอง (ไม่บังคับ)'))),
       err,
       save,
-      h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ยกเลิก'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: close }, t('ยกเลิก')),
     ];
   });
 }
 
-// The gear: the verified number, the province and logging out (verify a
+// The gear: the language, the verified number, the province and logging out (verify a
 // number again, as when changing it).
 function settingsMenu() {
-  const phone = h('span', { class: 'value' }, 'กำลังโหลด…');
+  const phone = h('span', { class: 'value' }, t('กำลังโหลด…'));
   sheet((close) => [
-    h('h2', null, 'ตั้งค่า'),
-    h('div', { class: 'menu-row' }, h('span', { class: 'muted' }, 'เบอร์ที่ยืนยัน'), phone),
+    h('h2', null, t('ตั้งค่า')),
+    h(
+      'button',
+      {
+        class: 'menu-row',
+        type: 'button',
+        onclick: () => {
+          close();
+          langSheet();
+        },
+      },
+      // Also in English: for someone who cannot read the language it is in.
+      h('span', { class: 'muted' }, lang() === 'en' ? 'Language' : `${t('ภาษา')} / Language`),
+      h('span', { class: 'value' }, `${LANGS.find(([id]) => id === lang())[1]} ›`),
+    ),
+    h('div', { class: 'menu-row' }, h('span', { class: 'muted' }, t('เบอร์ที่ยืนยัน')), phone),
     h(
       'button',
       {
@@ -341,8 +391,8 @@ function settingsMenu() {
           provinceSheet();
         },
       },
-      h('span', { class: 'muted' }, 'จังหวัดของคุณ'),
-      h('span', { class: 'value' }, `${state.user.province || 'ยังไม่ระบุ'} ›`),
+      h('span', { class: 'muted' }, t('จังหวัดของคุณ')),
+      h('span', { class: 'value' }, `${t(state.user.province || 'ยังไม่ระบุ')} ›`),
     ),
     state.near && navigator.geolocation
       ? h(
@@ -356,8 +406,8 @@ function settingsMenu() {
               else nearView();
             },
           },
-          h('span', { class: 'muted' }, 'คูปองใกล้ฉัน'),
-          h('span', { class: 'value' }, nearAnswer() === '1' ? 'ใช้ตำแหน่งอยู่ · แตะเพื่อปิด' : 'ปิดอยู่ · แตะเพื่อเปิด'),
+          h('span', { class: 'muted' }, t('คูปองใกล้ฉัน')),
+          h('span', { class: 'value' }, nearAnswer() === '1' ? t('ใช้ตำแหน่งอยู่ · แตะเพื่อปิด') : t('ปิดอยู่ · แตะเพื่อเปิด')),
         )
       : null,
     h(
@@ -370,9 +420,9 @@ function settingsMenu() {
           confirmLogout();
         },
       },
-      'ออกจากระบบ',
+      t('ออกจากระบบ'),
     ),
-    h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ปิด'),
+    h('button', { class: 'btn secondary', type: 'button', onclick: close }, t('ปิด')),
   ]);
   api('/me')
     .then((me) => (phone.textContent = me.phone || '-'))
@@ -381,9 +431,9 @@ function settingsMenu() {
 
 function confirmLogout() {
   sheet((close) => [
-    h('h2', null, 'ออกจากระบบ?'),
-    h('p', { class: 'muted' }, 'ต้องยืนยันเบอร์โทรศัพท์ด้วยรหัส OTP อีกครั้งจึงจะใช้งานต่อได้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ'),
-    h('button', { class: 'btn', type: 'button', onclick: close }, 'ยกเลิก'),
+    h('h2', null, t('ออกจากระบบ?')),
+    h('p', { class: 'muted' }, t('ต้องยืนยันเบอร์โทรศัพท์ด้วยรหัส OTP อีกครั้งจึงจะใช้งานต่อได้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ')),
+    h('button', { class: 'btn', type: 'button', onclick: close }, t('ยกเลิก')),
     h(
       'button',
       {
@@ -394,17 +444,17 @@ function confirmLogout() {
           phoneView('', true);
         },
       },
-      'ออกจากระบบ',
+      t('ออกจากระบบ'),
     ),
   ]);
 }
 
-const walletLink = () => ({ label: 'สิทธิ์ของฉัน', fn: walletView });
+const walletLink = () => ({ label: t('สิทธิ์ของฉัน'), fn: walletView });
 // Back to the campaign the LINE link opened (?c=), from the wallet.
 const campaignLink = () =>
   state.linkCampaign
     ? {
-        label: '‹ กลับ',
+        label: t('‹ กลับ'),
         fn: () => {
           state.campaignId = state.linkCampaign;
           state.source = 'link';
@@ -417,13 +467,13 @@ const campaignLink = () =>
 // From the campaign page: back where the person came from.
 const campaignBack = () =>
   state.fromSearch
-    ? { label: '‹ ผลการค้นหา', fn: searchView }
+    ? { label: t('‹ ผลการค้นหา'), fn: searchView }
     : state.fromList
       ? state.fromList.near
-        ? { label: '‹ ใกล้ฉัน', fn: () => nearView() }
-        : { label: '‹ คูปองทั้งหมด', fn: () => listView(state.fromList) }
+        ? { label: t('‹ ใกล้ฉัน'), fn: () => nearView() }
+        : { label: t('‹ คูปองทั้งหมด'), fn: () => listView(state.fromList) }
       : state.fromHome
-        ? { label: '‹ หน้าแรก', fn: homeView }
+        ? { label: t('‹ หน้าแรก'), fn: homeView }
         : walletLink();
 
 function errorView(e) {
@@ -435,9 +485,9 @@ function errorView(e) {
         'div',
         { class: 'stack' },
         h('div', { class: 'icon no' }, icon('alert')),
-        h('h2', null, 'เกิดข้อผิดพลาด'),
+        h('h2', null, t('เกิดข้อผิดพลาด')),
         h('p', { class: 'muted' }, e?.message || String(e)),
-        h('button', { class: 'btn secondary', type: 'button', onclick: () => location.reload() }, 'ลองใหม่'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => location.reload() }, t('ลองใหม่')),
       ),
     ),
   );
@@ -446,6 +496,7 @@ function errorView(e) {
 // change = a verified person verifying again (logged out from the gear menu),
 // with this number or another one.
 function phoneView(prefill = '', change = false) {
+  state.again = () => phoneView(input.value, change);
   const input = h('input', {
     type: 'tel',
     inputmode: 'numeric',
@@ -457,16 +508,16 @@ function phoneView(prefill = '', change = false) {
   });
   const consent = h('input', { type: 'checkbox' });
   const err = h('p', { class: 'err' });
-  const btn = h('button', { class: 'btn', type: 'submit' }, 'ขอรหัส OTP');
+  const btn = h('button', { class: 'btn', type: 'submit' }, t('ขอรหัส OTP'));
 
   async function submit(e) {
     e.preventDefault();
     err.textContent = '';
     if (!consent.checked) {
-      err.textContent = 'กรุณายอมรับเงื่อนไขการใช้เบอร์โทรศัพท์ก่อน';
+      err.textContent = t('กรุณายอมรับเงื่อนไขการใช้เบอร์โทรศัพท์ก่อน');
       return;
     }
-    busy(btn, true, 'กำลังส่งรหัส…');
+    busy(btn, true, t('กำลังส่งรหัส…'));
     try {
       const r = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } }));
       otpView(input.value, r, change);
@@ -486,12 +537,12 @@ function phoneView(prefill = '', change = false) {
     ? h(
         'div',
         null,
-        h('h1', null, 'เข้าสู่ระบบด้วยเบอร์โทรศัพท์'),
-        h('p', { class: 'muted' }, 'เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)'),
+        h('h1', null, t('เข้าสู่ระบบด้วยเบอร์โทรศัพท์')),
+        h('p', { class: 'muted' }, t('เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)')),
       )
-    : h('div', null, h('h1', null, 'ยืนยันเบอร์โทรศัพท์'), h('p', { class: 'muted' }, 'ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกคูปอง และป้องกันการรับสิทธิ์ซ้ำ'));
+    : h('div', null, h('h1', null, t('ยืนยันเบอร์โทรศัพท์')), h('p', { class: 'muted' }, t('ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกคูปอง และป้องกันการรับสิทธิ์ซ้ำ')));
   render(
-    topbar(change ? { label: '‹ หน้าแรก', fn: homeView } : null),
+    topbar(change ? { label: t('‹ หน้าแรก'), fn: homeView } : null),
     h(
       'div',
       { class: 'card stack' },
@@ -499,12 +550,12 @@ function phoneView(prefill = '', change = false) {
       h(
         'form',
         { class: 'stack', onsubmit: submit, novalidate: true },
-        h('label', { class: 'field' }, 'เบอร์มือถือ', input),
+        h('label', { class: 'field' }, t('เบอร์มือถือ'), input),
         h(
           'label',
           { class: 'check' },
           consent,
-          h('span', null, 'ยินยอมให้เก็บและใช้เบอร์โทรศัพท์เพื่อยืนยันตัวตนและป้องกันการรับสิทธิ์ซ้ำ ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล'),
+          h('span', null, t('ยินยอมให้เก็บและใช้เบอร์โทรศัพท์เพื่อยืนยันตัวตนและป้องกันการรับสิทธิ์ซ้ำ ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล')),
         ),
         err,
         btn,
@@ -525,21 +576,22 @@ function otpView(phoneInput, r, change = false) {
     required: true,
   });
   const err = h('p', { class: 'err' });
-  const btn = h('button', { class: 'btn', type: 'submit' }, 'ยืนยัน');
+  const btn = h('button', { class: 'btn', type: 'submit' }, t('ยืนยัน'));
   const sentText = (x, again) =>
-    `ส่งรหัส${again ? 'ใหม่' : ''}ไปที่ ${x.sentTo} แล้ว` + (x.ref ? ` (Ref: ${x.ref})` : '');
-  const sentTo = h('p', { class: 'muted' }, r.sentTo ? sentText(r) : 'กรอกรหัสล่าสุดที่ได้รับทาง SMS');
+    t(again ? 'ส่งรหัสใหม่ไปที่ {to} แล้ว' : 'ส่งรหัสไปที่ {to} แล้ว', { to: x.sentTo }) + (x.ref ? ` (Ref: ${x.ref})` : '');
+  const sentTo = h('p', { class: 'muted' }, r.sentTo ? sentText(r) : t('กรอกรหัสล่าสุดที่ได้รับทาง SMS'));
   const resend = h('button', { class: 'link', type: 'button', disabled: true });
 
   let left = r.resendIn ?? 60;
+  state.again = () => otpView(phoneInput, { ...r, resendIn: left }, change);
   const tick = () => {
     if (left > 0) {
       resend.disabled = true;
-      resend.textContent = `ขอรหัสใหม่ได้ใน ${left} วินาที`;
+      resend.textContent = t('ขอรหัสใหม่ได้ใน {n} วินาที', { n: left });
       left -= 1;
     } else {
       resend.disabled = false;
-      resend.textContent = 'ขอรหัสใหม่';
+      resend.textContent = t('ขอรหัสใหม่');
     }
   };
 
@@ -563,7 +615,7 @@ function otpView(phoneInput, r, change = false) {
     const code = input.value.replace(/\D/g, '');
     if (!code) return;
     err.textContent = '';
-    busy(btn, true, 'กำลังตรวจสอบ…');
+    busy(btn, true, t('กำลังตรวจสอบ…'));
     try {
       setSession(await api('/phone/verify', { method: 'POST', body: { code } }));
       change ? homeView() : route();
@@ -571,18 +623,18 @@ function otpView(phoneInput, r, change = false) {
       busy(btn, false);
       err.textContent =
         x.code === 'otp_wrong' && x.extra?.triesLeft != null
-          ? `${x.message} (เหลือ ${x.extra.triesLeft} ครั้ง)`
+          ? `${x.message} (${t('เหลือ {n} ครั้ง', { n: x.extra.triesLeft })})`
           : x.message;
       input.select();
     }
   }
 
   render(
-    topbar({ label: 'เปลี่ยนเบอร์', fn: () => phoneView(phoneInput, change) }),
+    topbar({ label: t('เปลี่ยนเบอร์'), fn: () => phoneView(phoneInput, change) }),
     h(
       'form',
       { class: 'card stack', onsubmit: submit, novalidate: true },
-      h('div', null, h('h1', null, 'กรอกรหัส OTP'), sentTo),
+      h('div', null, h('h1', null, t('กรอกรหัส OTP')), sentTo),
       input,
       err,
       btn,
@@ -595,11 +647,11 @@ function otpView(phoneInput, r, change = false) {
 }
 
 // Nothing for a coupon that works everywhere.
-const usableIn = (places) => (places?.length ? h('p', { class: 'small' }, `ใช้ได้ที่ ${places.join(', ')}`) : null);
+const usableIn = (places) => (places?.length ? h('p', { class: 'small' }, t('ใช้ได้ที่ {places}', { places: places.map((p) => t(p)).join(t(', ')) })) : null);
 
 // Seats left, with a meter.
 const seatsLeft = (remaining, capacity) => [
-  h('div', { class: 'row' }, h('strong', null, `เหลือ ${fmtNum(remaining)} สิทธิ์`), h('span', { class: 'muted small' }, `จาก ${fmtNum(capacity)}`)),
+  h('div', { class: 'row' }, h('strong', null, t('เหลือ {n} สิทธิ์', { n: fmtNum(remaining) })), h('span', { class: 'muted small' }, t('จาก {n}', { n: fmtNum(capacity) }))),
   h('div', { class: 'meter' }, h('span', { style: `width:${capacity ? Math.min(100, ((capacity - remaining) / capacity) * 100) : 0}%` })),
 ];
 
@@ -609,11 +661,12 @@ const branchName = (c, st) => c.branches?.find((b) => b.id === st.branch)?.name;
 // coupon, with the seats as they are now, to choose another.
 function branchFull(c, name) {
   state.branch = '';
-  state.branchNote = { campaignId: c.id, text: `สาขา${name || 'ที่เลือก'}เต็มแล้ว เลือกสาขาอื่นได้` };
+  state.branchNote = { campaignId: c.id, text: t('สาขา{name}เต็มแล้ว เลือกสาขาอื่นได้', { name: name || t('ที่เลือก') }) };
   campaignView();
 }
 
 async function campaignView() {
+  state.again = campaignView; // also from the queue and the result: it leads back to them
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
   let c;
   try {
@@ -634,16 +687,16 @@ async function campaignView() {
   const countdown = h('div', { class: 'countdown' });
 
   const pills = {
-    upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
-    open: h('span', { class: 'pill' }, 'เปิดรับสิทธิ์'),
-    full: h('span', { class: 'pill off' }, 'เต็มแล้ว'),
-    closed: h('span', { class: 'pill off' }, 'ปิดแล้ว'),
+    upcoming: h('span', { class: 'pill warn' }, t('เร็วๆ นี้')),
+    open: h('span', { class: 'pill' }, t('เปิดรับสิทธิ์')),
+    full: h('span', { class: 'pill off' }, t('เต็มแล้ว')),
+    closed: h('span', { class: 'pill off' }, t('ปิดแล้ว')),
   };
   btn.textContent = {
-    upcoming: 'ยังไม่เปิดรับสิทธิ์',
-    open: 'รับสิทธิ์',
-    full: 'สิทธิ์เต็มแล้ว',
-    closed: 'ปิดรับสิทธิ์แล้ว',
+    upcoming: t('ยังไม่เปิดรับสิทธิ์'),
+    open: t('รับสิทธิ์'),
+    full: t('สิทธิ์เต็มแล้ว'),
+    closed: t('ปิดรับสิทธิ์แล้ว'),
   }[c.phase];
 
   // Seats per branch: choose one first; only that branch's seats are shown.
@@ -652,7 +705,7 @@ async function campaignView() {
   const seats = h('div', { class: 'stack seats' });
   const ready = () => {
     btn.disabled = !opened;
-    if (opened) btn.textContent = c.byBranch && !branch ? 'เลือกสาขาเพื่อรับสิทธิ์' : 'รับสิทธิ์';
+    if (opened) btn.textContent = c.byBranch && !branch ? t('เลือกสาขาเพื่อรับสิทธิ์') : t('รับสิทธิ์');
   };
   const choose = (b) => {
     branch = b;
@@ -668,7 +721,7 @@ async function campaignView() {
     picker = h(
       'fieldset',
       { class: 'branches' },
-      h('legend', null, 'เลือกสาขาที่จะใช้คูปอง'),
+      h('legend', null, t('เลือกสาขาที่จะใช้คูปอง')),
       c.branches.map((b) => {
         const radio = h('input', { type: 'radio', name: 'branch', value: b.id, disabled: b.remaining <= 0, onchange: () => choose(b) });
         radio.checked = b === first;
@@ -676,11 +729,11 @@ async function campaignView() {
           'label',
           { class: b.remaining > 0 ? 'branch' : 'branch off' },
           radio,
-          h('span', { class: 'where' }, h('strong', null, `สาขา${b.name}`), b.place !== b.name ? h('span', { class: 'muted small' }, b.place) : null),
-          h('span', { class: 'left' }, b.remaining > 0 ? `เหลือ ${fmtNum(b.remaining)}` : 'เต็มแล้ว'),
+          h('span', { class: 'where' }, h('strong', null, t('สาขา{name}', { name: b.name })), b.place !== b.name ? h('span', { class: 'muted small' }, b.place) : null),
+          h('span', { class: 'left' }, b.remaining > 0 ? t('เหลือ {n}', { n: fmtNum(b.remaining) }) : t('เต็มแล้ว')),
         );
       }),
-      h('p', { class: 'muted small' }, 'คูปองใช้ได้เฉพาะสาขาที่เลือก เปลี่ยนสาขาภายหลังไม่ได้'),
+      h('p', { class: 'muted small' }, t('คูปองใช้ได้เฉพาะสาขาที่เลือก เปลี่ยนสาขาภายหลังไม่ได้')),
     );
     if (first) choose(first);
   } else seats.append(...seatsLeft(c.remaining, c.capacity));
@@ -697,7 +750,7 @@ async function campaignView() {
       picker.querySelector('input:enabled')?.focus({ preventScroll: true });
       return;
     }
-    busy(btn, true, c.claimMode === 'instant' ? 'กำลังรับสิทธิ์…' : 'กำลังเข้าคิว…');
+    busy(btn, true, c.claimMode === 'instant' ? t('กำลังรับสิทธิ์…') : t('กำลังเข้าคิว…'));
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
       if (st.status === 'branch_full') return branchFull(c, picked?.name);
@@ -717,12 +770,12 @@ async function campaignView() {
   const opensAt = Date.parse(c.opensAt);
   const opening =
     c.phase === 'upcoming'
-      ? h('div', { class: 'stack' }, h('p', { class: 'muted', style: 'text-align:center' }, 'เปิดรับสิทธิ์ใน'), countdown)
+      ? h('div', { class: 'stack' }, h('p', { class: 'muted', style: 'text-align:center' }, t('เปิดรับสิทธิ์ใน')), countdown)
       : null;
   const tick = () => {
     const ms = opensAt - serverNow();
     if (ms > 0) return void (countdown.textContent = fmtCountdown(ms));
-    opening.replaceChildren(h('p', { class: 'muted', style: 'text-align:center' }, 'เปิดรับสิทธิ์แล้ว'));
+    opening.replaceChildren(h('p', { class: 'muted', style: 'text-align:center' }, t('เปิดรับสิทธิ์แล้ว')));
     opened = true;
     ready();
     timers.forEach((t) => clearTimeout(t));
@@ -743,11 +796,11 @@ async function campaignView() {
       note,
       picker,
       c.byBranch ? seats : null,
-      c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => `สาขา${b.name}`) : c.provinces),
-      h('p', { class: 'muted small' }, `เปิด ${fmtDate(c.opensAt)} · ปิด ${fmtDate(c.closesAt)}`),
-      c.description ? h('div', { class: 'details' }, h('h2', null, 'รายละเอียด'), longText(c.description, 'muted')) : null,
+      c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => t('สาขา{name}', { name: b.name })) : c.provinces),
+      h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
+      c.description ? h('div', { class: 'details' }, h('h2', null, t('รายละเอียด')), longText(c.description, 'muted')) : null,
     ),
-    h('p', { class: 'muted small', style: 'text-align:center' }, 'ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์'),
+    h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
     bottomNav(null, h('div', { class: 'claim-bar' }, err, btn)),
   );
   if (opening) {
@@ -764,10 +817,10 @@ function queueView(c, st) {
   const update = (s) => {
     const before = Math.max(s.queueNo - s.processed - 1, 0);
     ahead.textContent = c.byBranch
-      ? 'กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด'
+      ? t('กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด')
       : before > 0
-        ? `มีคิวก่อนหน้าคุณอีก ${fmtNum(before)} คิว`
-        : 'ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…';
+        ? t('มีคิวก่อนหน้าคุณอีก {n} คิว', { n: fmtNum(before) })
+        : t('ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…');
     bar.style.width = `${Math.min(100, (s.processed / Math.max(s.queueNo, 1)) * 100)}%`;
   };
 
@@ -780,11 +833,11 @@ function queueView(c, st) {
         'div',
         { class: 'card stack', style: 'width:100%' },
         h('p', { class: 'muted' }, c.title),
-        branchName(c, st) ? h('p', { class: 'muted' }, `สาขา${branchName(c, st)}`) : null,
-        c.byBranch ? h('p', null, 'อยู่ในคิวแล้ว') : [h('p', null, 'คิวของคุณ'), h('div', { class: 'big-number' }, fmtNum(st.queueNo))],
+        branchName(c, st) ? h('p', { class: 'muted' }, t('สาขา{name}', { name: branchName(c, st) })) : null,
+        c.byBranch ? h('p', null, t('อยู่ในคิวแล้ว')) : [h('p', null, t('คิวของคุณ')), h('div', { class: 'big-number' }, fmtNum(st.queueNo))],
         h('div', { class: 'meter' }, bar),
         ahead,
-        h('p', { class: 'small muted pulse' }, 'กรุณาอย่าปิดหน้านี้ ระบบกำลังจัดสรรสิทธิ์ตามลำดับคิว'),
+        h('p', { class: 'small muted pulse' }, t('กรุณาอย่าปิดหน้านี้ ระบบกำลังจัดสรรสิทธิ์ตามลำดับคิว')),
       ),
     ),
   );
@@ -820,11 +873,11 @@ function claimedFromSearch(c, st) {
 function resultView(c, st) {
   const granted = st.status === 'granted';
   const close = LIFF_ID && liff.isInClient()
-    ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, 'ปิดหน้านี้')
+    ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, t('ปิดหน้านี้'))
     : null;
   const ask =
     granted && !state.user.province
-      ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, 'บอกจังหวัดของคุณ (ไม่บังคับ)')
+      ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, t('บอกจังหวัดของคุณ (ไม่บังคับ)'))
       : null;
   render(
     // Opened from a page of the app: back to it, for the next coupon.
@@ -836,14 +889,14 @@ function resultView(c, st) {
         'div',
         { class: 'card stack', style: 'width:100%' },
         h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, icon(granted ? 'check' : 'cross')),
-        h('h1', null, granted ? 'รับสิทธิ์สำเร็จ' : st.status === 'full' ? 'สิทธิ์เต็มแล้ว' : 'ไม่สามารถรับสิทธิ์ได้'),
+        h('h1', null, granted ? t('รับสิทธิ์สำเร็จ') : st.status === 'full' ? t('สิทธิ์เต็มแล้ว') : t('ไม่สามารถรับสิทธิ์ได้')),
         h('p', { class: 'muted' }, c.title),
-        granted && branchName(c, st) ? h('p', null, h('strong', null, `ใช้ได้ที่สาขา${branchName(c, st)}`)) : null,
-        granted && st.queueNo && !c.byBranch ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
+        granted && branchName(c, st) ? h('p', null, h('strong', null, t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }))) : null,
+        granted && st.queueNo && !c.byBranch ? h('p', null, t('คิวที่ {n}', { n: fmtNum(st.queueNo) })) : null,
         granted
-          ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน')
-          : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้'),
-        h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, 'ดูสิทธิ์ของฉัน'),
+          ? h('p', { class: 'notice' }, t('สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน'))
+          : h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้')),
+        h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, t('ดูสิทธิ์ของฉัน')),
         ask,
         close,
       ),
@@ -852,12 +905,13 @@ function resultView(c, st) {
 }
 
 const couponPill = {
-  ready: () => h('span', { class: 'pill' }, 'พร้อมใช้'),
-  used: () => h('span', { class: 'pill off' }, 'ใช้แล้ว'),
-  expired: () => h('span', { class: 'pill off' }, 'หมดอายุ'),
+  ready: () => h('span', { class: 'pill' }, t('พร้อมใช้')),
+  used: () => h('span', { class: 'pill off' }, t('ใช้แล้ว')),
+  expired: () => h('span', { class: 'pill off' }, t('หมดอายุ')),
 };
 
 async function walletView() {
+  state.again = walletView;
   const alive = render(topbar(campaignLink()), spinner(), bottomNav('wallet'));
   let items;
   try {
@@ -876,10 +930,10 @@ async function walletView() {
         const img = safeImage(it.imageUrl);
         const sub =
           it.state === 'used'
-            ? `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`
+            ? t('ใช้เมื่อ {date}', { date: fmtDate(it.redeemedAt) })
             : it.state === 'expired'
-              ? `หมดอายุ ${fmtDate(it.expiresAt)}`
-              : `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`;
+              ? t('หมดอายุ {date}', { date: fmtDate(it.expiresAt) })
+              : t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) });
         return h(
           'button',
           { class: `ticket ${it.state}`, type: 'button', onclick: () => couponView(it) },
@@ -894,20 +948,20 @@ async function walletView() {
           couponPill[it.state](),
         );
       })
-    : [h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('ticket')), h('p', null, 'ยังไม่มีสิทธิ์'), h('p', { class: 'small' }, 'สิทธิ์ที่รับได้จะแสดงที่นี่'))];
+    : [h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('ticket')), h('p', null, t('ยังไม่มีสิทธิ์')), h('p', { class: 'small' }, t('สิทธิ์ที่รับได้จะแสดงที่นี่')))];
 
-  render(topbar(campaignLink()), h('h1', null, 'สิทธิ์ของฉัน'), ...list, bottomNav('wallet'));
+  render(topbar(campaignLink()), h('h1', null, t('สิทธิ์ของฉัน')), ...list, bottomNav('wallet'));
 }
 
 function fmtAgo(iso) {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  if (min < 1) return 'เมื่อสักครู่';
-  if (min < 60) return `${min} นาทีที่แล้ว`;
-  if (min < 1440) return `${Math.floor(min / 60)} ชั่วโมงที่แล้ว`;
-  return `${Math.floor(min / 1440)} วันที่แล้ว`;
+  if (min < 1) return t('เมื่อสักครู่');
+  if (min < 60) return t('{n} นาทีที่แล้ว', { n: min });
+  if (min < 1440) return t('{n} ชั่วโมงที่แล้ว', { n: Math.floor(min / 60) });
+  return t('{n} วันที่แล้ว', { n: Math.floor(min / 1440) });
 }
 const fmtClock = () =>
-  new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
+  new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
 
 // ---------------------------------------------------------------------------
 // Coupon code: QR, barcode (Code 128) and text the customer can copy. All
@@ -989,10 +1043,10 @@ function codeCard(code, display = 'all', source = 'random') {
   }
 
   const copied = h('span', { class: 'copied', 'aria-live': 'polite' });
-  const copy = h('button', { class: 'btn secondary copy', type: 'button' }, 'คัดลอก');
+  const copy = h('button', { class: 'btn secondary copy', type: 'button' }, t('คัดลอก'));
   copy.onclick = async () => {
     const ok = await copyText(code);
-    copied.textContent = ok ? 'คัดลอกแล้ว' : 'คัดลอกไม่ได้ กดค้างที่รหัสเพื่อคัดลอก';
+    copied.textContent = ok ? t('คัดลอกแล้ว') : t('คัดลอกไม่ได้ กดค้างที่รหัสเพื่อคัดลอก');
     later(2000, () => (copied.textContent = ''));
   };
 
@@ -1002,36 +1056,54 @@ function codeCard(code, display = 'all', source = 'random') {
     { class: 'card stack code-card' },
     kinds.length > 1 ? tabs : null,
     kinds.length ? visual : null,
-    h('div', { class: 'muted small' }, 'รหัสคูปอง'),
+    h('div', { class: 'muted small' }, t('รหัสคูปอง')),
     h('div', { class: 'code-row' }, h('span', { class: 'code-text' }, groupCode(code, source)), copy),
     copied,
   );
 }
 
+// The coupon in the language chosen meanwhile.
+async function couponAgain(it) {
+  const alive = render(topbar(null), spinner());
+  try {
+    const now = (await api('/me/claims')).find((x) => x.campaignId === it.campaignId);
+    if (alive()) now ? couponView(now) : walletView();
+  } catch (x) {
+    if (alive()) errorView(x);
+  }
+}
+
+// The coupon's name, and in Thai for the staff when it is a translation.
+const couponTitle = (it, style) => [
+  h('h1', { style }, it.title),
+  it.titleThai ? h('p', { class: 'muted small', lang: 'th' }, it.titleThai) : null,
+];
+
 // One coupon. Ready: staff confirm with the shop's code. Used: a stamp with
 // the time it was used and a running clock, so staff can tell it from a screenshot.
 async function couponView(it) {
+  state.again = () => couponAgain(it);
   const img = safeImage(it.imageUrl);
-  const claimed = h('p', { class: 'muted small' }, `${it.byBranch ? '' : `คิวที่ ${fmtNum(it.queueNo)} · `}รับเมื่อ ${fmtDate(it.claimedAt)}`);
+  const claimed = h('p', { class: 'muted small' }, `${it.byBranch ? '' : `${t('คิวที่ {n}', { n: fmtNum(it.queueNo) })} · `}${t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) })}`);
   const head = [
     framed(img, 'hero'),
     h(
       'section',
       { class: 'card stack' },
-      h('div', null, couponPill[it.state](), h('h1', { style: 'margin-top:8px' }, it.title)),
+      h('div', null, couponPill[it.state](), couponTitle(it, 'margin-top:8px')),
       h('p', { class: 'muted' }, it.shopName),
       usableIn(it.places),
       claimed,
     ),
   ];
-  const back = { label: '‹ สิทธิ์ของฉัน', fn: walletView };
+  const back = { label: t('‹ สิทธิ์ของฉัน'), fn: walletView };
 
   if (it.state === 'used') {
     const ago = h('p', { class: 'muted' }, fmtAgo(it.redeemedAt));
     const clock = h('p', { class: 'clock' });
     const tick = () => {
       ago.textContent = fmtAgo(it.redeemedAt);
-      clock.textContent = `เวลาขณะนี้ ${fmtClock()}`;
+      clock.textContent = t('เวลาขณะนี้ {time}', { time: fmtClock() });
     };
     render(
       topbar(back),
@@ -1039,11 +1111,12 @@ async function couponView(it) {
       h(
         'section',
         { class: 'card stack', style: 'text-align:center' },
-        h('div', { class: 'stamp' }, h('span', null, 'ใช้แล้ว')),
-        h('p', null, h('strong', null, `ใช้เมื่อ ${fmtDate(it.redeemedAt)}`)),
+        h('div', { class: 'stamp' }, h('span', null, t('ใช้แล้ว'))),
+        lang() === 'th' ? null : h('p', { lang: 'th' }, h('strong', null, STAFF.used)),
+        h('p', null, h('strong', null, t('ใช้เมื่อ {date}', { date: fmtDate(it.redeemedAt) }))),
         ago,
         clock,
-        it.code ? h('p', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
+        it.code ? h('p', { class: 'muted small' }, t('รหัสคูปอง {code}', { code: groupCode(it.code, it.codeMode) })) : null,
       ),
     );
     tick();
@@ -1055,30 +1128,30 @@ async function couponView(it) {
     render(
       topbar(back),
       ...head,
-      h('p', { class: 'notice' }, `สิทธิ์นี้หมดอายุเมื่อ ${fmtDate(it.expiresAt)}`),
+      h('p', { class: 'notice' }, t('สิทธิ์นี้หมดอายุเมื่อ {date}', { date: fmtDate(it.expiresAt) })),
     );
     return;
   }
 
   // At the shop the code comes first, on the first screen; the text to read
   // is under it.
-  const open = h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, 'ให้พนักงานกดยืนยันการใช้สิทธิ์');
+  const open = h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
   const details = h(
     'section',
     { class: 'card stack' },
-    h('h2', null, 'รายละเอียด'),
-    h('div', null, h('h1', { style: 'margin:0' }, it.title), h('p', { class: 'muted' }, it.shopName)),
+    h('h2', null, t('รายละเอียด')),
+    h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
     usableIn(it.places),
     claimed,
   );
   const card = it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
-  card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`)));
+  card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) }))));
   const alive = render(
     topbar(back),
     framed(img, 'hero low'),
     card,
     details,
-    h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
+    h('p', { class: 'notice' }, t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
     open,
   );
   // Not in the list of coupons (it can be long). Kept for coming back here;
@@ -1095,8 +1168,11 @@ async function couponView(it) {
 
 // Staff confirm on its own screen: one code, which also says where (the server
 // knows whose it is). Only that form, at the top, so
-// the keyboard never covers it and nothing has to scroll.
+// the keyboard never covers it and nothing has to scroll. Staff use it, so it
+// is in Thai whatever language the customer reads.
+const STAFF = { used: 'ใช้แล้ว' };
 function staffView(it) {
+  state.again = () => couponAgain(it);
   const input = h('input', {
     type: 'text',
     class: 'redeem',
@@ -1112,12 +1188,13 @@ function staffView(it) {
   const form = h(
     'form',
     { class: 'card stack staff', novalidate: true },
+    lang() === 'th' ? null : h('p', { class: 'notice', lang: lang() }, t('ยื่นโทรศัพท์ให้พนักงานกรอกรหัสยืนยัน')),
     h('h2', null, 'สำหรับพนักงาน'),
     h(
       'div',
       { class: 'staff-coupon' },
-      h('strong', null, it.title),
-      h('span', { class: 'muted small' }, it.shopName),
+      h('strong', null, it.titleThai || it.title),
+      h('span', { class: 'muted small' }, it.shopThai || it.shopName),
       usableIn(it.places),
       it.code ? h('span', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
     ),
@@ -1139,12 +1216,12 @@ function staffView(it) {
       couponView(done);
     } catch (x) {
       busy(confirm, false);
-      err.textContent = x.message;
+      err.textContent = x.thai ?? x.message;
       input.select();
     }
   };
 
-  render(topbar({ label: '‹ กลับไปที่คูปอง', fn: () => couponView(it) }), form);
+  render(topbar({ label: t('‹ กลับไปที่คูปอง'), fn: () => couponView(it) }), form);
   input.focus(); // still inside the tap, so the keyboard opens on iOS too
 }
 
@@ -1210,13 +1287,13 @@ function bottomNav(active, above) {
       h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
       h('span', null, label),
     );
-  const near = item('near', icon('pin'), 'ใกล้ฉัน', () => nearView());
+  const near = item('near', icon('pin'), t('ใกล้ฉัน'), () => nearView());
   near.classList.add('nav-near');
   near.hidden = !nearShown();
-  const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), 'หน้าแรก', homeView),
-    item('search', icon('search'), 'ค้นหา', searchView),
+  const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), t('หน้าแรก'), homeView),
+    item('search', icon('search'), t('ค้นหา'), searchView),
     near,
-    item('wallet', icon('ticket'), 'สิทธิ์ของฉัน', walletView),
+    item('wallet', icon('ticket'), t('สิทธิ์ของฉัน'), walletView),
   );
   app.classList.toggle('has-dock', !!above);
   return [h('div', { class: 'nav-space' }), above ? h('div', { class: 'dock' }, above, nav) : nav];
@@ -1271,7 +1348,7 @@ function bannerCarousel(banners) {
 }
 
 // Seats per branch: the total would mislead, so the card gives no number.
-const cardSeats = (c) => (c.byBranch ? 'เลือกสาขา' : `เหลือ ${fmtNum(c.remaining)}`);
+const cardSeats = (c) => (c.byBranch ? t('เลือกสาขา') : t('เหลือ {n}', { n: fmtNum(c.remaining) }));
 
 const shelfTap = (shelf) => !isDefaultShelf(shelf.id) && homeTap('shelf', shelf.id);
 
@@ -1280,14 +1357,14 @@ const shelfTap = (shelf) => !isDefaultShelf(shelf.id) && homeTap('shelf', shelf.
 function homeCard(c, open, rank = 0, where = '') {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
-    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
+    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' ', t('รับแล้ว'))
     : {
-        upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
+        upcoming: h('span', { class: 'pill warn' }, t('เร็วๆ นี้')),
         open: h('span', { class: 'pill' }, cardSeats(c)),
-        full: h('span', { class: 'pill off' }, 'เต็มแล้ว'),
-        closed: h('span', { class: 'pill off' }, 'ปิดแล้ว'),
+        full: h('span', { class: 'pill off' }, t('เต็มแล้ว')),
+        closed: h('span', { class: 'pill off' }, t('ปิดแล้ว')),
       }[c.phase];
-  const when = c.phase === 'upcoming' ? `เปิด ${fmtDate(c.opensAt)}` : `ถึง ${fmtDate(c.closesAt)}`;
+  const when = c.phase === 'upcoming' ? t('เปิด {date}', { date: fmtDate(c.opensAt) }) : t('ถึง {date}', { date: fmtDate(c.closesAt) });
   return h(
     'button',
     {
@@ -1304,7 +1381,7 @@ function homeCard(c, open, rank = 0, where = '') {
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
       where ? h('div', { class: 'small at' }, icon('pin', 'plain'), h('span', null, where)) : null,
-      h('div', { class: 'muted small one' }, when),
+      h('div', { class: 'muted small' }, when),
     ),
   );
 }
@@ -1326,8 +1403,8 @@ const seriesCard = (g, shelf) =>
     h(
       'div',
       { class: 'body' },
-      h('div', { class: 'title' }, g.name),
-      h('div', { class: 'muted small' }, `${fmtNum(g.coupons)} คูปอง`),
+      h('div', { class: 'title' }, t(g.title)),
+      h('div', { class: 'muted small' }, t('{n} คูปอง', { n: fmtNum(g.coupons) })),
     ),
   );
 
@@ -1345,7 +1422,7 @@ const categoryCard = (c, shelf) =>
       },
     },
     h('span', { class: 'category-icon' }, icon(c.id)),
-    h('span', null, searchCategories.find(([id]) => id === c.id)[1]),
+    h('span', null, t(searchCategories.find(([id]) => id === c.id)[1])),
   );
 
 function shelfBody(s) {
@@ -1395,7 +1472,7 @@ function distanceKm(a, b) {
   const x = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x));
 }
-const fmtKm = (km) => (km < 0.1 ? 'ไม่เกิน 100 ม.' : km < 1 ? `${Math.round(km * 10) * 100} ม.` : `${fmtNum(km < 10 ? Math.round(km * 10) / 10 : Math.round(km))} กม.`);
+const fmtKm = (km) => (km < 0.1 ? t('ไม่เกิน 100 ม.') : km < 1 ? t('{n} ม.', { n: Math.round(km * 10) * 100 }) : t('{n} กม.', { n: fmtNum(km < 10 ? Math.round(km * 10) / 10 : Math.round(km)) }));
 
 const whereOf = (p) => (p.km < Infinity ? `${p.name} · ${fmtKm(p.km)}` : p.name);
 
@@ -1454,6 +1531,7 @@ function refuseNear() {
 
 // failed: what locate() just threw.
 async function nearView(failed = null) {
+  state.again = () => nearView(failed);
   state.fromHome = false;
   state.fromSearch = false;
   state.fromList = null;
@@ -1466,7 +1544,7 @@ async function nearView(failed = null) {
     if (!alive()) return;
     if (state.position && Date.now() - state.position.at > POSITION_MS) state.position = null;
     if (near && navigator.geolocation && !failed && !state.position && nearAnswer() === '1') {
-      alive = render(topbar(null), h('div', { class: 'center' }, h('div', { class: 'stack' }, h('div', { class: 'spinner', style: 'margin:0 auto' }), h('p', { class: 'muted', role: 'status' }, 'กำลังหาตำแหน่งของคุณ…'))), bottomNav('near'));
+      alive = render(topbar(null), h('div', { class: 'center' }, h('div', { class: 'stack' }, h('div', { class: 'spinner', style: 'margin:0 auto' }), h('p', { class: 'muted', role: 'status' }, t('กำลังหาตำแหน่งของคุณ…')))), bottomNav('near'));
       await locate().catch((x) => (failed = x));
     }
   } catch (x) {
@@ -1510,7 +1588,7 @@ async function nearView(failed = null) {
       class: cls,
       type: 'button',
       onclick: async () => {
-        busy(b, true, 'กำลังหาตำแหน่ง…');
+        busy(b, true, t('กำลังหาตำแหน่ง…'));
         const x = await locate().then(() => null, (e) => e);
         if (alive()) nearView(x);
       },
@@ -1527,18 +1605,18 @@ async function nearView(failed = null) {
     h(
       'button',
       { class: 'place', type: 'button', onclick: go },
-      h('span', { class: 'where' }, h('strong', null, p.name), h('span', { class: 'muted small' }, `${p.province} · ${fmtNum(p.coupons)} คูปอง`)),
-      h('span', { class: 'muted small' }, p.km < Infinity ? `${rough ? 'ราว ' : ''}${fmtKm(p.km)}` : '›'),
+      h('span', { class: 'where' }, h('strong', null, p.name), h('span', { class: 'muted small' }, `${t(p.province)} · ${t('{n} คูปอง', { n: fmtNum(p.coupons) })}`)),
+      h('span', { class: 'muted small' }, p.km < Infinity ? rough ? t('ราว {distance}', { distance: fmtKm(p.km) }) : fmtKm(p.km) : '›'),
     );
   const home = (label) => h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, label);
   const list = h('div', { class: 'places' });
   const show = (q = '') => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = rest.filter((p) => words.every((w) => `${p.name} ${p.province}`.toLowerCase().includes(w)));
+    const found = rest.filter((p) => words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
     list.replaceChildren(
-      ...found.slice(0, 30).map((p) => placeRow(p, () => listView({ place: p.id, source: 'near', where: at(p) }))),
+      ...found.slice(0, 30).map((p) => placeRow(p, () => listView({ place: p.id, source: 'near', km: rough ? Infinity : p.km }))),
     );
-    if (!found.length) list.append(h('p', { class: 'muted' }, 'ไม่พบสถานที่นี้'));
+    if (!found.length) list.append(h('p', { class: 'muted' }, t('ไม่พบสถานที่นี้')));
   };
   show();
 
@@ -1548,8 +1626,8 @@ async function nearView(failed = null) {
       'div',
       { class: 'empty' },
       h('div', { class: 'empty-icon' }, icon('pin')),
-      h('p', null, near ? 'เครื่องนี้หาตำแหน่งไม่ได้' : 'ยังไม่มีคูปองใกล้ฉันตอนนี้'),
-      home('ดูคูปองทั้งหมด'),
+      h('p', null, near ? t('เครื่องนี้หาตำแหน่งไม่ได้') : t('ยังไม่มีคูปองใกล้ฉันตอนนี้')),
+      home(t('ดูคูปองทั้งหมด')),
     );
   else if (pos)
     main = [
@@ -1561,7 +1639,7 @@ async function nearView(failed = null) {
             'div',
             { class: 'here' },
             h('span', { class: 'here-icon' }, icon('pin')),
-            h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, `${rough ? '' : `ห่างจากคุณ ${fmtKm(p.km)} · `}${fmtNum(p.items.length)} คูปองที่ใช้ได้ที่นี่`)),
+            h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, `${rough ? '' : `${t('ห่างจากคุณ {distance}', { distance: fmtKm(p.km) })} · `}${t('{n} คูปองที่ใช้ได้ที่นี่', { n: fmtNum(p.items.length) })}`)),
           ),
           h('div', { class: 'result-grid' }, p.items.map((c) => homeCard(c, () => openFrom(c, { near: true, source: 'near' }), 0, at(p)))),
         ),
@@ -1570,49 +1648,49 @@ async function nearView(failed = null) {
         ? h(
             'section',
             { class: 'stack' },
-            h('div', null, h('h2', { style: 'margin:0' }, 'ตอนนี้คุณอยู่ที่ไหน'), h('p', { class: 'muted small' }, 'มือถือให้ตำแหน่งมาไม่ละเอียด แตะเลือกสถานที่ที่คุณอยู่')),
+            h('div', null, h('h2', { style: 'margin:0' }, t('ตอนนี้คุณอยู่ที่ไหน')), h('p', { class: 'muted small' }, t('มือถือให้ตำแหน่งมาไม่ละเอียด แตะเลือกสถานที่ที่คุณอยู่'))),
             h('div', { class: 'places' }, choices.map((p) => placeRow(p, () => choose(p.id)))),
           )
         : here.length
           ? null
-          : h('p', { class: 'notice' }, 'ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง'),
-      chosen && rough && possible.length > 1 ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => choose(null) }, 'ไม่ได้อยู่ที่นี่ เลือกใหม่')) : null,
-      failed ? h('p', { class: 'err', role: 'alert' }, 'อัปเดตตำแหน่งไม่สำเร็จ ยังใช้ตำแหน่งเดิมอยู่') : null,
-      h('div', null, find('อัปเดตตำแหน่ง', 'link')),
+          : h('p', { class: 'notice' }, t('ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง')),
+      chosen && rough && possible.length > 1 ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => choose(null) }, t('ไม่ได้อยู่ที่นี่ เลือกใหม่'))) : null,
+      failed ? h('p', { class: 'err', role: 'alert' }, t('อัปเดตตำแหน่งไม่สำเร็จ ยังใช้ตำแหน่งเดิมอยู่')) : null,
+      h('div', null, find(t('อัปเดตตำแหน่ง'), 'link')),
     ];
   else if (lost)
-    main = h('section', { class: 'card stack' }, h('p', { role: 'alert' }, 'หาตำแหน่งไม่สำเร็จ ลองอีกครั้ง หรือเลือกสถานที่ด้านล่าง'), find('ลองอีกครั้ง', 'btn'));
+    main = h('section', { class: 'card stack' }, h('p', { role: 'alert' }, t('หาตำแหน่งไม่สำเร็จ ลองอีกครั้ง หรือเลือกสถานที่ด้านล่าง')), find(t('ลองอีกครั้ง'), 'btn'));
   else if (failed)
     main = h(
       'section',
       { class: 'card stack' },
-      h('p', { role: 'alert' }, 'ยังไม่ได้อนุญาตให้ใช้ตำแหน่ง เราจึงซ่อนเมนูใกล้ฉันไว้'),
-      h('p', { class: 'muted small' }, 'ถ้าอยากใช้ เปิดสิทธิ์ตำแหน่งของแอป LINE ในการตั้งค่ามือถือ แล้วกดลองอีกครั้ง หรือเปิดภายหลังได้ที่ปุ่มตั้งค่ามุมขวาบน'),
-      home('ไปหน้าแรก'),
-      find('ลองอีกครั้ง', 'link'),
+      h('p', { role: 'alert' }, t('ยังไม่ได้อนุญาตให้ใช้ตำแหน่ง เราจึงซ่อนเมนูใกล้ฉันไว้')),
+      h('p', { class: 'muted small' }, t('ถ้าอยากใช้ เปิดสิทธิ์ตำแหน่งของแอป LINE ในการตั้งค่ามือถือ แล้วกดลองอีกครั้ง หรือเปิดภายหลังได้ที่ปุ่มตั้งค่ามุมขวาบน')),
+      home(t('ไปหน้าแรก')),
+      find(t('ลองอีกครั้ง'), 'link'),
     );
   else
     main = h(
       'section',
       { class: 'card stack' },
-      h('p', null, 'ดูคูปองที่ใช้ได้ในห้าง ย่าน หรือร้านที่คุณอยู่ตอนนี้'),
-      find('ใช้ตำแหน่งของฉัน', 'btn'),
-      h('button', { class: 'btn secondary', type: 'button', onclick: refuseNear }, 'ไม่ใช้ตำแหน่ง'),
-      h('p', { class: 'muted small' }, 'มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ ถ้าไม่ใช้ตำแหน่ง เมนูนี้จะถูกซ่อน เปิดใหม่ได้ที่ปุ่มตั้งค่า'),
+      h('p', null, t('ดูคูปองที่ใช้ได้ในห้าง ย่าน หรือร้านที่คุณอยู่ตอนนี้')),
+      find(t('ใช้ตำแหน่งของฉัน'), 'btn'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: refuseNear }, t('ไม่ใช้ตำแหน่ง')),
+      h('p', { class: 'muted small' }, t('มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ ถ้าไม่ใช้ตำแหน่ง เมนูนี้จะถูกซ่อน เปิดใหม่ได้ที่ปุ่มตั้งค่า')),
     );
 
   alive = render(
     topbar(null),
     near && safeImage(near.imageUrl) ? h('div', { class: 'list-cover' }, framed(near.imageUrl, 'wide', { decoding: 'async' })) : null,
-    h('h1', { style: 'margin:0' }, near?.name ?? 'คูปองใกล้ฉัน'),
+    h('h1', { style: 'margin:0' }, t(near?.name ?? 'คูปองใกล้ฉัน')),
     near?.description ? longText(near.description, '') : null,
     ...[main].flat(),
     rest.length
       ? h(
           'section',
           { class: 'stack' },
-          h('h2', { style: 'margin:0' }, here.length || ask ? 'สถานที่อื่น' : pos ? 'สถานที่ใกล้ที่สุด' : 'เลือกสถานที่'),
-          rest.length > 10 ? h('input', { type: 'text', 'aria-label': 'ค้นหาสถานที่', placeholder: 'ชื่อสถานที่หรือจังหวัด', oninput: (e) => show(e.target.value) }) : null,
+          h('h2', { style: 'margin:0' }, here.length || ask ? t('สถานที่อื่น') : pos ? t('สถานที่ใกล้ที่สุด') : t('เลือกสถานที่')),
+          rest.length > 10 ? h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('ชื่อสถานที่หรือจังหวัด'), oninput: (e) => show(e.target.value) }) : null,
           list,
         )
       : null,
@@ -1623,7 +1701,8 @@ async function nearView(failed = null) {
 // The coupons behind a banner, of a campaign or of a place: { banner: id },
 // { series: name } or { place: id }, and the source the claims are counted for.
 async function listView(list) {
-  const back = list.place ? { label: '‹ ใกล้ฉัน', fn: () => nearView() } : { label: '‹ หน้าแรก', fn: homeView };
+  state.again = () => listView(list);
+  const back = list.place ? { label: t('‹ ใกล้ฉัน'), fn: () => nearView() } : { label: t('‹ หน้าแรก'), fn: homeView };
   const alive = render(topbar(back), spinner(), bottomNav(null));
   const params = new URLSearchParams(list.banner ? { banner: list.banner } : list.place ? { place: list.place } : { series: list.series });
   let r;
@@ -1639,8 +1718,8 @@ async function listView(list) {
         'div',
         { class: 'empty' },
         h('div', { class: 'empty-icon' }, icon('gift')),
-        h('p', null, 'คูปองชุดนี้ปิดรับแล้ว'),
-        h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, 'ดูคูปองอื่น'),
+        h('p', null, t('คูปองชุดนี้ปิดรับแล้ว')),
+        h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, t('ดูคูปองอื่น')),
       ),
       bottomNav(null),
     );
@@ -1655,15 +1734,16 @@ async function listView(list) {
       'div',
       null,
       h('h1', null, r.title),
-      h('p', { class: 'muted small' }, `${fmtNum(r.items.length)} คูปอง`),
+      h('p', { class: 'muted small' }, t('{n} คูปอง', { n: fmtNum(r.items.length) })),
     ),
     r.description ? longText(r.description, '') : null,
-    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openFrom(c, list), 0, list.where))),
+    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openFrom(c, list), 0, list.place ? whereOf({ name: r.title, km: list.km }) : ''))),
     bottomNav(null),
   );
 }
 
 async function homeView() {
+  state.again = homeView;
   state.fromHome = false;
   state.fromList = null;
   const alive = render(topbar(null), spinner(), bottomNav('home'));
@@ -1686,7 +1766,7 @@ async function homeView() {
     const el = h(
       'section',
       { class: 'shelf' },
-      h('h2', null, s.title),
+      h('h2', null, t(s.title)), // the usual titles are in our own texts too
       shelfBody(s),
     );
     watchSeen(el, 'shelf', s.id);
@@ -1698,8 +1778,8 @@ async function homeView() {
           'div',
           { class: 'empty' },
           h('div', { class: 'empty-icon' }, icon('gift')),
-          h('p', null, 'ยังไม่มีคูปองตอนนี้'),
-          h('p', { class: 'small' }, 'แวะมาดูใหม่เร็วๆ นี้'),
+          h('p', null, t('ยังไม่มีคูปองตอนนี้')),
+          h('p', { class: 'small' }, t('แวะมาดูใหม่เร็วๆ นี้')),
         )
       : null;
 
@@ -1709,7 +1789,7 @@ async function homeView() {
     'button',
     { class: 'searchbar', type: 'button', onclick: () => searchView() },
     icon('search'),
-    h('span', null, 'ค้นหาคูปอง ร้าน หรือสิ่งที่อยากได้'),
+    h('span', null, t('ค้นหาคูปอง ร้าน หรือสิ่งที่อยากได้')),
   );
   render(topbar(null), searchBar, empty, ...shelves, bottomNav('home'));
   if (feed.banners.length) searchBar.after(bannerCarousel(feed.banners));
@@ -1748,14 +1828,17 @@ function rememberSearch(q) {
   }
 }
 
+// Most people search in Thai: those words are no help to someone who reads another language.
+const readable = (word) => lang() === 'th' || !isThai(word);
+
 function resultCard(c, q, searchId = '') {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
-    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
+    ? h('span', { class: 'pill' }, icon('check', 'plain'), ' ', t('รับแล้ว'))
     : c.phase === 'upcoming'
-      ? h('span', { class: 'pill warn' }, 'เร็วๆ นี้')
+      ? h('span', { class: 'pill warn' }, t('เร็วๆ นี้'))
       : h('span', { class: 'pill' }, cardSeats(c));
-  const when = c.phase === 'upcoming' ? `เปิด ${fmtDate(c.opensAt)}` : `ถึง ${fmtDate(c.closesAt)}`;
+  const when = c.phase === 'upcoming' ? t('เปิด {date}', { date: fmtDate(c.opensAt) }) : t('ถึง {date}', { date: fmtDate(c.closesAt) });
   return h(
     'button',
     {
@@ -1776,24 +1859,25 @@ function resultCard(c, q, searchId = '') {
       h('div', null, badge),
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
-      h('div', { class: 'muted small one' }, when),
+      h('div', { class: 'muted small' }, when),
     ),
   );
 }
 
 function searchView() {
+  state.again = searchView;
   state.fromHome = false;
   state.fromSearch = false;
   state.fromList = null;
   const input = h('input', {
     type: 'search',
     class: 'search-input',
-    placeholder: 'เช่น นวด, กาแฟ, อยากผ่อนคลายหลังเลิกงาน',
+    placeholder: t('เช่น นวด, กาแฟ, อยากผ่อนคลายหลังเลิกงาน'),
     value: state.search.q,
     maxLength: 100,
     autocomplete: 'off',
     enterKeyHint: 'search',
-    'aria-label': 'ค้นหา',
+    'aria-label': t('ค้นหา'),
   });
   const body = h('div', { class: 'stack' });
   let seq = 0; // only the newest answer is shown
@@ -1805,7 +1889,7 @@ function searchView() {
     chipRow.replaceChildren(
       ...searchCategories.map(([id, label]) =>
         chip(
-          label,
+          t(label),
           () => {
             state.search.category = id;
             drawChips();
@@ -1829,7 +1913,7 @@ function searchView() {
         h(
           'div',
           { class: 'row-between' },
-          h('h2', null, 'ค้นหาล่าสุด'),
+          h('h2', null, t('ค้นหาล่าสุด')),
           h(
             'button',
             {
@@ -1840,7 +1924,7 @@ function searchView() {
                 idle();
               },
             },
-            'ล้าง',
+            t('ล้าง'),
           ),
         ),
         h('div', { class: 'chips wrap' }, recent.map((q) => chip(q, () => run(q)))),
@@ -1849,8 +1933,9 @@ function searchView() {
     body.replaceChildren(...parts);
     try {
       const s = await api('/search/suggest?q=');
+      s.queries = s.queries.filter(readable);
       if (my !== seq || !s.queries.length) return;
-      body.append(h('h2', null, 'คนค้นหาบ่อย'), h('div', { class: 'chips wrap' }, s.queries.map((q) => chip(q, () => run(q)))));
+      body.append(h('h2', null, t('คนค้นหาบ่อย')), h('div', { class: 'chips wrap' }, s.queries.map((q) => chip(q, () => run(q)))));
     } catch {
       /* suggestions are optional */
     }
@@ -1888,7 +1973,7 @@ function searchView() {
       ),
     ];
     body.replaceChildren(
-      rows.length ? h('div', { class: 'card flat suggest-list' }, rows) : h('p', { class: 'muted small' }, 'กดค้นหาเพื่อดูผลทั้งหมด'),
+      rows.length ? h('div', { class: 'card flat suggest-list' }, rows) : h('p', { class: 'muted small' }, t('กดค้นหาเพื่อดูผลทั้งหมด')),
     );
   }
 
@@ -1916,26 +2001,27 @@ function searchView() {
     if (my !== seq) return;
     state.searchMiss = q && !r.items.length ? { q, at: Date.now() } : null;
     const notes = [];
-    if (r.keyboard) notes.push(h('p', { class: 'muted small' }, `ค้นหาเป็น “${r.keyboard}”`));
-    if (r.words.length && !r.fallback)
-      notes.push(h('p', { class: 'muted small' }, `รวมคำที่เกี่ยวข้อง: ${r.words.slice(0, 6).join(' · ')}`));
-    if (r.excluded?.length) notes.push(h('p', { class: 'muted small' }, `ไม่รวม: ${r.excluded.join(' · ')}`));
-    if (r.soft?.includes('cheap')) notes.push(h('p', { class: 'muted small' }, 'เรียงคูปองส่วนลดขึ้นก่อน'));
+    if (r.keyboard) notes.push(h('p', { class: 'muted small' }, t('ค้นหาเป็น “{q}”', { q: r.keyboard })));
+    const words = r.words.filter(readable);
+    if (words.length && !r.fallback)
+      notes.push(h('p', { class: 'muted small' }, t('รวมคำที่เกี่ยวข้อง: {words}', { words: words.slice(0, 6).join(' · ') })));
+    if (r.excluded?.length) notes.push(h('p', { class: 'muted small' }, t('ไม่รวม: {words}', { words: r.excluded.join(' · ') })));
+    if (r.soft?.includes('cheap')) notes.push(h('p', { class: 'muted small' }, t('เรียงคูปองส่วนลดขึ้นก่อน')));
     // "แมค": McDonald's or a Mac? One tap searches what was meant.
     for (const a of r.ambiguous ?? [])
       notes.push(
         h(
           'div',
           { class: 'stack' },
-          h('p', { class: 'muted small' }, `“${a.text}” หมายถึง`),
+          h('p', { class: 'muted small' }, t('“{q}” หมายถึง', { q: a.text })),
           h('div', { class: 'chips wrap' }, a.options.map((o) => chip(o, () => run(o)))),
         ),
       );
     const missing = r.missing ?? [];
     if (missing.length && !r.fallback)
-      notes.push(h('p', { class: 'notice' }, `ยังไม่มีคูปองของ “${missing.join('”, “')}” ตอนนี้ · แสดงร้านแนวเดียวกันแทน`));
+      notes.push(h('p', { class: 'notice' }, `${t('ยังไม่มีคูปองของ “{q}” ตอนนี้', { q: missing.join('”, “') })} · ${t('แสดงร้านแนวเดียวกันแทน')}`));
     if (r.ignored?.length)
-      notes.push(h('p', { class: 'notice' }, `ยังค้นตามราคาไม่ได้ (“${r.ignored.join('”, “')}”) จึงแสดงทุกราคา`));
+      notes.push(h('p', { class: 'notice' }, t('ยังค้นตามราคาไม่ได้ (“{q}”) จึงแสดงทุกราคา', { q: r.ignored.join('”, “') })));
     const grid = (list) => h('div', { class: 'result-grid' }, list.map((c) => resultCard(c, r.fallback ? '' : q, r.searchId)));
     const related = r.related ?? [];
     if (r.fallback) {
@@ -1950,14 +2036,14 @@ function searchView() {
             null,
             // A brand we know, with no campaign: say it by its name.
             missing.length
-              ? `ยังไม่มีคูปองของ “${missing.join('”, “')}” ตอนนี้`
+              ? t('ยังไม่มีคูปองของ “{q}” ตอนนี้', { q: missing.join('”, “') })
               : q
-                ? `ไม่พบคูปองสำหรับ “${q}”`
-                : 'ไม่พบคูปองในหมวดนี้',
+                ? t('ไม่พบคูปองสำหรับ “{q}”', { q })
+                : t('ไม่พบคูปองในหมวดนี้'),
           ),
-          h('p', { class: 'small' }, 'ลองคำอื่น หรือดูคูปองยอดนิยมด้านล่าง'),
+          h('p', { class: 'small' }, t('ลองคำอื่น หรือดูคูปองยอดนิยมด้านล่าง')),
         ),
-        r.items.length ? h('h2', null, 'คูปองยอดนิยม') : null,
+        r.items.length ? h('h2', null, t('คูปองยอดนิยม')) : null,
         grid(r.items),
       );
       return;
@@ -1965,14 +2051,14 @@ function searchView() {
     const parts = [...notes];
     if (r.browse) {
       const label = searchCategories.find(([id]) => id === r.browse)?.[1] ?? '';
-      parts.push(h('h2', null, `แนะนำ${label ? ` ${label}` : ''} ยอดนิยม`));
+      parts.push(h('h2', null, label ? t('แนะนำ {category} ยอดนิยม', { category: t(label) }) : t('คูปองยอดนิยม')));
     }
     if (r.items.length) parts.push(grid(r.items));
     else if (related.length && !missing.length)
-      parts.push(h('div', { class: 'empty compact' }, h('p', null, q ? `ไม่พบคูปองที่ตรงกับ “${q}”` : 'ไม่พบคูปองในหมวดนี้')));
-    else if (!related.length) parts.push(h('div', { class: 'empty' }, h('p', null, 'ยังไม่มีคูปองในหมวดนี้')));
+      parts.push(h('div', { class: 'empty compact' }, h('p', null, q ? t('ไม่พบคูปองที่ตรงกับ “{q}”', { q }) : t('ไม่พบคูปองในหมวดนี้'))));
+    else if (!related.length) parts.push(h('div', { class: 'empty' }, h('p', null, t('ยังไม่มีคูปองในหมวดนี้'))));
     if (related.length)
-      parts.push(h('h2', { class: 'related-head' }, missing.length ? 'ร้านแนวเดียวกัน' : 'ที่ใกล้เคียง'), grid(related));
+      parts.push(h('h2', { class: 'related-head' }, missing.length ? t('ร้านแนวเดียวกัน') : t('ที่ใกล้เคียง')), grid(related));
     body.replaceChildren(...parts);
   }
 
@@ -1995,7 +2081,7 @@ function searchView() {
     input,
   );
 
-  render(topbar({ label: '‹ หน้าแรก', fn: homeView }), form, chipRow, body, bottomNav('search'));
+  render(topbar({ label: t('‹ หน้าแรก'), fn: homeView }), form, chipRow, body, bottomNav('search'));
   drawChips();
   if (state.search.q || state.search.category) run(state.search.q);
   else {
@@ -2017,6 +2103,7 @@ function route() {
 // ---------------------------------------------------------------------------
 
 async function boot() {
+  showLang();
   try {
     if (LIFF_ID) {
       await liff.init({ liffId: LIFF_ID });

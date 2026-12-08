@@ -25,14 +25,22 @@ type nearInfo struct {
 	Description string `json:"description"`
 
 	coupons int
+	i18n    translations
+}
+
+func (n *nearInfo) in(lang string) *nearInfo {
+	if n == nil {
+		return nil
+	}
+	return &nearInfo{Name: n.i18n.title(lang, n.Name), ImageURL: n.i18n.image(lang, n.ImageURL), Description: n.i18n.description(lang, n.Description)}
 }
 
 func (s *Server) loadNear(ctx context.Context, f *homeFeed) error {
 	f.places = []nearPlace{}
 	var in nearInfo
 	var active bool
-	if err := s.DB.QueryRow(ctx, `SELECT name, image_url, description, active FROM near_campaign`).
-		Scan(&in.Name, &in.ImageURL, &in.Description, &active); err != nil || !active {
+	if err := s.DB.QueryRow(ctx, `SELECT name, image_url, description, active, i18n FROM near_campaign`).
+		Scan(&in.Name, &in.ImageURL, &in.Description, &active, &in.i18n); err != nil || !active {
 		return err
 	}
 	places, err := s.loadPlaces(ctx, f.Now)
@@ -59,6 +67,7 @@ type nearPlace struct {
 	Radius   int      `json:"radius"` // metres: within it they are there
 	Coupons  int      `json:"coupons"`
 
+	i18n  translations
 	cards []homeCard
 }
 
@@ -82,7 +91,7 @@ func (s *Server) loadPlaces(ctx context.Context, now time.Time) ([]nearPlace, er
 		return nil, err
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT p.id::text, p.name, p.province, p.lat, p.lng, p.radius_m, c.id::text, b.id::text, cb.quota, COALESCE(cb.granted, 0)
+		SELECT p.id::text, p.name, p.province, p.lat, p.lng, p.radius_m, p.i18n, c.id::text, b.id::text, cb.quota, COALESCE(cb.granted, 0)
 		FROM campaigns c
 		JOIN branches b ON b.workspace_id = c.workspace_id
 		JOIN places p ON p.id = b.place_id
@@ -94,7 +103,7 @@ func (s *Server) loadPlaces(ctx context.Context, now time.Time) ([]nearPlace, er
 	}
 	links, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeLink, error) {
 		var l placeLink
-		return l, r.Scan(&l.place.ID, &l.place.Name, &l.place.Province, &l.place.Lat, &l.place.Lng, &l.place.Radius, &l.coupon, &l.branch, &l.quota, &l.granted)
+		return l, r.Scan(&l.place.ID, &l.place.Name, &l.place.Province, &l.place.Lat, &l.place.Lng, &l.place.Radius, &l.place.i18n, &l.coupon, &l.branch, &l.quota, &l.granted)
 	})
 	if err != nil {
 		return nil, err
@@ -155,5 +164,11 @@ func (s *Server) nearPlaces(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "places", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"near": feed.Near, "places": feed.places})
+	lang := langOf(r)
+	places := make([]nearPlace, len(feed.places))
+	for i, p := range feed.places {
+		p.Name = p.i18n.title(lang, p.Name)
+		places[i] = p
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"near": feed.Near.in(lang), "places": places})
 }

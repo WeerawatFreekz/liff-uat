@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -92,6 +93,7 @@ func TestBannerTarget(t *testing.T) {
 }
 
 func TestSeriesCards(t *testing.T) {
+	same := func(a, b homeSeries) bool { return reflect.DeepEqual(a, b) }
 	f := &homeFeed{
 		series: map[string][]homeCard{
 			"a": {{ID: "1"}, {ID: "2", ImageURL: "coupon.png"}},
@@ -101,7 +103,7 @@ func TestSeriesCards(t *testing.T) {
 		seriesInfo: map[string]seriesInfo{"b": {image: "own.png"}},
 	}
 	all := f.seriesCards(nil, 2)
-	if len(all) != 2 || all[0] != (homeSeries{Name: "b", ImageURL: "own.png", Coupons: 3}) || all[1] != (homeSeries{Name: "a", ImageURL: "coupon.png", Coupons: 2}) {
+	if len(all) != 2 || !same(all[0], homeSeries{Name: "b", Title: "b", ImageURL: "own.png", Coupons: 3}) || !same(all[1], homeSeries{Name: "a", Title: "a", ImageURL: "coupon.png", Coupons: 2}) {
 		t.Errorf("all: %+v", all)
 	}
 	picked := f.seriesCards([]string{"c", "gone", "a"}, 12)
@@ -113,11 +115,11 @@ func TestSeriesCards(t *testing.T) {
 	// not at all while it is off (above).
 	f.Near = &nearInfo{Name: "ใกล้ฉัน", coupons: 4}
 	f.places = []nearPlace{{cards: []homeCard{{ImageURL: "near.png"}}}}
-	near := homeSeries{Name: "ใกล้ฉัน", ImageURL: "near.png", Coupons: 4, Near: true}
-	if all := f.seriesCards(nil, 2); len(all) != 2 || all[0] != near || all[1].Name != "b" {
+	near := homeSeries{Name: "ใกล้ฉัน", Title: "ใกล้ฉัน", ImageURL: "near.png", Coupons: 4, Near: true}
+	if all := f.seriesCards(nil, 2); len(all) != 2 || !same(all[0], near) || all[1].Name != "b" {
 		t.Errorf("all with near: %+v", all)
 	}
-	if picked := f.seriesCards([]string{"c", nearKey}, 12); len(picked) != 2 || picked[1] != near {
+	if picked := f.seriesCards([]string{"c", nearKey}, 12); len(picked) != 2 || !same(picked[1], near) {
 		t.Errorf("picked with near: %+v", picked)
 	}
 	if _, ok := cleanSeries(nearKey); ok {

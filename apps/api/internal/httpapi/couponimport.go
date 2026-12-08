@@ -52,18 +52,19 @@ type importCoupon struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"shop"`
-	Title       string   `json:"title"`
-	Description string   `json:"description"`
-	ImageURL    string   `json:"imageUrl"`
-	Category    string   `json:"category"`
-	Campaign    string   `json:"campaign"` // series in our code: the group of coupons
-	Tags        []string `json:"tags"`
-	Capacity    int      `json:"capacity"`
-	OpensAt     string   `json:"opensAt"`
-	ClosesAt    string   `json:"closesAt"`
-	RedeemDays  int      `json:"redeemDays"`
-	ClaimMode   string   `json:"claimMode"`
-	ShowOnHome  *bool    `json:"showOnHome"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	ImageURL    string       `json:"imageUrl"`
+	I18n        translations `json:"i18n"` // English and Chinese
+	Category    string       `json:"category"`
+	Campaign    string       `json:"campaign"` // series in our code: the group of coupons
+	Tags        []string     `json:"tags"`
+	Capacity    int          `json:"capacity"`
+	OpensAt     string       `json:"opensAt"`
+	ClosesAt    string       `json:"closesAt"`
+	RedeemDays  int          `json:"redeemDays"`
+	ClaimMode   string       `json:"claimMode"`
+	ShowOnHome  *bool        `json:"showOnHome"`
 	Code        struct {
 		Mode    *string  `json:"mode"`
 		Prefix  *string  `json:"prefix"`
@@ -268,7 +269,7 @@ func (s *Server) prepareImport(in *importCoupon, res *importResult) newCampaign 
 		res.fail("จำนวนสิทธิ์ (capacity) ต้องไม่เกิน %d", maxImportSeats)
 	}
 
-	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), ImageURL: in.ImageURL, Capacity: res.Seats,
+	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), ImageURL: in.ImageURL, I18n: in.I18n, Capacity: res.Seats,
 		OpensAt: opens, ClosesAt: closes, Status: "draft", RedeemDays: in.RedeemDays, ShowOnHome: in.ShowOnHome,
 		Category: in.Category, ClaimMode: in.ClaimMode, Tags: in.Tags, Series: in.Campaign, Provinces: in.Provinces,
 		codeSettings: codeSettings{Mode: in.Code.Mode, Prefix: in.Code.Prefix, Length: in.Code.Length,
@@ -359,7 +360,7 @@ func importBranchID(ctx context.Context, tx pgx.Tx, ws, shopCode string, b impor
 		return "", badInput{fmt.Sprintf("ยังไม่มีสถานที่ %q ใส่ไว้ใน places พร้อมจังหวัด", b.Place)}
 	case errors.Is(err, pgx.ErrNoRows):
 		res.Creates = append(res.Creates, "สถานที่ "+p.Name)
-		err = tx.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&place, &p.Radius)
+		err = tx.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&place, &p.Radius, nil)
 	}
 	if err != nil {
 		return "", err

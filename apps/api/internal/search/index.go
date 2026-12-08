@@ -18,6 +18,8 @@ type Doc struct {
 	Capacity, Remaining              int
 	ByBranch                         bool // seats per branch
 	OpensAt, ClosesAt                time.Time
+	Also                             string    // title and shop in other languages: found by them like by tags
+	I18n                             any       // the caller's: not used here
 	Embedding                        []float32 // unit length; nil = not made yet
 
 	title, desc, shop, tags string   // normalized
@@ -95,7 +97,7 @@ func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[stri
 
 func (d *Doc) prepare() {
 	d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
-	d.tags = Normalize(strings.Join(d.Tags, " "))
+	d.tags = Normalize(strings.Join(d.Tags, " ") + " " + d.Also)
 	d.fz = pairSeq(d.title + " " + d.shop + " " + d.tags)
 	d.shown = compact(d.title + d.shop + d.tags)
 	d.all = d.title + " " + d.shop + " " + d.tags + " " + d.desc

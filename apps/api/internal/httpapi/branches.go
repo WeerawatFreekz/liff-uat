@@ -23,23 +23,25 @@ import (
 )
 
 type placeRow struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Province string   `json:"province"`
-	Tags     []string `json:"tags"` // besides the name and the province
-	Lat      *float64 `json:"lat"`
-	Lng      *float64 `json:"lng"`
-	Radius   int      `json:"radius"` // metres around it that count as being there; 0 in a request = not given
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Province string       `json:"province"`
+	Tags     []string     `json:"tags"` // besides the name and the province
+	Lat      *float64     `json:"lat"`
+	Lng      *float64     `json:"lng"`
+	I18n     translations `json:"i18n"`   // its name; in a request: nil = unchanged
+	Radius   int          `json:"radius"` // metres around it that count as being there; 0 in a request = not given
 }
 
 type branchRow struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspaceId"`
-	PlaceID     string `json:"placeId"`
-	Name        string `json:"name"`
-	RedeemCode  string `json:"redeemCode"`
-	Taken       int    `json:"taken"` // claimed for this branch (seats per branch only)
-	Used        int    `json:"used"`  // used here
+	ID          string       `json:"id"`
+	WorkspaceID string       `json:"workspaceId"`
+	PlaceID     string       `json:"placeId"`
+	Name        string       `json:"name"`
+	RedeemCode  string       `json:"redeemCode"`
+	I18n        translations `json:"i18n"`
+	Taken       int          `json:"taken"` // claimed for this branch (seats per branch only)
+	Used        int          `json:"used"`  // used here
 }
 
 type tagPeople struct {
@@ -55,11 +57,14 @@ type campaignBranch struct {
 	Place   string `json:"place"`
 	Quota   *int   `json:"quota"`
 	Granted int    `json:"granted"`
+
+	I18n      translations `json:"i18n,omitempty"`
+	PlaceI18n translations `json:"placeI18n,omitempty"`
 }
 
 // campaignBranchesSQL needs the campaigns table under its own name.
 const campaignBranchesSQL = `(SELECT COALESCE(json_agg(json_build_object(
-		'id', b.id, 'name', b.name, 'place', p.name, 'quota', cb.quota, 'granted', cb.granted) ORDER BY b.name), '[]')
+		'id', b.id, 'name', b.name, 'place', p.name, 'quota', cb.quota, 'granted', cb.granted, 'i18n', b.i18n, 'placeI18n', p.i18n) ORDER BY b.name), '[]')
 	FROM campaign_branches cb JOIN branches b ON b.id = cb.branch_id JOIN places p ON p.id = b.place_id
 	WHERE cb.campaign_id = campaigns.id)`
 
@@ -68,8 +73,8 @@ const (
 	maxPlaceTags = 15
 )
 
-const insertPlace = `INSERT INTO places (name, province, tags, lat, lng, radius_m)
-	VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6::int, 0), 1000)) RETURNING id::text, radius_m`
+const insertPlace = `INSERT INTO places (name, province, tags, lat, lng, radius_m, i18n)
+	VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6::int, 0), 1000), COALESCE($7::jsonb, '{}')) RETURNING id::text, radius_m, i18n`
 
 func cleanPlace(p *placeRow) string {
 	p.Name = strings.Join(strings.Fields(p.Name), " ")
@@ -120,17 +125,17 @@ func (s *Server) adminBranches(w http.ResponseWriter, r *http.Request) {
 		Branches []branchRow `json:"branches"`
 		Tags     []tagPeople `json:"tags"`
 	}
-	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng, radius_m FROM places ORDER BY name`)
+	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng, radius_m, i18n FROM places ORDER BY name`)
 	if err == nil {
 		out.Places, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeRow, error) {
 			var p placeRow
-			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius)
+			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius, &p.I18n)
 			return p, err
 		})
 	}
 	if err == nil {
 		rows, err = s.DB.Query(ctx, `
-			SELECT b.id::text, b.workspace_id::text, b.place_id::text, b.name, b.redeem_code, COALESCE(n.taken, 0), COALESCE(n.used, 0)
+			SELECT b.id::text, b.workspace_id::text, b.place_id::text, b.name, b.redeem_code, b.i18n, COALESCE(n.taken, 0), COALESCE(n.used, 0)
 			FROM branches b LEFT JOIN branch_counts() n ON n.branch_id = b.id ORDER BY b.name`)
 	}
 	if err == nil {
@@ -155,7 +160,11 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &p) {
 		return
 	}
-	if msg := cleanPlace(&p); msg != "" {
+	msg := cleanPlace(&p)
+	if msg == "" {
+		msg = s.cleanI18n(p.I18n, maxI18nTitle, 0)
+	}
+	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
@@ -163,11 +172,11 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	p.ID = r.PathValue("id")
 	var err error
 	if p.ID == "" {
-		err = s.DB.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&p.ID, &p.Radius)
+		err = s.DB.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
 	} else {
 		err = s.DB.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6,
-			radius_m = COALESCE(NULLIF($7::int, 0), radius_m) WHERE id = $1 RETURNING id::text, radius_m`,
-			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&p.ID, &p.Radius)
+			radius_m = COALESCE(NULLIF($7::int, 0), radius_m), i18n = COALESCE($8::jsonb, i18n) WHERE id = $1 RETURNING id::text, radius_m, i18n`,
+			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
 		if err == nil {
 			err = s.placeMoved(ctx, p.ID)
 		}
@@ -233,9 +242,10 @@ func (s *Server) adminDeletePlace(w http.ResponseWriter, r *http.Request) {
 // POST /v1/admin/workspaces/{ws}/branches, PATCH .../branches/{id}
 func (s *Server) adminSaveBranch(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		PlaceID    string `json:"placeId"`
-		Name       string `json:"name"`
-		RedeemCode string `json:"redeemCode"`
+		PlaceID    string       `json:"placeId"`
+		Name       string       `json:"name"`
+		RedeemCode string       `json:"redeemCode"`
+		I18n       translations `json:"i18n"` // nil = unchanged
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -248,6 +258,10 @@ func (s *Server) adminSaveBranch(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validRedeemCode(b.RedeemCode) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง")
+		return
+	}
+	if msg := s.cleanI18n(in.I18n, maxI18nTitle, 0); msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 	if !uuidRe.MatchString(b.PlaceID) {
@@ -264,12 +278,13 @@ func (s *Server) adminSaveBranch(w http.ResponseWriter, r *http.Request) {
 			return badInput{"รหัสนี้เป็นรหัสกลางของร้านอยู่แล้ว ใช้รหัสอื่น"}
 		}
 		if b.ID == "" {
-			return tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code) VALUES ($1, $2, $3, $4) RETURNING id::text`,
-				b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode).Scan(&b.ID)
+			return tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code, i18n)
+				VALUES ($1, $2, $3, $4, COALESCE($5::jsonb, '{}')) RETURNING id::text, i18n`,
+				b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode, in.I18n).Scan(&b.ID, &b.I18n)
 		}
-		if err := tx.QueryRow(ctx, `UPDATE branches SET place_id = $3, name = $4, redeem_code = $5
-			WHERE id = $1 AND workspace_id = $2 RETURNING id::text`,
-			b.ID, b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode).Scan(&b.ID); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE branches SET place_id = $3, name = $4, redeem_code = $5, i18n = COALESCE($6::jsonb, i18n)
+			WHERE id = $1 AND workspace_id = $2 RETURNING id::text, i18n`,
+			b.ID, b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode, in.I18n).Scan(&b.ID, &b.I18n); err != nil {
 			return err
 		}
 		return syncProvinces(ctx, tx, b.WorkspaceID)
@@ -339,7 +354,7 @@ func (s *Server) adminCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "create workspace", err)
 	default:
 		s.auditAs(r, "workspace_create", id, map[string]any{"slug": in.Slug})
-		writeJSON(w, http.StatusCreated, map[string]string{"id": id, "slug": in.Slug, "name": in.Name, "redeemCode": ""})
+		writeJSON(w, http.StatusCreated, adminWorkspace{ID: id, Slug: in.Slug, Name: in.Name, I18n: translations{}})
 	}
 }
 

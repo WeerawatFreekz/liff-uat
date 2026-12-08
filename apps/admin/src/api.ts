@@ -3,11 +3,21 @@ const API_URL = import.meta.env.VITE_API_URL ?? '';
 export type Phase = 'draft' | 'upcoming' | 'open' | 'full' | 'closed';
 export type Status = 'draft' | 'open' | 'closed';
 
+// What customers read in another language; nothing = Thai. title is also the
+// name of a shop, a branch, a place or a campaign.
+export interface Translation {
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+}
+export type I18n = Partial<Record<'en' | 'zh', Translation>>;
+
 export interface Workspace {
   id: string;
   slug: string;
   name: string;
   redeemCode: string; // '' = not set yet
+  i18n: I18n;
 }
 
 export interface Campaign {
@@ -17,6 +27,7 @@ export interface Campaign {
   title: string;
   description: string;
   imageUrl: string;
+  i18n: I18n;
   capacity: number;
   granted: number;
   queued: number;
@@ -152,6 +163,7 @@ export const categories: [string, string][] = [
 interface HomeItem {
   id: string;
   title: string;
+  i18n: I18n;
   startsAt: string | null;
   endsAt: string | null;
   sort: number;
@@ -172,6 +184,7 @@ export interface SeriesInfo {
   name: string;
   imageUrl: string;
   description: string;
+  i18n: I18n;
 }
 // The "near me" campaign: its coupons come from the shops' branches.
 export interface NearCampaign extends SeriesInfo {
@@ -372,6 +385,7 @@ export interface Place {
   tags: string[]; // besides the name and the province
   lat: number | null;
   lng: number | null;
+  i18n: I18n;
   radius: number; // metres around it that count as being there
 }
 export interface Branch {
@@ -379,6 +393,7 @@ export interface Branch {
   workspaceId: string;
   placeId: string;
   name: string;
+  i18n: I18n;
   redeemCode: string; // staff type it on the customer's phone: it says where
   taken: number; // claimed for this branch (seats per branch only)
   used: number; // used here
@@ -458,7 +473,7 @@ export const api = {
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
   deletePlace: (id: string) => call<{ ok: boolean }>('DELETE', `/places/${id}`),
-  saveBranch: (ws: string, id: string | null, body: Pick<Branch, 'name' | 'placeId' | 'redeemCode'>) =>
+  saveBranch: (ws: string, id: string | null, body: Pick<Branch, 'name' | 'placeId' | 'redeemCode' | 'i18n'>) =>
     call<Branch>(id ? 'PATCH' : 'POST', `/workspaces/${ws}/branches${id ? `/${id}` : ''}`, body),
   deleteBranch: (ws: string, id: string) => call<{ ok: boolean }>('DELETE', `/workspaces/${ws}/branches/${id}`),
   shopCoupons: (ws: string, all: boolean) => call<ShopCouponsData>('GET', `/workspaces/${ws}/coupons${all ? '?all=1' : ''}`),
@@ -485,7 +500,7 @@ export const api = {
   claims: (c: Pick<Campaign, 'id' | 'workspaceId'>, status: string) =>
     call<Claim[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/claims?status=${encodeURIComponent(status)}`),
   createWorkspace: (slug: string, name: string) => call<Workspace>('POST', '/workspaces', { slug, name }),
-  updateWorkspace: (id: string, body: { redeemCode: string }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
+  updateWorkspace: (id: string, body: { redeemCode?: string; i18n?: I18n }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
   setRedeemed: (workspaceId: string, claimId: string, used: boolean) =>
     call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),
   codes: (c: Pick<Campaign, 'id' | 'workspaceId'>) =>

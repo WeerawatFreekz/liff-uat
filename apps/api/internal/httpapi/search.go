@@ -59,6 +59,9 @@ type popularQuery struct {
 	Searches int    `json:"searches"`
 }
 
+// docI18n: a coupon's and its shop's translations, kept on its search.Doc.
+type docI18n struct{ coupon, shop translations }
+
 func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	s.search.mu.Lock()
 	defer s.search.mu.Unlock()
@@ -70,7 +73,7 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	// coupon is not about.
 	rows, err := s.DB.Query(ctx, `
 		SELECT c.id::text, c.title, left(c.description, 2000), c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
-		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota
+		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota, `+couponI18n+`, w.i18n
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id
 		WHERE`+cardLive+` AND c.show_on_home AND c.granted_count < c.capacity
 		ORDER BY c.closes_at LIMIT 5000`)
@@ -80,8 +83,10 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	docs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*search.Doc, error) {
 		d := &search.Doc{}
 		var granted int
+		var t docI18n
 		err := r.Scan(&d.ID, &d.Title, &d.Description, &d.ImageURL, &d.Shop, &d.ShopID, &d.Category, &d.Tags,
-			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding, &d.ByBranch)
+			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding, &d.ByBranch, &t.coupon, &t.shop)
+		d.Also, d.I18n = strings.TrimSpace(t.coupon.titles()+" "+t.shop.titles()), t
 		d.Remaining = max(d.Capacity-granted, 0)
 		return d, err
 	})
@@ -220,14 +225,15 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	if query.Hint != nil {
 		out.Category = query.Hint.Category
 	}
-	now := time.Now()
+	now, lang := time.Now(), langOf(r)
 	card := func(h search.Hit) homeCard {
 		d := h.Doc
-		c := homeCard{ID: d.ID, Title: d.Title, ImageURL: d.ImageURL, ShopName: d.Shop, Capacity: d.Capacity,
+		t, _ := d.I18n.(docI18n)
+		c := homeCard{i18n: t.coupon, shopI18n: t.shop, ID: d.ID, Title: d.Title, ImageURL: d.ImageURL, ShopName: d.Shop, Capacity: d.Capacity,
 			Remaining: d.Remaining, OpensAt: d.OpensAt, ClosesAt: d.ClosesAt, Category: d.Category, ByBranch: d.ByBranch,
 			Claimed: personal.Claimed[d.ID]}
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, "open", c.Remaining == 0)
-		return c
+		return c.in(lang)
 	}
 	for _, h := range res.Hits {
 		out.Items = append(out.Items, card(h))
@@ -535,6 +541,7 @@ func (s *Server) searchSuggest(w http.ResponseWriter, r *http.Request) {
 			s.internal(w, "search snapshot", err)
 			return
 		}
+		lang := langOf(r)
 		// Letters only (fast while typing), and only campaigns whose title,
 		// shop or tags hold what was typed: two letters are inside many
 		// descriptions ("นว" in "จำนวน").
@@ -548,7 +555,8 @@ func (s *Server) searchSuggest(w http.ResponseWriter, r *http.Request) {
 			if len(out.Campaigns) == 5 || !h.Doc.Shows(text) {
 				continue
 			}
-			out.Campaigns = append(out.Campaigns, suggestCampaign{h.Doc.ID, h.Doc.Title, h.Doc.Shop})
+			t, _ := h.Doc.I18n.(docI18n)
+			out.Campaigns = append(out.Campaigns, suggestCampaign{h.Doc.ID, t.coupon.title(lang, h.Doc.Title), t.shop.title(lang, h.Doc.Shop)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

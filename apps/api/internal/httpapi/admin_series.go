@@ -15,14 +15,15 @@ import (
 )
 
 type adminSeriesInfo struct {
-	Name        string `json:"name"`
-	ImageURL    string `json:"imageUrl"`
-	Description string `json:"description"`
+	Name        string       `json:"name"`
+	ImageURL    string       `json:"imageUrl"`
+	Description string       `json:"description"`
+	I18n        translations `json:"i18n"` // in a request: nil = unchanged
 }
 
 // GET /v1/admin/series
 func (s *Server) adminSeries(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description FROM series_info ORDER BY name`)
+	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description, i18n FROM series_info ORDER BY name`)
 	if err != nil {
 		s.internal(w, "series", err)
 		return
@@ -102,6 +103,9 @@ func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && !s.validImageURL(in.ImageURL) {
 		msg = s.imageURLMessage()
 	}
+	if msg == "" {
+		msg = s.cleanI18n(in.I18n, maxI18nTitle, 2000)
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
@@ -155,7 +159,8 @@ func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		if rename {
 			for _, q := range []string{
-				`UPDATE series_info SET was = array_append(COALESCE((SELECT o.was FROM series_info o WHERE o.name = $1), '{}'), $1) WHERE name = $2`,
+				`UPDATE series_info SET was = array_append(COALESCE((SELECT o.was FROM series_info o WHERE o.name = $1), '{}'), $1),
+					i18n = COALESCE((SELECT o.i18n FROM series_info o WHERE o.name = $1), '{}') WHERE name = $2`,
 				`DELETE FROM series_info WHERE name = $1 AND $2::text <> ''`,
 				`UPDATE home_banners SET series = $2 WHERE series = $1`,
 				`UPDATE home_shelves SET series = array_replace(series, $1, $2) WHERE $1 = ANY(series)`,
@@ -166,9 +171,9 @@ func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO series_info (name, image_url, description) VALUES ($1, $2, $3)
-			ON CONFLICT (name) DO UPDATE SET image_url = $2, description = $3, updated_at = now()`,
-			in.Name, in.ImageURL, in.Description)
+			INSERT INTO series_info (name, image_url, description, i18n) VALUES ($1, $2, $3, COALESCE($4::jsonb, '{}'))
+			ON CONFLICT (name) DO UPDATE SET image_url = $2, description = $3, i18n = COALESCE($4::jsonb, series_info.i18n), updated_at = now()`,
+			in.Name, in.ImageURL, in.Description, in.I18n)
 		return err
 	})
 	if msg, ok := asBadInput(err); ok {

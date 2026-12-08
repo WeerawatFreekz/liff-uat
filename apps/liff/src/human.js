@@ -8,6 +8,8 @@
 // then the check covers the screen and the page underneath can't be used
 // until it is done.
 
+import { lang, t } from './i18n.js';
+
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const WAIT_MS = 25_000;
 
@@ -15,6 +17,8 @@ let siteKey = '';
 let exchange = null; // (token) => Promise<{validFor}>
 let box = null;
 let slot = null;
+let title = null;
+let hint = null;
 let widgetId = null;
 let mounting = null; // Promise while the script loads / the widget renders
 let passUntil = 0;
@@ -38,7 +42,7 @@ function loadScript() {
     s.onload = () => resolve();
     s.onerror = () => {
       s.remove();
-      reject(new Error('โหลดระบบตรวจสอบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+      reject(new Error(t('โหลดระบบตรวจสอบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่')));
     };
     document.head.append(s);
   });
@@ -67,16 +71,16 @@ function mount() {
         action: 'liff',
         appearance: 'interaction-only',
         size: 'flexible',
-        language: 'th',
+        language: { th: 'th', en: 'en', zh: 'zh-cn' }[lang()],
         'refresh-expired': 'auto',
         callback: onToken,
         'before-interactive-callback': () => block(true),
         'after-interactive-callback': () => block(false),
         'error-callback': (code) => {
-          lastError = `ยืนยันไม่สำเร็จ (${code}) กรุณาลองใหม่`; // Turnstile retries by itself
+          lastError = `${t('ยืนยันไม่สำเร็จ กรุณาลองใหม่')} (${code})`; // Turnstile retries by itself
         },
         'unsupported-callback': () => {
-          fatal = 'อุปกรณ์นี้ไม่รองรับการยืนยัน กรุณาอัปเดตแอป LINE แล้วลองใหม่';
+          fatal = t('อุปกรณ์นี้ไม่รองรับการยืนยัน กรุณาอัปเดตแอป LINE แล้วลองใหม่');
           settle();
         },
       });
@@ -92,6 +96,9 @@ function mount() {
 // block shows the check over a dimmed screen and makes everything else
 // unusable (inert: no taps, typing or focus) until it is solved.
 function block(on) {
+  title.textContent = t('กรุณายืนยันว่าไม่ใช่บอท'); // the language may have changed since the start
+  box.setAttribute('aria-label', title.textContent);
+  hint.textContent = t('แตะช่องด้านล่างเพื่อใช้งานต่อ');
   box.hidden = !on;
   const app = document.getElementById('app');
   if (app) app.inert = on;
@@ -111,14 +118,11 @@ export function startHuman(key, exchangeToken) {
   box.tabIndex = -1;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
-  box.setAttribute('aria-label', 'ยืนยันว่าไม่ใช่บอท');
   const card = document.createElement('div');
   card.className = 'human-card';
-  const title = document.createElement('p');
-  title.textContent = 'กรุณายืนยันว่าไม่ใช่บอท';
-  const hint = document.createElement('p');
+  title = document.createElement('p');
+  hint = document.createElement('p');
   hint.className = 'human-hint';
-  hint.textContent = 'แตะช่องด้านล่างเพื่อใช้งานต่อ';
   slot = document.createElement('div');
   card.append(title, hint, slot);
   box.append(card);
@@ -137,7 +141,7 @@ export function ensureHuman() {
     setTimeout(() => {
       if (!waiters.includes(w)) return;
       waiters = waiters.filter((x) => x !== w);
-      reject(new Error(lastError || 'ยืนยันว่าไม่ใช่บอทไม่สำเร็จ กรุณาลองใหม่'));
+      reject(new Error(lastError || t('ยืนยันว่าไม่ใช่บอทไม่สำเร็จ กรุณาลองใหม่')));
     }, WAIT_MS);
   });
 }

@@ -8,6 +8,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -43,6 +44,13 @@ type homeCard struct {
 	BranchID  string    `json:"branchId,omitempty"` // in a place's list: the branch there, chosen for them
 	shopID    string
 	series    string
+	i18n      translations
+	shopI18n  translations
+}
+
+func (c homeCard) in(lang string) homeCard {
+	c.Title, c.ImageURL, c.ShopName = c.i18n.title(lang, c.Title), c.i18n.image(lang, c.ImageURL), c.shopI18n.title(lang, c.ShopName)
+	return c
 }
 
 type homeBanner struct {
@@ -52,14 +60,17 @@ type homeBanner struct {
 	Target     string  `json:"target"`     // none | coupon | coupons | series
 	CampaignID *string `json:"campaignId"` // coupon
 	Series     string  `json:"series"`     // series: the campaign's name
+	i18n       translations
 }
 
 // What customers call a campaign: coupons sharing a name (series).
 type homeSeries struct {
-	Name     string `json:"name"`
+	Name     string `json:"name"`  // what its list is asked for by
+	Title    string `json:"title"` // what customers read
 	ImageURL string `json:"imageUrl"`
 	Coupons  int    `json:"coupons"`
 	Near     bool   `json:"near,omitempty"` // the "near me" campaign
+	i18n     translations
 }
 
 type homeCategory struct {
@@ -79,9 +90,13 @@ type homeShelf struct {
 	max      int      // for_you: filled per person up to this many
 	names    []string // series_cards, series: which campaigns
 	category string   // category
+	i18n     translations
 }
 
-type seriesInfo struct{ image, description string }
+type seriesInfo struct {
+	image, description string
+	i18n               translations
+}
 
 type homeFeed struct {
 	Banners []homeBanner `json:"banners"`
@@ -125,7 +140,7 @@ var defaultShelves = []homeShelf{
 
 const cardSelect = `
 	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status,
-	       c.category, c.workspace_id::text, c.branch_quota, c.series
+	       c.category, c.workspace_id::text, c.branch_quota, c.series, ` + couponI18n + `, w.i18n
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
@@ -166,7 +181,7 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 		var granted int
 		var status string
 		err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status,
-			&c.Category, &c.shopID, &c.ByBranch, &c.series)
+			&c.Category, &c.shopID, &c.ByBranch, &c.series, &c.i18n, &c.shopI18n)
 		c.Remaining = max(c.Capacity-granted, 0)
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
 		return c, err
@@ -213,7 +228,7 @@ func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
 				if img == "" {
 					img = f.places[0].cards[0].ImageURL
 				}
-				out = append(out, homeSeries{Name: f.Near.Name, ImageURL: img, Coupons: f.Near.coupons, Near: true})
+				out = append(out, homeSeries{Name: f.Near.Name, Title: f.Near.Name, ImageURL: img, Coupons: f.Near.coupons, Near: true, i18n: f.Near.i18n})
 			}
 			continue
 		}
@@ -225,7 +240,7 @@ func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
 		for i := 0; img == "" && i < len(cards); i++ {
 			img = cards[i].ImageURL
 		}
-		out = append(out, homeSeries{Name: name, ImageURL: img, Coupons: len(cards)})
+		out = append(out, homeSeries{Name: name, Title: name, ImageURL: img, Coupons: len(cards), i18n: f.seriesInfo[name].i18n})
 	}
 	return out
 }
@@ -248,15 +263,20 @@ func (s *Server) loadSeries(ctx context.Context, f *homeFeed) error {
 	for _, c := range all {
 		f.series[c.series] = append(f.series[c.series], c)
 	}
-	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description, was FROM series_info`)
+	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description, i18n, was FROM series_info`)
 	if err != nil {
 		return err
 	}
 	f.seriesInfo, f.seriesNow = map[string]seriesInfo{}, map[string]string{}
 	var name string
 	var was []string
-	var in seriesInfo
-	_, err = pgx.ForEachRow(rows, []any{&name, &in.image, &in.description, &was}, func() error {
+	var image, description string
+	var tr []byte
+	_, err = pgx.ForEachRow(rows, []any{&name, &image, &description, &tr, &was}, func() error {
+		in := seriesInfo{image: image, description: description}
+		if err := json.Unmarshal(tr, &in.i18n); err != nil { // a new map per row
+			return err
+		}
 		f.seriesInfo[name] = in
 		for _, old := range was {
 			f.seriesNow[old] = name
@@ -271,7 +291,7 @@ const maxBanners = 10
 // loadBanners: a banner that leads to coupons is hidden once none of them is live.
 func (s *Server) loadBanners(ctx context.Context, f *homeFeed) error {
 	rows, err := s.DB.Query(ctx, `
-		SELECT b.id::text, b.title, b.image_url, b.target, b.campaign_id::text, b.series
+		SELECT b.id::text, b.title, b.image_url, b.target, b.campaign_id::text, b.series, b.i18n
 		FROM home_banners b LEFT JOIN campaigns c ON c.id = b.campaign_id
 		WHERE b.active
 		  AND (b.starts_at IS NULL OR b.starts_at <= now()) AND (b.ends_at IS NULL OR b.ends_at > now())
@@ -282,7 +302,7 @@ func (s *Server) loadBanners(ctx context.Context, f *homeFeed) error {
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (homeBanner, error) {
 		var b homeBanner
-		return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.Target, &b.CampaignID, &b.Series)
+		return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.Target, &b.CampaignID, &b.Series, &b.i18n)
 	})
 	if err != nil {
 		return err
@@ -340,7 +360,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		max int
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT id::text, title, kind, max_items, series, category FROM home_shelves
+		SELECT id::text, title, kind, max_items, series, category, i18n FROM home_shelves
 		WHERE active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())
 		ORDER BY sort, created_at LIMIT 20`)
 	if err != nil {
@@ -348,7 +368,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	defs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (shelfDef, error) {
 		var d shelfDef
-		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max, &d.names, &d.category)
+		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max, &d.names, &d.category, &d.i18n)
 	})
 	if err != nil {
 		return nil, err
@@ -450,12 +470,36 @@ func (s *Server) liveCategories(ctx context.Context) ([]homeCategory, error) {
 
 var homeCategories = []string{"food", "drink", "dessert", "beauty", "fashion", "travel", "lifestyle", "other"}
 
-// withClaimed copies cards (the cached feed is shared between requests) and
-// marks the ones this person has.
-func withClaimed(cards []homeCard, claimed map[string]bool) []homeCard {
-	out := append([]homeCard{}, cards...)
-	for i := range out {
-		out[i].Claimed = claimed[out[i].ID]
+// forPerson copies cards (the cached feed is shared between requests), in the
+// person's language, and marks the ones they have.
+func forPerson(cards []homeCard, claimed map[string]bool, lang string) []homeCard {
+	out := make([]homeCard, len(cards))
+	for i, c := range cards {
+		out[i] = c.in(lang)
+		out[i].Claimed = claimed[c.ID]
+	}
+	return out
+}
+
+// in: the shelf in a language, apart from its items. A copy, like its cards.
+func (sh homeShelf) in(lang string) homeShelf {
+	sh.Title = sh.i18n.title(lang, sh.Title)
+	if sh.Series != nil {
+		list := make([]homeSeries, len(sh.Series))
+		for i, g := range sh.Series {
+			g.Title, g.ImageURL = g.i18n.title(lang, g.Title), g.i18n.image(lang, g.ImageURL)
+			list[i] = g
+		}
+		sh.Series = list
+	}
+	return sh
+}
+
+func bannersIn(list []homeBanner, lang string) []homeBanner {
+	out := make([]homeBanner, len(list))
+	for i, b := range list {
+		b.Title, b.ImageURL = b.i18n.title(lang, b.Title), b.i18n.image(lang, b.ImageURL)
+		out[i] = b
 	}
 	return out
 }
@@ -478,10 +522,11 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		Items       []homeCard `json:"items"`
 		Now         time.Time  `json:"now"`
 	}{Now: time.Now()}
+	lang := langOf(r)
 	var items []homeCard
 	if id := r.URL.Query().Get("banner"); id != "" {
 		items = feed.bannerItems[id]
-		for _, b := range feed.Banners {
+		for _, b := range bannersIn(feed.Banners, lang) {
 			if b.ID == id {
 				out.Title, out.ImageURL = b.Title, b.ImageURL
 			}
@@ -489,7 +534,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 	} else if id := r.URL.Query().Get("place"); id != "" {
 		for _, p := range feed.places {
 			if p.ID == id {
-				out.Title, items = p.Name, p.cards
+				out.Title, items = p.i18n.title(lang, p.Name), p.cards
 			}
 		}
 	} else {
@@ -499,7 +544,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		}
 		items = feed.series[out.Title]
 		in := feed.seriesInfo[out.Title]
-		out.ImageURL, out.Description = in.image, in.description
+		out.Title, out.ImageURL, out.Description = in.i18n.title(lang, out.Title), in.i18n.image(lang, in.image), in.i18n.description(lang, in.description)
 	}
 	if len(items) == 0 {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่มีคูปองเปิดอยู่แล้ว")
@@ -510,7 +555,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "home claims", err)
 		return
 	}
-	out.Items = withClaimed(items, claimed)
+	out.Items = forPerson(items, claimed, lang)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -529,8 +574,10 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copy the shelves: the cached feed is shared between requests.
-	out := homeFeed{Near: shared.Near, Banners: shared.Banners, Shelves: make([]homeShelf, 0, len(shared.Shelves)), Now: time.Now()}
+	lang := langOf(r)
+	out := homeFeed{Near: shared.Near.in(lang), Banners: bannersIn(shared.Banners, lang), Shelves: make([]homeShelf, 0, len(shared.Shelves)), Now: time.Now()}
 	for _, sh := range shared.Shelves {
+		sh = sh.in(lang)
 		if sh.Kind == "for_you" {
 			ids, err := recs.ForYou(ctx, s.Redis, sess.UserID, shared.cands, claimed, sh.max)
 			if err != nil {
@@ -541,12 +588,12 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 			}
 			sh.Items = make([]homeCard, 0, len(ids))
 			for _, id := range ids {
-				sh.Items = append(sh.Items, shared.cards[id])
+				sh.Items = append(sh.Items, shared.cards[id].in(lang))
 			}
 			out.Shelves = append(out.Shelves, sh)
 			continue
 		}
-		sh.Items = withClaimed(sh.Items, claimed)
+		sh.Items = forPerson(sh.Items, claimed, lang)
 		out.Shelves = append(out.Shelves, sh)
 	}
 	writeJSON(w, http.StatusOK, out)

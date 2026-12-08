@@ -8,6 +8,7 @@ import {
   type Campaign,
   type Claim,
   type ClaimMode,
+  type I18n,
   type Me,
   type RedeemEvent,
   type Workspace,
@@ -38,6 +39,7 @@ import {
   type BranchStore,
 } from './Branches';
 import { ImageField } from './ImageField';
+import { TranslationFields } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { noImage, noImageOnError } from './noImage';
 
@@ -417,6 +419,7 @@ function CampaignForm({
   const [title, setTitle] = useState(campaign?.title ?? '');
   const [description, setDescription] = useState(campaign?.description ?? '');
   const [imageUrl, setImageUrl] = useState(campaign?.imageUrl ?? '');
+  const [i18n, setI18n] = useState(campaign?.i18n ?? {});
   const [capacity, setCapacity] = useState(String(campaign?.capacity ?? 100));
   const [opensAt, setOpensAt] = useState(() => {
     if (campaign) return toLocalInput(campaign.opensAt);
@@ -525,6 +528,7 @@ function CampaignForm({
         if (title !== campaign.title) body.title = title.trim();
         if (description !== campaign.description) body.description = description;
         if (imageUrl !== campaign.imageUrl) body.imageUrl = imageUrl.trim();
+        if (JSON.stringify(i18n) !== JSON.stringify(campaign.i18n)) body.i18n = i18n;
         if (!locked && importSeats == null && branchTotal == null && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
         if (!locked && fromLocalInput(opensAt) !== new Date(campaign.opensAt).toISOString())
           body.opensAt = fromLocalInput(opensAt);
@@ -551,6 +555,7 @@ function CampaignForm({
           title: title.trim(),
           description,
           imageUrl: imageUrl.trim(),
+          i18n,
           capacity: seats,
           opensAt: fromLocalInput(opensAt),
           closesAt: fromLocalInput(closesAt),
@@ -678,6 +683,7 @@ function CampaignForm({
           <textarea rows={6} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 (เช่น 1080×1080) รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
+        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" text={6} image="square" />
 
         {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
         <div className="grid2">
@@ -1062,7 +1068,7 @@ function Shops({
           shop={w}
           onSaved={(next) => {
             setItems((xs) => xs?.map((x) => (x.id === next.id ? next : x)) ?? null);
-            notify(`บันทึกรหัสของ ${next.name} แล้ว`);
+            notify(`บันทึก ${next.name} แล้ว`);
           }}
           onAuthError={onAuthError}
         />
@@ -1088,14 +1094,21 @@ function ShopCode({
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const dirty = code !== shop.redeemCode;
+  const [i18n, setI18n] = useState(shop.i18n);
+  const renamed = JSON.stringify(i18n) !== JSON.stringify(shop.i18n);
   const hasBranches = store.data?.branches.some((b) => b.workspaceId === shop.id);
 
-  async function save() {
-    setErr('');
+  function saveCode() {
     if (code.length < 4 || code.length > 32 || /\s/.test(code)) return setErr('รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง');
+    save({ redeemCode: code });
+  }
+  async function save(body: { redeemCode?: string; i18n?: I18n }) {
+    setErr('');
     setBusy(true);
     try {
-      onSaved(await api.updateWorkspace(shop.id, { redeemCode: code }));
+      const next = await api.updateWorkspace(shop.id, body);
+      if (body.i18n) setI18n(next.i18n); // without what was empty
+      onSaved(next);
     } catch (e) {
       if (!onAuthError(e)) setErr((e as Error).message);
     } finally {
@@ -1116,7 +1129,7 @@ function ShopCode({
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          saveCode();
         }}
       >
         <input
@@ -1134,6 +1147,14 @@ function ShopCode({
           {busy ? 'กำลังบันทึก…' : 'บันทึกรหัสกลาง'}
         </button>
       </form>
+      <TranslationFields value={i18n} onChange={setI18n} name="ชื่อร้าน" />
+      {renamed && (
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn small" disabled={busy} onClick={() => save({ i18n })}>
+            บันทึกชื่อร้านภาษาอื่น
+          </button>
+        </div>
+      )}
       {err && <p className="err">{err}</p>}
       <ShopBranches shop={shop} store={store} notify={notify} onAuthError={onAuthError} />
     </section>

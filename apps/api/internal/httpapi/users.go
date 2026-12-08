@@ -242,7 +242,11 @@ func (s *Server) requestOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Short on purpose: a Thai SMS holds 70 characters; longer costs 2 credits.
-		msg := fmt.Sprintf("รหัส OTP: %s ใช้ได้ 5 นาที ห้ามบอกผู้อื่น", code)
+		text := "รหัส OTP: %s ใช้ได้ 5 นาที ห้ามบอกผู้อื่น"
+		if langOf(r) != "" {
+			text = "OTP: %s (valid 5 minutes). Do not share this code."
+		}
+		msg := fmt.Sprintf(text, code)
 		if err := s.OTP.SMS.Send(ctx, e164, msg); err != nil {
 			s.Redis.Del(ctx, cdKey)
 			s.Log.Error("send sms", "err", err, "to", phone.Mask(e164))

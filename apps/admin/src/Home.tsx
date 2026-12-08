@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ImageField } from './ImageField';
+import { TranslationFields } from './Translations';
 import { noImage, noImageOnError } from './noImage';
 
 const num = (n: number) => n.toLocaleString('th-TH');
@@ -491,6 +492,7 @@ function BannerForm({
 }) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [imageUrl, setImageUrl] = useState(item?.imageUrl ?? '');
+  const [i18n, setI18n] = useState(item?.i18n ?? {});
   const [target, setTarget] = useState<BannerTarget>(item?.target ?? 'coupon');
   const [campaignId, setCampaignId] = useState(item?.campaignId ?? '');
   const [picked, setPicked] = useState<string[]>(item?.campaignIds ?? []);
@@ -510,7 +512,7 @@ function BannerForm({
     if (v) return;
     setBusy(true);
     try {
-      const body = { title: title.trim(), imageUrl: imageUrl.trim(), target, campaignId, campaignIds: picked, series, ...when.body() };
+      const body = { title: title.trim(), imageUrl: imageUrl.trim(), i18n, target, campaignId, campaignIds: picked, series, ...when.body() };
       if (item) await api.homeBanner(item.id, body);
       else await api.homeBanner(null, body);
       onDone('บันทึกแบนเนอร์แล้ว');
@@ -535,6 +537,7 @@ function BannerForm({
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080)" wide />
+        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อ" image="wide" />
         <label className="field">
           แตะแล้วไปที่
           <select value={target} onChange={(e) => setTarget(e.target.value as BannerTarget)}>
@@ -600,6 +603,7 @@ function ShelfForm({
   onAuthError: (e: unknown) => boolean;
 }) {
   const [title, setTitle] = useState(item?.title ?? '');
+  const [i18n, setI18n] = useState(item?.i18n ?? {});
   const [kind, setKind] = useState<ShelfKind>(item?.kind ?? 'manual');
   const [maxItems, setMaxItems] = useState(String(item?.maxItems ?? 12));
   const [picked, setPicked] = useState<string[]>(item?.campaignIds ?? []);
@@ -631,6 +635,7 @@ function ShelfForm({
     try {
       const body = {
         title: title.trim(),
+        i18n,
         kind,
         maxItems: m,
         ...(kind === 'manual' ? { campaignIds: picked } : {}),
@@ -660,6 +665,7 @@ function ShelfForm({
           หัวข้อ <span className="hint">ลูกค้าเห็นเหนือแถว เช่น "คัดมาให้คุณ"</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
+        <TranslationFields value={i18n} onChange={setI18n} name="หัวข้อ" />
         <div className="grid2">
           <label className="field">
             ประเภท

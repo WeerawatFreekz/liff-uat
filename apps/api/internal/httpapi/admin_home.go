@@ -24,35 +24,37 @@ var shelfKinds = map[string]bool{
 }
 
 type adminBanner struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title"`
-	ImageURL    string     `json:"imageUrl"`
-	Target      string     `json:"target"` // none | coupon | coupons | series
-	CampaignID  *string    `json:"campaignId"`
-	CampaignIDs []string   `json:"campaignIds"` // coupons, in order
-	Series      string     `json:"series"`
-	StartsAt    *time.Time `json:"startsAt"`
-	EndsAt      *time.Time `json:"endsAt"`
-	Sort        int        `json:"sort"`
-	Active      bool       `json:"active"`
-	Views30     int        `json:"views30"` // last 30 days
-	Clicks30    int        `json:"clicks30"`
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	ImageURL    string       `json:"imageUrl"`
+	Target      string       `json:"target"` // none | coupon | coupons | series
+	CampaignID  *string      `json:"campaignId"`
+	CampaignIDs []string     `json:"campaignIds"` // coupons, in order
+	Series      string       `json:"series"`
+	StartsAt    *time.Time   `json:"startsAt"`
+	EndsAt      *time.Time   `json:"endsAt"`
+	Sort        int          `json:"sort"`
+	Active      bool         `json:"active"`
+	I18n        translations `json:"i18n"`
+	Views30     int          `json:"views30"` // last 30 days
+	Clicks30    int          `json:"clicks30"`
 }
 
 type adminShelf struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title"`
-	Kind        string     `json:"kind"`
-	MaxItems    int        `json:"maxItems"`
-	StartsAt    *time.Time `json:"startsAt"`
-	EndsAt      *time.Time `json:"endsAt"`
-	Sort        int        `json:"sort"`
-	Active      bool       `json:"active"`
-	CampaignIDs []string   `json:"campaignIds"` // manual shelves, in order
-	Series      []string   `json:"series"`      // series_cards (none = all), series (one)
-	Category    string     `json:"category"`
-	Views30     int        `json:"views30"`
-	Clicks30    int        `json:"clicks30"`
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	Kind        string       `json:"kind"`
+	MaxItems    int          `json:"maxItems"`
+	StartsAt    *time.Time   `json:"startsAt"`
+	EndsAt      *time.Time   `json:"endsAt"`
+	Sort        int          `json:"sort"`
+	Active      bool         `json:"active"`
+	CampaignIDs []string     `json:"campaignIds"` // manual shelves, in order
+	Series      []string     `json:"series"`      // series_cards (none = all), series (one)
+	Category    string       `json:"category"`
+	I18n        translations `json:"i18n"`
+	Views30     int          `json:"views30"`
+	Clicks30    int          `json:"clicks30"`
 }
 
 const stats30 = `
@@ -68,25 +70,25 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 	}{}
 	rows, err := s.DB.Query(ctx, `SELECT x.id::text, x.title, x.image_url, x.target, x.campaign_id::text,
 		ARRAY(SELECT i.campaign_id::text FROM home_banner_items i WHERE i.banner_id = x.id ORDER BY i.sort),
-		x.series, x.starts_at, x.ends_at, x.sort, x.active,`+stats30+` FROM home_banners x ORDER BY x.sort, x.created_at`)
+		x.series, x.starts_at, x.ends_at, x.sort, x.active, x.i18n,`+stats30+` FROM home_banners x ORDER BY x.sort, x.created_at`)
 	if err == nil {
 		out.Banners, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminBanner, error) {
 			var b adminBanner
 			return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.Target, &b.CampaignID, &b.CampaignIDs, &b.Series,
-				&b.StartsAt, &b.EndsAt, &b.Sort, &b.Active, &b.Views30, &b.Clicks30)
+				&b.StartsAt, &b.EndsAt, &b.Sort, &b.Active, &b.I18n, &b.Views30, &b.Clicks30)
 		})
 	}
 	if err == nil {
 		rows, err = s.DB.Query(ctx, `SELECT x.id::text, x.title, x.kind, x.max_items, x.starts_at, x.ends_at, x.sort, x.active,
 			ARRAY(SELECT i.campaign_id::text FROM home_shelf_items i WHERE i.shelf_id = x.id ORDER BY i.sort),
-			x.series, x.category,`+stats30+`
+			x.series, x.category, x.i18n,`+stats30+`
 			FROM home_shelves x ORDER BY x.sort, x.created_at`)
 	}
 	if err == nil {
 		out.Shelves, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminShelf, error) {
 			var sh adminShelf
 			return sh, r.Scan(&sh.ID, &sh.Title, &sh.Kind, &sh.MaxItems, &sh.StartsAt, &sh.EndsAt, &sh.Sort, &sh.Active,
-				&sh.CampaignIDs, &sh.Series, &sh.Category, &sh.Views30, &sh.Clicks30)
+				&sh.CampaignIDs, &sh.Series, &sh.Category, &sh.I18n, &sh.Views30, &sh.Clicks30)
 		})
 	}
 	if err != nil {
@@ -98,11 +100,12 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 
 // Fields shared by banner and shelf create / update. Pointers: nil = unchanged.
 type homeItemInput struct {
-	Title    *string    `json:"title"`
-	StartsAt *time.Time `json:"startsAt"`
-	EndsAt   *time.Time `json:"endsAt"`
-	Sort     *int       `json:"sort"`
-	Active   *bool      `json:"active"`
+	Title    *string      `json:"title"`
+	StartsAt *time.Time   `json:"startsAt"`
+	EndsAt   *time.Time   `json:"endsAt"`
+	Sort     *int         `json:"sort"`
+	Active   *bool        `json:"active"`
+	I18n     translations `json:"i18n"`
 	// Clear the dates (pointers cannot say "set to null").
 	NoStart bool `json:"noStart"`
 	NoEnd   bool `json:"noEnd"`
@@ -216,6 +219,9 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := in.homeItemInput.check(create)
+	if msg == "" {
+		msg = s.cleanI18n(in.I18n, maxI18nTitle, 0)
+	}
 	switch {
 	case msg != "":
 	case create && (in.ImageURL == nil || *in.ImageURL == ""), in.ImageURL != nil && (*in.ImageURL == "" || !s.validImageURL(*in.ImageURL)):
@@ -231,9 +237,9 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if create {
 			if err := tx.QueryRow(ctx, `
-				INSERT INTO home_banners (title, image_url, starts_at, ends_at, sort, active)
-				VALUES ($1, $2, $3, $4, COALESCE($5, 0), COALESCE($6, true)) RETURNING id::text`,
-				in.Title, in.ImageURL, in.StartsAt, in.EndsAt, in.Sort, in.Active).Scan(&id); err != nil {
+				INSERT INTO home_banners (title, image_url, starts_at, ends_at, sort, active, i18n)
+				VALUES ($1, $2, $3, $4, COALESCE($5, 0), COALESCE($6, true), COALESCE($7::jsonb, '{}')) RETURNING id::text`,
+				in.Title, in.ImageURL, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.I18n).Scan(&id); err != nil {
 				return err
 			}
 		} else {
@@ -244,9 +250,10 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 				  starts_at = CASE WHEN $4 THEN NULL ELSE COALESCE($5, starts_at) END,
 				  ends_at   = CASE WHEN $6 THEN NULL ELSE COALESCE($7, ends_at) END,
 				  sort      = COALESCE($8, sort),
-				  active    = COALESCE($9, active)
+				  active    = COALESCE($9, active),
+				  i18n      = COALESCE($10::jsonb, i18n)
 				WHERE id = $1`,
-				id, in.Title, in.ImageURL, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active)
+				id, in.Title, in.ImageURL, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active, in.I18n)
 			if err != nil {
 				return err
 			}
@@ -313,6 +320,9 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := in.check(create)
+	if msg == "" {
+		msg = s.cleanI18n(in.I18n, maxI18nTitle, 0)
+	}
 	switch {
 	case msg != "":
 	case in.Kind != nil && !shelfKinds[*in.Kind]:
@@ -340,11 +350,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if create {
 			if err := tx.QueryRow(ctx, `
-				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category)
+				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category, i18n)
 				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, 0), COALESCE($7, true),
-				        COALESCE($8::text[], '{}'), COALESCE($9, ''))
+				        COALESCE($8::text[], '{}'), COALESCE($9, ''), COALESCE($10::jsonb, '{}'))
 				RETURNING id::text`,
-				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category).Scan(&id); err != nil {
+				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category, in.I18n).Scan(&id); err != nil {
 				return err
 			}
 		} else {
@@ -358,10 +368,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 				  sort      = COALESCE($9, sort),
 				  active    = COALESCE($10, active),
 				  series    = COALESCE($11::text[], series),
-				  category  = COALESCE($12, category)
+				  category  = COALESCE($12, category),
+				  i18n      = COALESCE($13::jsonb, i18n)
 				WHERE id = $1`,
 				id, in.Title, in.Kind, in.MaxItems, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active,
-				in.Series, in.Category)
+				in.Series, in.Category, in.I18n)
 			if err != nil {
 				return err
 			}

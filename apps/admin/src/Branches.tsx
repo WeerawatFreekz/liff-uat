@@ -1,8 +1,9 @@
 // Places, the shops' branches at them, choosing a coupon's branches and their
 // seats, and the report of customers by place.
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { api, type Branch, type BranchesData, type Campaign, type Place, type Workspace } from './api';
+import { api, type Branch, type BranchesData, type Campaign, type I18n, type Place, type Workspace } from './api';
 import { downloadCSV } from './Codes';
+import { TranslationFields } from './Translations';
 import { ProvinceOptions, useRegions } from './Places';
 
 const num = (n: number) => n.toLocaleString('th-TH');
@@ -191,6 +192,7 @@ interface PlaceDraft {
   tags: string;
   position: string;
   radius: string;
+  i18n: I18n;
   custom: boolean; // the radius is typed, not one of radii
 }
 const placeDraft = (p?: Place): PlaceDraft => ({
@@ -199,6 +201,7 @@ const placeDraft = (p?: Place): PlaceDraft => ({
   tags: p?.tags.join(', ') ?? '',
   position: p?.lat != null ? `${p.lat}, ${p.lng}` : '',
   radius: String(p?.radius ?? 1000),
+  i18n: p?.i18n ?? {},
   custom: !!p && !radii.some(([m]) => m === p.radius),
 });
 
@@ -210,63 +213,66 @@ function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
   if (!at) return 'พิกัดต้องเป็นตัวเลขสองตัวคั่นด้วยจุลภาค เช่น 13.766, 100.642';
   const radius = Number(d.radius);
   if (!(Number.isInteger(radius) && radius >= 50 && radius <= 5000)) return 'ระยะต้องเป็นตัวเลข 50–5,000 เมตร';
-  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius };
+  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n };
 }
 
 function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChange: (d: PlaceDraft) => void; autoFocus?: boolean }) {
   const regions = useRegions();
-  const set = (k: Exclude<keyof PlaceDraft, 'custom'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const set = (k: Exclude<keyof PlaceDraft, 'custom' | 'i18n'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   return (
-    <div className="grid2">
-      <label className="field">
-        ชื่อสถานที่
-        <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง" autoFocus={autoFocus} />
-      </label>
-      <label className="field">
-        จังหวัด
-        <select value={value.province} onChange={set('province')}>
-          <option value="">เลือกจังหวัด</option>
-          {value.province && !regions.length && <option>{value.province}</option>}
-          <ProvinceOptions regions={regions} />
-        </select>
-      </label>
-      <label className="field">
-        <span>
-          tag อื่นๆ <span className="hint">เขต ย่าน หรือถนน คั่นด้วยจุลภาค</span>
-        </span>
-        <input value={value.tags} onChange={set('tags')} placeholder="บางกะปิ, รามคำแหง" />
-      </label>
-      <label className="field">
-        <span>
-          พิกัด <span className="hint">คัดลอกจาก Google Maps · ไม่ใส่ = ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอสถานที่นี้ตามตำแหน่ง</span>
-        </span>
-        <input value={value.position} onChange={set('position')} placeholder="13.766, 100.642" />
-      </label>
-      <label className="field">
-        <span>
-          ระยะรอบพิกัด <span className="hint">ลูกค้าในระยะนี้นับว่าอยู่ที่นี่ · สถานที่ที่อยู่ติดกันควรตั้งให้แคบ</span>
-        </span>
-        <select
-          value={value.custom ? '' : value.radius}
-          onChange={(e) => onChange({ ...value, custom: !e.target.value, radius: e.target.value || value.radius })}
-        >
-          {radii.map(([m, label]) => (
-            <option key={m} value={m}>
-              {label} ({metres(m)})
-            </option>
-          ))}
-          <option value="">กำหนดเอง</option>
-        </select>
-      </label>
-      {value.custom && (
+    <>
+      <div className="grid2">
+        <label className="field">
+          ชื่อสถานที่
+          <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง" autoFocus={autoFocus} />
+        </label>
+        <label className="field">
+          จังหวัด
+          <select value={value.province} onChange={set('province')}>
+            <option value="">เลือกจังหวัด</option>
+            {value.province && !regions.length && <option>{value.province}</option>}
+            <ProvinceOptions regions={regions} />
+          </select>
+        </label>
         <label className="field">
           <span>
-            ระยะ (เมตร) <span className="hint">50–5,000</span>
+            tag อื่นๆ <span className="hint">เขต ย่าน หรือถนน คั่นด้วยจุลภาค</span>
           </span>
-          <input type="number" min={50} max={5000} step={10} value={value.radius} onChange={set('radius')} />
+          <input value={value.tags} onChange={set('tags')} placeholder="บางกะปิ, รามคำแหง" />
         </label>
-      )}
-    </div>
+        <label className="field">
+          <span>
+            พิกัด <span className="hint">คัดลอกจาก Google Maps · ไม่ใส่ = ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอสถานที่นี้ตามตำแหน่ง</span>
+          </span>
+          <input value={value.position} onChange={set('position')} placeholder="13.766, 100.642" />
+        </label>
+        <label className="field">
+          <span>
+            ระยะรอบพิกัด <span className="hint">ลูกค้าในระยะนี้นับว่าอยู่ที่นี่ · สถานที่ที่อยู่ติดกันควรตั้งให้แคบ</span>
+          </span>
+          <select
+            value={value.custom ? '' : value.radius}
+            onChange={(e) => onChange({ ...value, custom: !e.target.value, radius: e.target.value || value.radius })}
+          >
+            {radii.map(([m, label]) => (
+              <option key={m} value={m}>
+                {label} ({metres(m)})
+              </option>
+            ))}
+            <option value="">กำหนดเอง</option>
+          </select>
+        </label>
+        {value.custom && (
+          <label className="field">
+            <span>
+              ระยะ (เมตร) <span className="hint">50–5,000</span>
+            </span>
+            <input type="number" min={50} max={5000} step={10} value={value.radius} onChange={set('radius')} />
+          </label>
+        )}
+      </div>
+      <TranslationFields value={value.i18n} onChange={(i18n) => onChange({ ...value, i18n })} name="ชื่อสถานที่" />
+    </>
   );
 }
 
@@ -363,6 +369,7 @@ function BranchForm({
   const [placeId, setPlaceId] = useState(branch?.placeId ?? (places.length ? '' : NEW_PLACE));
   const [draft, setDraft] = useState(() => placeDraft());
   const [code, setCode] = useState(branch?.redeemCode ?? '');
+  const [i18n, setI18n] = useState(branch?.i18n ?? {});
   const { busy, err, setErr, run } = useSave(store, page);
 
   async function save() {
@@ -378,7 +385,7 @@ function BranchForm({
         await store.reload();
         setPlaceId(at); // if the branch is refused, the place is not made twice
       }
-      const saved = await api.saveBranch(shop.id, branch?.id ?? null, { name, placeId: at, redeemCode: code });
+      const saved = await api.saveBranch(shop.id, branch?.id ?? null, { name, placeId: at, redeemCode: code, i18n });
       onSaved?.(saved);
     }, 'บันทึกสาขาแล้ว');
     if (done) close();
@@ -400,6 +407,7 @@ function BranchForm({
           <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={32} autoComplete="off" spellCheck={false} />
         </label>
       </div>
+      <TranslationFields value={i18n} onChange={setI18n} name="ชื่อสาขา" />
       <label className="field">
         สถานที่
         <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>

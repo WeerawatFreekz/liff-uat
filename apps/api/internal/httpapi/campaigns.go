@@ -125,13 +125,14 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "load campaign", err)
 		return
 	}
+	lang := langOf(r)
 	c := campaignView{
-		ID: row.ID, Title: row.Title, Description: row.Description, ImageURL: row.ImageURL,
+		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description), ImageURL: row.I18n.image(lang, row.ImageURL),
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
 		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)),
 	}
 	for i, b := range row.Branches {
-		c.Branches[i] = viewBranch{ID: b.ID, Name: b.Name, Place: b.Place}
+		c.Branches[i] = viewBranch{ID: b.ID, Name: b.I18n.title(lang, b.Name), Place: b.PlaceI18n.title(lang, b.Place)}
 		if b.Quota != nil {
 			c.Branches[i].Quota, c.Branches[i].Remaining = *b.Quota, max(*b.Quota-b.Granted, 0)
 		}
@@ -170,10 +171,10 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota,
+		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n,
 		       `+campaignBranchesSQL+`
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.Branches)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.Branches)
 	return r, err
 }
 
@@ -291,20 +292,21 @@ const longDescription = "รายละเอียดยาวได้ไม�
 
 // newCampaign: a coupon to create, from the form, a script or an import.
 type newCampaign struct {
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	ImageURL    string    `json:"imageUrl"`
-	Capacity    int       `json:"capacity"`
-	OpensAt     time.Time `json:"opensAt"`
-	ClosesAt    time.Time `json:"closesAt"`
-	Status      string    `json:"status"`     // draft | open (default open)
-	RedeemDays  int       `json:"redeemDays"` // 0 = coupon usable until the campaign closes
-	ShowOnHome  *bool     `json:"showOnHome"` // default true
-	Category    string    `json:"category"`
-	ClaimMode   string    `json:"claimMode"` // queue (default) | instant
-	Tags        []string  `json:"tags"`
-	Series      string    `json:"series"`
-	Provinces   []string  `json:"provinces"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	ImageURL    string       `json:"imageUrl"`
+	I18n        translations `json:"i18n"`
+	Capacity    int          `json:"capacity"`
+	OpensAt     time.Time    `json:"opensAt"`
+	ClosesAt    time.Time    `json:"closesAt"`
+	Status      string       `json:"status"`     // draft | open (default open)
+	RedeemDays  int          `json:"redeemDays"` // 0 = coupon usable until the campaign closes
+	ShowOnHome  *bool        `json:"showOnHome"` // default true
+	Category    string       `json:"category"`
+	ClaimMode   string       `json:"claimMode"` // queue (default) | instant
+	Tags        []string     `json:"tags"`
+	Series      string       `json:"series"`
+	Provinces   []string     `json:"provinces"`
 	// When given, they decide the provinces, and their seats the capacity.
 	Branches []branchChoice `json:"branches"`
 	codeSettings
@@ -393,6 +395,9 @@ func (c *newCampaign) check(s *Server) string {
 	if !s.validImageURL(c.ImageURL) {
 		return s.imageURLMessage()
 	}
+	if msg := s.cleanI18n(c.I18n, maxI18nTitle, maxDescription); msg != "" {
+		return msg
+	}
 	if c.Title == "" || c.Capacity <= 0 || !c.ClosesAt.After(c.OpensAt) {
 		return "ต้องมีชื่อคูปอง จำนวนสิทธิ์มากกว่า 0 และเวลาปิดหลังเวลาเปิด"
 	}
@@ -405,10 +410,10 @@ func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id st
 	err = tx.QueryRow(ctx, `
 		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-		                       series, provinces)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20) RETURNING id::text`,
+		                       series, provinces, i18n)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}')) RETURNING id::text`,
 		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.RedeemDays,
-		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces,
+		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
 	).Scan(&id)
 	if err != nil {
 		return "", err

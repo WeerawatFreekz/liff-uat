@@ -311,3 +311,9 @@ textarea.json { min-height: 220px; max-height: 60vh; font: 0.85rem/1.5 ui-monosp
 .findings:empty { display: none; }
 .findings .bad { color: var(--danger); }
 .findings .warn { color: var(--warn); }
+
+/* what customers read in other languages */
+.i18n { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.i18n > summary { font-weight: 600; font-size: 0.9rem; }
+.i18n > summary .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.i18n[open] > * + * { margin-top: 12px; }

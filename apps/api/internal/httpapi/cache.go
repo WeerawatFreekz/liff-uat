@@ -16,6 +16,7 @@ type campaignRow struct {
 	Provinces                        []string
 	ByBranch                         bool
 	Branches                         []campaignBranch
+	I18n                             translations
 }
 
 // rowCache keeps campaign rows in memory for a short time, so thousands of

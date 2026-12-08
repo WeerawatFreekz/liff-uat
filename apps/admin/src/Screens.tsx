@@ -5,11 +5,9 @@ const fmt = (iso: string) => new Intl.DateTimeFormat('th-TH', { dateStyle: 'medi
 
 // The executive dashboard, and the links that open it on a TV.
 export function Screens({
-  back,
   notify,
   onAuthError,
 }: {
-  back: () => void;
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -66,9 +64,6 @@ export function Screens({
     <main className="page narrow">
       <div className="head">
         <h1>จอผู้บริหาร</h1>
-        <button className="btn ghost" onClick={back}>
-          ‹ กลับ
-        </button>
       </div>
       <div className="card">
         <div className="head">

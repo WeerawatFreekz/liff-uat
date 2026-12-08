@@ -30,11 +30,9 @@ const splitWords = (s: string) =>
     .filter(Boolean);
 
 export function SearchAdmin({
-  back,
   notify,
   onAuthError,
 }: {
-  back: () => void;
   notify: (msg: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -224,9 +222,6 @@ export function SearchAdmin({
             )}
           </p>
         </div>
-        <button className="btn ghost" onClick={back}>
-          ‹ กลับ
-        </button>
       </div>
       {err && <p className="err">{err}</p>}
       {!data ? (

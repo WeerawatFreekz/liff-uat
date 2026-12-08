@@ -1,0 +1,128 @@
+// The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+
+export type Section = 'overview' | 'screens' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search';
+
+const ICON: Record<Section | 'menu' | 'out', string> = {
+  overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  screens: 'M3 5h18v12H3zM8 21h8M12 17v4',
+  campaigns: 'M4 10v4l11 5V5zM15 9.5a3 3 0 0 1 0 5M7 15.5V20h3v-3.2',
+  coupons: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 6v2.5M14 11v2M14 15.5V18',
+  shops: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9.5 20v-6h5v6',
+  home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
+  search: 'M10.5 4a6.5 6.5 0 1 0 .01 0ZM15.3 15.3 20.5 20.5',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',
+};
+const Icon = ({ k }: { k: keyof typeof ICON }) => (
+  <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={ICON[k]} />
+  </svg>
+);
+
+const MENU: { group: string; items: [Section, string][] }[] = [
+  {
+    group: 'รายงาน',
+    items: [
+      ['overview', 'ภาพรวม'],
+      ['screens', 'จอผู้บริหาร (TV)'],
+    ],
+  },
+  {
+    group: 'คูปองและร้าน',
+    items: [
+      ['campaigns', 'แคมเปญ'],
+      ['coupons', 'คูปองของร้าน'],
+      ['shops', 'ร้านค้า / รหัสยืนยัน'],
+    ],
+  },
+  {
+    group: 'แอปลูกค้า',
+    items: [
+      ['home', 'หน้า Homepage'],
+      ['search', 'การค้นหา'],
+    ],
+  },
+];
+const names = new Map(MENU.flatMap((g) => g.items));
+
+/** The section named in the address, so a refresh or a bookmark opens the same page. */
+export function sectionFromHash(): Section {
+  const s = location.hash.split('/')[1] as Section;
+  return names.has(s) ? s : 'overview';
+}
+
+export function Shell({
+  section,
+  go,
+  email,
+  logout,
+  children,
+}: {
+  section: Section;
+  go: (s: Section) => void;
+  email: string;
+  logout: () => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false); // the drawer, small screens only
+
+  useEffect(() => {
+    document.title = `${names.get(section)} | Admin Console`;
+  }, [section]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
+
+  const pick = (e: MouseEvent, s: Section) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // let the browser open a new tab
+    e.preventDefault();
+    setOpen(false);
+    go(s);
+  };
+
+  return (
+    <div className="shell">
+      <header className="mobilebar">
+        <button className="iconbtn" aria-label="เมนู" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
+          <Icon k="menu" />
+        </button>
+        <strong>{names.get(section)}</strong>
+      </header>
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <aside id="menu" className={`sidebar${open ? ' open' : ''}`}>
+        <a className="brand" href="#/overview" onClick={(e) => pick(e, 'overview')}>
+          <span className="dot" /> Admin Console
+        </a>
+        <nav aria-label="เมนูหลัก">
+          {MENU.map((g) => (
+            <div className="navgroup" key={g.group}>
+              <p id={`nav-${g.items[0][0]}`}>{g.group}</p>
+              <ul aria-labelledby={`nav-${g.items[0][0]}`}>
+                {g.items.map(([s, label]) => (
+                  <li key={s}>
+                    <a href={`#/${s}`} aria-current={s === section ? 'page' : undefined} onClick={(e) => pick(e, s)}>
+                      <Icon k={s} />
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="account">
+          <span title={email}>{email}</span>
+          <button onClick={logout}>
+            <Icon k="out" />
+            ออกจากระบบ
+          </button>
+        </div>
+      </aside>
+      <div className="content">{children}</div>
+    </div>
+  );
+}

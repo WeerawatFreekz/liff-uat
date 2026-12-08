@@ -14,6 +14,8 @@ import {
   categories,
 } from './api';
 import { Login, Setup } from './Auth';
+import { sectionFromHash, Shell, type Section } from './Shell';
+import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
@@ -23,14 +25,9 @@ import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } f
 import { noImage, noImageOnError } from './noImage';
 
 type View =
-  | { name: 'list' }
+  | { name: Section; tab?: 'all' } // tab: of the shops' coupons
   | { name: 'form'; campaign?: Campaign }
-  | { name: 'claims'; campaign: Campaign }
-  | { name: 'shops' }
-  | { name: 'home' }
-  | { name: 'search' }
-  | { name: 'screens' }
-  | { name: 'coupons' };
+  | { name: 'claims'; campaign: Campaign };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -56,12 +53,31 @@ const setupToken = () => location.hash.match(/^#\/setup\/([\w-]+)$/)?.[1] ?? '';
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined = still checking
   const [setup, setSetup] = useState(setupToken);
-  const [view, setView] = useState<View>({ name: 'list' });
+  const [view, setView] = useState<View>(() => ({ name: sectionFromHash() }));
+  const [visit, setVisit] = useState(0);
   const [toast, setToast] = useState('');
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(''), 2500);
+  }, []);
+
+  const go = useCallback((v: View) => {
+    const path = v.name === 'form' || v.name === 'claims' ? `#/campaigns/${v.name}` : `#/${v.name}`;
+    if (location.hash !== path) history.pushState(null, '', path);
+    setView(v);
+    setVisit((n) => n + 1);
+    window.scrollTo(0, 0);
+  }, []);
+  // Back, forward, or an address typed in. A form or a claims list needs its
+  // campaign, which the address does not carry: those go to the campaign list.
+  useEffect(() => {
+    const onPop = () => {
+      setView({ name: sectionFromHash() });
+      setVisit((n) => n + 1);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   // Any 401 (expired, idle or revoked session) sends the user back to sign-in.
@@ -96,43 +112,20 @@ export function App() {
   if (me === undefined) return <div className="login muted">กำลังโหลด…</div>;
   if (me === null) return <Login onDone={setMe} />;
 
+  const page = { notify, onAuthError };
+  const list = () => go({ name: 'campaigns' });
   return (
-    <>
-      <nav className="topnav">
-        <div className="inner">
-          <button className="btn link brand" onClick={() => setView({ name: 'list' })}>
-            <span className="dot" /> Admin Console
-          </button>
-          <div className="row">
-            <button className="btn ghost small" onClick={() => setView({ name: 'coupons' })}>
-              คูปองของร้าน
-            </button>
-            <button className="btn ghost small" onClick={() => setView({ name: 'screens' })}>
-              จอผู้บริหาร
-            </button>
-            <button className="btn ghost small" onClick={() => setView({ name: 'home' })}>
-              หน้า Homepage
-            </button>
-            <button className="btn ghost small" onClick={() => setView({ name: 'search' })}>
-              การค้นหา
-            </button>
-            <button className="btn ghost small" onClick={() => setView({ name: 'shops' })}>
-              ร้านค้า / รหัสยืนยัน
-            </button>
-            <span className="muted small">{me.email}</span>
-            <button
-              className="btn ghost small"
-              onClick={async () => {
-                await auth.logout().catch(() => undefined);
-                setMe(null);
-                setView({ name: 'list' });
-              }}
-            >
-              ออกจากระบบ
-            </button>
-          </div>
-        </div>
-      </nav>
+    <Shell
+      section={view.name === 'form' || view.name === 'claims' ? 'campaigns' : view.name}
+      go={(name) => go({ name })}
+      email={me.email}
+      logout={async () => {
+        await auth.logout().catch(() => undefined);
+        setMe(null);
+        history.replaceState(null, '', location.pathname); // the next sign-in starts at the overview
+        setView({ name: 'overview' });
+      }}
+    >
       {me.recoveryCodesLeft !== undefined && me.recoveryCodesLeft <= 3 && !me.viaToken && (
         <div className="page" style={{ paddingBottom: 0 }}>
           <p className="notice">
@@ -140,28 +133,40 @@ export function App() {
           </p>
         </div>
       )}
-      {view.name === 'list' && <CampaignList go={setView} notify={notify} onAuthError={onAuthError} />}
-      {view.name === 'form' && (
-        <CampaignForm
-          campaign={view.campaign}
-          onDone={(msg) => {
-            notify(msg);
-            setView({ name: 'list' });
-          }}
-          onCancel={() => setView({ name: 'list' })}
-          onAuthError={onAuthError}
-        />
-      )}
-      {view.name === 'claims' && (
-        <Claims campaign={view.campaign} back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />
-      )}
-      {view.name === 'shops' && <Shops back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
-      {view.name === 'search' && <SearchAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
-      {view.name === 'coupons' && <ShopCoupons back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
-      {view.name === 'screens' && <Screens back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
-      {view.name === 'home' && <HomeAdmin back={() => setView({ name: 'list' })} notify={notify} onAuthError={onAuthError} />}
+      {/* visit: choosing a page in the menu opens it afresh, also from one of its own sub-pages */}
+      <Fragment key={visit}>
+        {view.name === 'overview' && (
+          <Overview
+            create={() => go({ name: 'form' })}
+            edit={(campaign) => go({ name: 'form', campaign })}
+            claims={(campaign) => go({ name: 'claims', campaign })}
+            toCampaigns={list}
+            toShops={() => go({ name: 'shops' })}
+            toWanted={() => go({ name: 'coupons', tab: 'all' })}
+            onAuthError={onAuthError}
+          />
+        )}
+        {view.name === 'campaigns' && <CampaignList go={go} {...page} />}
+        {view.name === 'form' && (
+          <CampaignForm
+            campaign={view.campaign}
+            onDone={(msg) => {
+              notify(msg);
+              list();
+            }}
+            onCancel={list}
+            onAuthError={onAuthError}
+          />
+        )}
+        {view.name === 'claims' && <Claims campaign={view.campaign} back={list} {...page} />}
+        {view.name === 'shops' && <Shops {...page} />}
+        {view.name === 'search' && <SearchAdmin {...page} />}
+        {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
+        {view.name === 'screens' && <Screens {...page} />}
+        {view.name === 'home' && <HomeAdmin {...page} />}
+      </Fragment>
       {toast && <div className="toast">{toast}</div>}
-    </>
+    </Shell>
   );
 }
 
@@ -813,11 +818,9 @@ function Claims({
 
 // Shops and the code staff type on the customer's phone to use a coupon.
 function Shops({
-  back,
   notify,
   onAuthError,
 }: {
-  back: () => void;
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -837,9 +840,6 @@ function Shops({
     <main className="page narrow">
       <div className="head">
         <div>
-          <button className="btn link" onClick={back}>
-            ‹ กลับ
-          </button>
           <h1>ร้านค้า / รหัสยืนยัน</h1>
           <p className="muted small">
             พนักงานใช้รหัสนี้กดยืนยันบนมือถือลูกค้าเพื่อใช้สิทธิ์ ตัวพิมพ์เล็ก-ใหญ่ถือว่าต่างกัน เปลี่ยนได้ตลอด

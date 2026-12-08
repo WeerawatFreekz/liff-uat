@@ -38,11 +38,9 @@ const live = (it: { startsAt: string | null; endsAt: string | null; active: bool
 type Edit = { kind: 'banner'; item?: HomeBanner } | { kind: 'shelf'; item?: HomeShelf } | { kind: 'stats'; id: string; title: string } | null;
 
 export function HomeAdmin({
-  back,
   notify,
   onAuthError,
 }: {
-  back: () => void;
   notify: (msg: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -122,9 +120,6 @@ export function HomeAdmin({
           <h1>หน้า Homepage</h1>
           <p className="muted small">แสดงใน LINE หลังลูกค้ายืนยันเบอร์แล้ว · สถิติ 30 วันล่าสุด (ผู้ชม = คนต่อวัน)</p>
         </div>
-        <button className="btn ghost" onClick={back}>
-          ‹ กลับ
-        </button>
       </div>
       <p className="notice">
         แบนเนอร์และ Shelf ลิงก์ได้เฉพาะแคมเปญในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App

@@ -37,11 +37,11 @@ const hidden = (c: ShopCoupon) =>
           : 'คูปองนี้ยังไม่ขึ้นในการค้นหา รอสักครู่แล้วลองใหม่';
 
 export function ShopCoupons({
-  back,
+  first = 'shop',
   notify,
   onAuthError,
 }: {
-  back: () => void;
+  first?: 'shop' | 'all'; // tab shown first
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -53,7 +53,7 @@ export function ShopCoupons({
   const [own, setOwn] = useState('');
   const [others, setOthers] = useState(false);
   const [all, setAll] = useState(false); // also drafts and long closed ones
-  const [tab, setTab] = useState<'shop' | 'all'>('shop');
+  const [tab, setTab] = useState<'shop' | 'all'>(first);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const current = useRef('');
@@ -157,9 +157,6 @@ export function ShopCoupons({
     <main className="page">
       <div className="head">
         <h1>คูปองของร้าน</h1>
-        <button className="btn ghost" onClick={back}>
-          ‹ กลับ
-        </button>
       </div>
       <div className="row" role="group" aria-label="มุมมอง">
         <button className={`btn ${tab === 'shop' ? '' : 'ghost'}`} aria-pressed={tab === 'shop'} onClick={() => setTab('shop')}>

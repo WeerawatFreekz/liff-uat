@@ -353,12 +353,12 @@ sudo /opt/platform/scripts/db-backup.sh         # backup ตอนนี้
 sudo /opt/platform/scripts/db-restore-test.sh   # ลอง restore ไฟล์ล่าสุดลงฐานข้อมูลชั่วคราว แล้วลบทิ้ง
 ```
 
-ตั้งให้รันทุกคืนตี 2 และทดสอบ restore ทุกวันอาทิตย์:
+ตั้งให้รันทุกคืนตี 2 และทดสอบ restore ทุกวันอาทิตย์ 03:30 ตามเวลาไทย (server ใช้เวลา UTC ซึ่งช้ากว่าไทย 7 ชั่วโมง ดูด้วย `date` ถ้าขึ้น `+07` ให้ใช้เวลาไทยตรงๆ):
 
 ```bash
 cat > /etc/cron.d/platform-backup <<'CRON'
-0 2 * * * root /opt/platform/scripts/db-backup.sh >> /var/log/platform-backup.log 2>&1
-30 3 * * 0 root /opt/platform/scripts/db-restore-test.sh >> /var/log/platform-backup.log 2>&1
+0 19 * * * root /opt/platform/scripts/db-backup.sh >> /var/log/platform-backup.log 2>&1
+30 20 * * 6 root /opt/platform/scripts/db-restore-test.sh >> /var/log/platform-backup.log 2>&1
 CRON
 ```
 
@@ -370,11 +370,11 @@ backup ที่ไม่เคยทดสอบ restore ถือว่าย�
 
 ## ลบ Docker build cache เก่า
 
-การ build ทุกครั้งทิ้ง cache สะสมไว้ ตั้งให้ลบส่วนที่ไม่ได้ใช้เกิน 7 วัน ทุกวันอาทิตย์ 04:30 (ไม่แตะข้อมูลหรือ container แต่มีผลกับ cache ของทุกโปรเจกต์บนเครื่อง):
+การ build ทุกครั้งทิ้ง cache สะสมไว้ ตั้งให้ลบส่วนที่ไม่ได้ใช้เกิน 7 วัน ทุกวันอาทิตย์ 04:30 เวลาไทย (ไม่แตะข้อมูลหรือ container แต่มีผลกับ cache ของทุกโปรเจกต์บนเครื่อง):
 
 ```bash
 cat > /etc/cron.d/docker-build-cache <<'CRON'
-30 4 * * 0 root docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1
+30 21 * * 6 root docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1
 CRON
 chmod 644 /etc/cron.d/docker-build-cache
 ```

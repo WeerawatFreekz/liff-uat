@@ -177,5 +177,8 @@ func SeedDemo(ctx context.Context, db *pgxpool.Pool, remove bool) (int, error) {
 			return n, fmt.Errorf("%s: %w", shop.slug, err)
 		}
 	}
+	if _, err := LabelDemo(ctx, db); err != nil { // the showcase's shops too, when it called this
+		return n, fmt.Errorf("labels: %w", err)
+	}
 	return n, nil
 }

@@ -155,6 +155,12 @@ type shopCoupon struct {
 	Soon       int           `json:"soon"`    // of those, how many expire within soonDays
 	Lapsed     int           `json:"lapsed"`  // expired unused
 	Words      []*couponWord `json:"words"`
+	Series     string        `json:"series"`
+	Provinces  []string      `json:"provinces"` // where it can be used; empty = everywhere
+	// Coupons per province: taken by customers who live there, and used there.
+	// Only where the province is known, so they can add up to less than Taken and Used.
+	TakenBy map[string]int `json:"takenBy"`
+	UsedIn  map[string]int `json:"usedIn"`
 }
 
 type missedWord struct {
@@ -250,7 +256,7 @@ func (s *Server) loadCoupons(ctx context.Context, snap *search.Snapshot, ws stri
 		rows, err := tx.Query(ctx, `
 			SELECT * FROM (
 				SELECT c.id::text, c.category, c.title, c.image_url, c.status, c.capacity, c.granted_count, c.opens_at, c.closes_at AS closes,
-				       c.tags, c.show_on_home, n.taken, n.used, n.waiting, n.soon, n.taken - n.used - n.waiting
+				       c.tags, c.show_on_home, c.series, c.provinces, n.taken, n.used, n.waiting, n.soon, n.taken - n.used - n.waiting
 				FROM campaigns c CROSS JOIN LATERAL (
 					SELECT count(*)::int AS taken, count(x.redeemed_at)::int AS used,
 					       (count(*) FILTER (WHERE x.redeemed_at IS NULL AND x.ends > now()))::int AS waiting,
@@ -265,17 +271,46 @@ func (s *Server) loadCoupons(ctx context.Context, snap *search.Snapshot, ws stri
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (*shopCoupon, error) {
-			c := &shopCoupon{ShopID: ws, Words: []*couponWord{}}
+			c := &shopCoupon{ShopID: ws, Words: []*couponWord{}, TakenBy: map[string]int{}, UsedIn: map[string]int{}}
 			var status string
 			var granted int
 			err := r.Scan(&c.ID, &c.Category, &c.Title, &c.ImageURL, &status, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt,
-				&c.Tags, &c.ShowOnHome, &c.Taken, &c.Used, &c.Waiting, &c.Soon, &c.Lapsed)
+				&c.Tags, &c.ShowOnHome, &c.Series, &c.Provinces, &c.Taken, &c.Used, &c.Waiting, &c.Soon, &c.Lapsed)
 			c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, granted >= c.Capacity)
 			if status == "draft" {
 				c.Phase = "draft"
 			}
 			c.Searchable = snap.Doc(c.ID) != nil
 			return c, err
+		})
+		if err != nil || len(out) == 0 {
+			return err
+		}
+		by := make(map[string]*shopCoupon, len(out))
+		for _, c := range out {
+			by[c.ID] = c
+		}
+		if rows, err = tx.Query(ctx, `
+			SELECT cl.campaign_id::text, u.province, cl.used_province, count(*)::int
+			FROM claims cl JOIN users u ON u.id = cl.user_id
+			WHERE cl.workspace_id = $1 AND cl.status = 'granted' AND (u.province <> '' OR cl.used_province <> '')
+			GROUP BY 1, 2, 3`, ws); err != nil {
+			return err
+		}
+		var id, home, used string
+		var n int
+		_, err = pgx.ForEachRow(rows, []any{&id, &home, &used, &n}, func() error {
+			c := by[id]
+			if c == nil {
+				return nil
+			}
+			if home != "" {
+				c.TakenBy[home] += n
+			}
+			if used != "" {
+				c.UsedIn[used] += n
+			}
+			return nil
 		})
 		return err
 	})

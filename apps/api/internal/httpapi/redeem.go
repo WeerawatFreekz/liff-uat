@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -47,11 +48,12 @@ type myClaim struct {
 	ClaimedAt   time.Time  `json:"claimedAt"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
 	RedeemedAt  *time.Time `json:"redeemedAt"`
-	State       string     `json:"state"` // ready | used | expired
+	State       string     `json:"state"`     // ready | used | expired
+	Provinces   []string   `json:"provinces"` // where it can be used; empty = everywhere
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at
+	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at, c.provinces
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -59,7 +61,7 @@ const myClaimSelect = `
 
 func scanMyClaim(row pgx.Row, m *myClaim, now time.Time) error {
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Provinces); err != nil {
 		return err
 	}
 	m.State = couponState(m.RedeemedAt, m.ExpiresAt, now)
@@ -94,12 +96,20 @@ func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// POST /v1/me/claims/{campaignId}/redeem {"code": "..."} — staff confirm on
-// the customer's phone. Once used it cannot be undone here (only by an admin).
+// usedProvinceSQL: where a coupon is used. One that works in a single
+// province is used there; otherwise what the staff chose (arg), if anything.
+func usedProvinceSQL(arg string) string {
+	return `(SELECT CASE WHEN cardinality(c.provinces) = 1 THEN c.provinces[1] ELSE ` + arg + ` END
+		FROM campaigns c WHERE c.id = claims.campaign_id)`
+}
+
+// POST /v1/me/claims/{campaignId}/redeem {"code": "...", "province": ""} — staff
+// confirm on the customer's phone. province: the branch's, optional. Once used it cannot be undone here (only by an admin).
 func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
-		Code string `json:"code"`
+		Code     string `json:"code"`
+		Province string `json:"province"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -152,11 +162,15 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "wrong_code", "รหัสไม่ถูกต้อง")
 		return
 	}
+	if in.Province != "" && (!isProvince(in.Province) || len(m.Provinces) > 0 && !slices.Contains(m.Provinces, in.Province)) {
+		writeErr(w, http.StatusBadRequest, "wrong_province", "คูปองนี้ใช้ในจังหวัดนี้ไม่ได้")
+		return
+	}
 
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			UPDATE claims SET redeemed_at = now()
-			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID)
+			UPDATE claims SET redeemed_at = now(), used_province = `+usedProvinceSQL("$3::text")+`
+			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID, in.Province)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // 0 rows: a second tap at the same moment already stamped it
 		}
@@ -250,10 +264,10 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 		actor = "token"
 	}
 	action := "unused"
-	set := "NULL"
+	set := "NULL, used_province = ''"
 	cond := "redeemed_at IS NOT NULL"
 	if *in.Used {
-		action, set, cond = "used", "now()", "redeemed_at IS NULL"
+		action, set, cond = "used", "now(), used_province = "+usedProvinceSQL("''"), "redeemed_at IS NULL"
 	}
 
 	var c adminClaim

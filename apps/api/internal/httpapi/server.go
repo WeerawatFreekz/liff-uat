@@ -56,6 +56,8 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("POST /v1/auth/line", s.authLine)
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
+	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.setProvince))
+	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
 	mux.HandleFunc("POST /v1/human", s.requireUser(s.human))
 	mux.HandleFunc("POST /v1/phone/otp", s.requireUser(s.requestOTP))
 	mux.HandleFunc("POST /v1/phone/verify", s.requireUser(s.verifyOTP))
@@ -103,6 +105,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/admin/search/brands/{id}", s.requireAdmin(s.adminDeleteBrand))
 	mux.HandleFunc("PATCH /v1/admin/search/interpretations", s.requireAdmin(s.adminMarkInterpretation))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.requireAdmin(s.adminUpdateWorkspace))
+	mux.HandleFunc("GET /v1/admin/provinces", s.requireAdmin(s.adminProvinces))
 	mux.HandleFunc("GET /v1/admin/coupons", s.requireAdmin(s.adminAllCoupons))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/coupons", s.requireAdmin(s.adminShopCoupons))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/word", s.requireAdmin(s.adminTryWord))

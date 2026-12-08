@@ -21,6 +21,8 @@ type userView struct {
 	Picture       string `json:"picture"`
 	PhoneVerified bool   `json:"phoneVerified"`
 	Phone         string `json:"phone,omitempty"` // masked, GET /v1/me only
+	Province      string `json:"province"`        // what they told us; "" = not yet
+	Offers        bool   `json:"offers"`          // agreed to offers for it over LINE
 }
 
 type sessionView struct {
@@ -60,9 +62,9 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1, $2, $3)
 		ON CONFLICT (line_user_id) DO UPDATE
 		  SET display_name = EXCLUDED.display_name, picture_url = EXCLUDED.picture_url
-		RETURNING id::text, display_name, picture_url, phone_verified_at IS NOT NULL`,
+		RETURNING id::text, display_name, picture_url, phone_verified_at IS NOT NULL, province, offers_consent_at IS NOT NULL`,
 		id.UserID, id.Name, id.Picture,
-	).Scan(&userID, &u.Name, &u.Picture, &u.PhoneVerified)
+	).Scan(&userID, &u.Name, &u.Picture, &u.PhoneVerified, &u.Province, &u.Offers)
 	if err != nil {
 		s.Log.Error("upsert user", "err", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
@@ -85,8 +87,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	var u userView
 	var enc []byte
 	err := s.DB.QueryRow(r.Context(),
-		`SELECT display_name, picture_url, phone_verified_at IS NOT NULL, phone_enc FROM users WHERE id = $1`,
-		sess.UserID).Scan(&u.Name, &u.Picture, &u.PhoneVerified, &enc)
+		`SELECT display_name, picture_url, phone_verified_at IS NOT NULL, phone_enc, province, offers_consent_at IS NOT NULL FROM users WHERE id = $1`,
+		sess.UserID).Scan(&u.Name, &u.Picture, &u.PhoneVerified, &enc, &u.Province, &u.Offers)
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบใหม่")
 		return
@@ -332,8 +334,8 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		UPDATE users SET phone_hash = $2, phone_enc = $3,
 		       phone_verified_at = now(), pdpa_consent_at = COALESCE(pdpa_consent_at, now())
 		WHERE id = $1
-		RETURNING display_name, picture_url`, sess.UserID, s.Phone.Hash(e164), enc,
-	).Scan(&u.Name, &u.Picture)
+		RETURNING display_name, picture_url, province, offers_consent_at IS NOT NULL`, sess.UserID, s.Phone.Hash(e164), enc,
+	).Scan(&u.Name, &u.Picture, &u.Province, &u.Offers)
 	if isUniqueViolation(err) {
 		writeErr(w, http.StatusConflict, "phone_taken", "เบอร์นี้ถูกใช้ยืนยันกับบัญชี LINE อื่นแล้ว")
 		return

@@ -25,6 +25,7 @@ type campaignView struct {
 	ClosesAt    time.Time `json:"closesAt"`
 	Phase       string    `json:"phase"`     // upcoming | open | full | closed
 	ClaimMode   string    `json:"claimMode"` // queue | instant
+	Provinces   []string  `json:"provinces"` // where it can be used; empty = everywhere
 	Now         time.Time `json:"now"`       // server time, so the countdown is not off by the phone's clock
 
 	Me *queue.State `json:"me,omitempty"`
@@ -91,7 +92,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	c := campaignView{
 		ID: row.ID, Title: row.Title, Description: row.Description, ImageURL: row.ImageURL,
-		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode,
+		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
 	}
 	granted, status := row.Granted, row.Status
 	c.Now = time.Now()
@@ -124,9 +125,9 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode
+		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces)
 	return r, err
 }
 
@@ -243,6 +244,8 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		Category      string    `json:"category"`
 		ClaimMode     string    `json:"claimMode"` // queue (default) | instant
 		Tags          []string  `json:"tags"`
+		Series        string    `json:"series"`
+		Provinces     []string  `json:"provinces"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -297,6 +300,16 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	if tags == nil {
 		tags = []string{}
 	}
+	series, ok := cleanSeries(in.Series)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_request", badSeries)
+		return
+	}
+	provinces, ok := cleanProvinces(in.Provinces)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
+		return
+	}
 	if in.ClaimMode == "" {
 		in.ClaimMode = "queue"
 	}
@@ -335,10 +348,11 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
-			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18) RETURNING id::text`,
+			                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
+			                       series, provinces)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20) RETURNING id::text`,
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
+			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode, tags, series, provinces,
 		).Scan(&id); err != nil {
 			return err
 		}

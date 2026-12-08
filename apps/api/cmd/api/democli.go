@@ -38,6 +38,27 @@ func demoCLI(remove bool) error {
 	return nil
 }
 
+// labelDemoCLI adds sample promotions and provinces (see httpapi.LabelDemo).
+func labelDemoCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	n, err := httpapi.LabelDemo(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d demo coupons got a sample promotion; coupons that had one were left alone\n", n)
+	return nil
+}
+
 // showcaseCLI deletes every campaign, banner and shelf, then fills the
 // Homepage with the showcase (see httpapi.SeedShowcase). It says what it
 // will delete and goes on only when "DELETE" is typed: run it with a

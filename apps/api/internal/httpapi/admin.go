@@ -61,6 +61,8 @@ type adminCampaign struct {
 	Category      string   `json:"category"`   // one of campaignCategories; "" = not set
 	ClaimMode     string   `json:"claimMode"`  // queue | instant
 	Tags          []string `json:"tags"`       // extra words the campaign is found by in search
+	Series        string   `json:"series"`     // the promotion it belongs to; "" = none
+	Provinces     []string `json:"provinces"`  // where it can be used; empty = everywhere
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -99,12 +101,12 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags`
+	show_on_home, category, claim_mode, tags, series, provinces`
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -185,6 +187,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		Category    *string    `json:"category"`
 		ClaimMode   *string    `json:"claimMode"` // queue | instant
 		Tags        *[]string  `json:"tags"`
+		Series      *string    `json:"series"`
+		Provinces   *[]string  `json:"provinces"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -226,6 +230,22 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 		if tags == nil {
 			tags = []string{}
+		}
+	}
+	if in.Series != nil {
+		v, ok := cleanSeries(*in.Series)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "bad_request", badSeries)
+			return
+		}
+		in.Series = &v
+	}
+	var provinces []string // nil = leave as it is
+	if in.Provinces != nil {
+		var ok bool
+		if provinces, ok = cleanProvinces(*in.Provinces); !ok {
+			writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
+			return
 		}
 	}
 	codesChanged := in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Shared != nil || in.Codes != nil
@@ -284,11 +304,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  show_on_home = COALESCE($16, show_on_home),
 			  category     = COALESCE($17, category),
 			  claim_mode   = COALESCE($18, claim_mode),
-			  tags         = COALESCE($19, tags)
+			  tags         = COALESCE($19, tags),
+			  series       = COALESCE($20, series),
+			  provinces    = COALESCE($21, provinces)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
-			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags), &c); err != nil {
+			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
+			in.Series, provinces), &c); err != nil {
 			return err
 		}
 
@@ -345,6 +368,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	if in.Tags != nil {
 		extra = append(extra, "tags")
 	}
+	if in.Series != nil {
+		extra = append(extra, "series")
+	}
+	if in.Provinces != nil {
+		extra = append(extra, "provinces")
+	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,
 		extra...))
@@ -364,12 +393,14 @@ type adminClaim struct {
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	RedeemedAt *time.Time `json:"redeemedAt"`
 	State      string     `json:"state"` // ready | used | expired (granted only)
+	// Where it was used; "" = not known.
+	UsedProvince string `json:"usedProvince"`
 }
 
 // $1 workspace, $2 filter: granted | full | used | unused | all.
 const adminClaimSelect = `
 	SELECT cl.id::text, cl.queue_no, cl.code, cl.status, u.display_name, u.phone_enc, cl.created_at,
-	       ` + expiresSQL + `, cl.redeemed_at
+	       ` + expiresSQL + `, cl.redeemed_at, cl.used_province
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
 	JOIN campaigns c ON c.id = cl.campaign_id
@@ -380,7 +411,7 @@ const adminClaimSelect = `
 
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
-	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt); err != nil {
+	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.UsedProvince); err != nil {
 		return err
 	}
 	c.Phone = "-"

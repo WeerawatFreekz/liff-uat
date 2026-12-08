@@ -10,6 +10,8 @@ import {
   type WordPlace,
   type Workspace,
 } from './api';
+import { CouponGroups, type GroupBy } from './CouponGroups';
+import { Places } from './Places';
 import { AllCoupons } from './AllCoupons';
 import { noImage, noImageOnError } from './noImage';
 
@@ -36,6 +38,15 @@ const hidden = (c: ShopCoupon) =>
           ? 'คูปองนี้ตั้งไว้ไม่ให้แสดงบน Homepage ลูกค้าจึงค้นไม่เจอ'
           : 'คูปองนี้ยังไม่ขึ้นในการค้นหา รอสักครู่แล้วลองใหม่';
 
+type Tab = 'shop' | 'category' | 'series' | 'places' | 'all';
+const TABS: [Tab, string][] = [
+  ['shop', 'แยกตามร้าน'],
+  ['category', 'แยกตามหมวดหมู่'],
+  ['series', 'แยกตามชุดแคมเปญ'],
+  ['places', 'แยกตามจังหวัด'],
+  ['all', 'ข้อมูลคูปองทั้งหมด'],
+];
+
 export function ShopCoupons({
   first = 'shop',
   notify,
@@ -53,7 +64,8 @@ export function ShopCoupons({
   const [own, setOwn] = useState('');
   const [others, setOthers] = useState(false);
   const [all, setAll] = useState(false); // also drafts and long closed ones
-  const [tab, setTab] = useState<'shop' | 'all'>(first);
+  const [tab, setTab] = useState<Tab>(first);
+  const [group, setGroup] = useState<{ by: GroupBy; key: string }>(); // whose coupons the last tab shows
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const current = useRef('');
@@ -159,15 +171,36 @@ export function ShopCoupons({
         <h1>คูปองของร้าน</h1>
       </div>
       <div className="row" role="group" aria-label="มุมมอง">
-        <button className={`btn ${tab === 'shop' ? '' : 'ghost'}`} aria-pressed={tab === 'shop'} onClick={() => setTab('shop')}>
-          แยกตามร้าน
-        </button>
-        <button className={`btn ${tab === 'all' ? '' : 'ghost'}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
-          ข้อมูลคูปองทั้งหมด
-        </button>
+        {TABS.map(([t, label]) => (
+          <button
+            key={t}
+            className={`btn ${tab === t ? '' : 'ghost'}`}
+            aria-pressed={tab === t}
+            onClick={() => {
+              if (t !== tab) setGroup(undefined);
+              setTab(t);
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {tab === 'all' ? (
+      {tab === 'places' ? (
+        <Places onAuthError={onAuthError} />
+      ) : tab === 'category' || tab === 'series' ? (
+        <CouponGroups
+          key={tab}
+          by={tab}
+          open={(key) => {
+            setGroup({ by: tab, key });
+            setTab('all');
+            window.scrollTo(0, 0);
+          }}
+          onAuthError={onAuthError}
+        />
+      ) : tab === 'all' ? (
         <AllCoupons
+          group={group}
           onAuthError={onAuthError}
           open={(c) => {
             choose(c.shopId, all || c.phase === 'draft' || c.phase === 'closed');

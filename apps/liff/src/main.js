@@ -17,7 +17,7 @@ const app = document.getElementById('app');
 
 const state = {
   token: null,
-  user: null, // { name, picture, phoneVerified }
+  user: null, // { name, picture, phoneVerified, province, offers }
   campaignId: null, // the campaign on screen
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
@@ -232,13 +232,97 @@ function sheet(build) {
   return close;
 }
 
-// The gear: the verified number and logging out (verify a number again, as
-// when changing it).
+// A province <select>; the list comes from the server once. only: just these.
+let regionList = null;
+function provinceSelect(first, value = '', only = []) {
+  const el = h('select', null, h('option', { value: '' }, first));
+  const add = (box, names) => names.forEach((p) => box.append(h('option', { value: p }, p)));
+  if (only.length) {
+    add(el, only);
+    el.value = value;
+    return el;
+  }
+  if (value) add(el, [value]); // shown until the list is here
+  el.value = value;
+  regionList ??= api('/provinces').catch((x) => {
+    regionList = null; // try again next time
+    throw x;
+  });
+  regionList
+    .then((regions) => {
+      const now = el.value;
+      el.replaceChildren(el.options[0]);
+      for (const r of regions) {
+        const g = h('optgroup', { label: r.name });
+        add(g, r.provinces);
+        el.append(g);
+      }
+      el.value = now;
+    })
+    .catch(() => {});
+  return el;
+}
+
+// Which province the person lives in, and whether they want its offers over
+// LINE: two separate answers, both optional, both can be changed or taken back.
+function provinceSheet(done = () => {}) {
+  const select = provinceSelect('ไม่ระบุ', state.user.province);
+  const offers = h('input', { type: 'checkbox' });
+  offers.checked = !!state.user.offers;
+  const err = h('p', { class: 'err' });
+  const save = h('button', { class: 'btn', type: 'button' }, 'บันทึก');
+  const sync = () => {
+    offers.disabled = !select.value;
+    if (!select.value) offers.checked = false;
+  };
+  select.onchange = sync;
+  sync();
+  sheet((close) => {
+    save.onclick = async () => {
+      err.textContent = '';
+      busy(save, true, 'กำลังบันทึก…');
+      try {
+        const r = await api('/me/province', { method: 'PUT', body: { province: select.value, offers: offers.checked } });
+        Object.assign(state.user, r);
+        close();
+        done();
+      } catch (x) {
+        busy(save, false);
+        err.textContent = x.message;
+      }
+    };
+    return [
+      h('h2', null, 'จังหวัดของคุณ'),
+      h('p', { class: 'muted small' }, 'เราใช้ดูว่าลูกค้าอยู่จังหวัดไหน เพื่อหาคูปองใกล้บ้านมาให้ ไม่เก็บตำแหน่ง GPS เปลี่ยนหรือลบได้ที่ปุ่มตั้งค่า'),
+      h('label', { class: 'field' }, 'จังหวัดที่อยู่', select),
+      h('label', { class: 'check' }, offers, h('span', null, 'ยินยอมรับข่าวโปรโมชั่นของจังหวัดนี้ทาง LINE (ไม่บังคับ)')),
+      err,
+      save,
+      h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ยกเลิก'),
+    ];
+  });
+}
+
+// The gear: the verified number, the province and logging out (verify a
+// number again, as when changing it).
 function settingsMenu() {
   const phone = h('span', { class: 'value' }, 'กำลังโหลด…');
   sheet((close) => [
     h('h2', null, 'ตั้งค่า'),
     h('div', { class: 'menu-row' }, h('span', { class: 'muted' }, 'เบอร์ที่ยืนยัน'), phone),
+    h(
+      'button',
+      {
+        class: 'menu-row',
+        type: 'button',
+        onclick: () => {
+          close();
+          provinceSheet();
+        },
+      },
+      h('span', { class: 'muted' }, 'จังหวัดของคุณ'),
+      h('span', { class: 'value' }, `${state.user.province || 'ยังไม่ระบุ'} ›`),
+    ),
     h(
       'button',
       {
@@ -468,6 +552,9 @@ function otpView(phoneInput, r, change = false) {
   input.focus();
 }
 
+// Nothing for a coupon that works everywhere.
+const usableIn = (provinces) => (provinces?.length ? h('p', { class: 'small' }, `ใช้ได้ที่ ${provinces.join(', ')}`) : null);
+
 async function campaignView() {
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
   let c;
@@ -547,6 +634,7 @@ async function campaignView() {
         h('div', { class: 'row' }, h('strong', null, `เหลือ ${fmtNum(c.remaining)} สิทธิ์`), h('span', { class: 'muted small' }, `จาก ${fmtNum(c.capacity)}`)),
         h('div', { class: 'meter' }, h('span', { style: `width:${pct}%` })),
       ),
+      usableIn(c.provinces),
       h('p', { class: 'muted small' }, `เปิด ${fmtDate(c.opensAt)} · ปิด ${fmtDate(c.closesAt)}`),
     ),
     opening,
@@ -621,6 +709,10 @@ function resultView(c, st) {
   const close = LIFF_ID && liff.isInClient()
     ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, 'ปิดหน้านี้')
     : null;
+  const ask =
+    granted && !state.user.province
+      ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, 'บอกจังหวัดของคุณ (ไม่บังคับ)')
+      : null;
   render(
     topbar(null),
     h(
@@ -637,6 +729,7 @@ function resultView(c, st) {
           ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน')
           : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามแคมเปญถัดไปได้เร็วๆ นี้'),
         h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, 'ดูสิทธิ์ของฉัน'),
+        ask,
         close,
       ),
     ),
@@ -811,6 +904,7 @@ function couponView(it) {
       { class: 'card stack' },
       h('div', null, couponPill[it.state](), h('h1', { style: 'margin-top:8px' }, it.title)),
       h('p', { class: 'muted' }, it.shopName),
+      usableIn(it.provinces),
       h('p', { class: 'muted small' }, `คิวที่ ${fmtNum(it.queueNo)} · รับเมื่อ ${fmtDate(it.claimedAt)}`),
     ),
   ];
@@ -874,6 +968,9 @@ function staffView(it) {
     placeholder: 'รหัสร้าน',
   });
   input.spellcheck = false; // h() skips false values
+  // One province: the server knows it is used there.
+  const places = it.provinces ?? [];
+  const place = places.length === 1 ? null : provinceSelect('ไม่ระบุ', '', places);
   const err = h('p', { class: 'err' });
   const confirm = h('button', { class: 'btn', type: 'submit' }, 'ยืนยันใช้สิทธิ์');
   const form = h(
@@ -889,6 +986,7 @@ function staffView(it) {
     ),
     h('p', { class: 'muted small' }, 'กรอกรหัสร้านเพื่อยืนยัน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
     input,
+    place ? h('label', { class: 'field' }, 'จังหวัดของสาขานี้ (ไม่บังคับ)', place) : null,
     err,
     confirm,
   );
@@ -900,7 +998,7 @@ function staffView(it) {
     try {
       const done = await api(`/me/claims/${encodeURIComponent(it.campaignId)}/redeem`, {
         method: 'POST',
-        body: { code: input.value },
+        body: { code: input.value, province: place?.value ?? '' },
       });
       couponView(done);
     } catch (x) {

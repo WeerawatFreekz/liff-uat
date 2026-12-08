@@ -68,6 +68,10 @@ input[type='tel'], input[type='text'] {
   padding: 14px 16px; border: 1.5px solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--ink); width: 100%; outline: none;
 }
+select {
+  font: inherit; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink); width: 100%;
+}
 input:focus { border-color: #c4cad3; box-shadow: none; }
 input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: var(--muted); }
@@ -234,6 +238,7 @@ div.banner { cursor: default; }
 .sheet { background: var(--surface); width: 100%; max-width: 520px; border-radius: var(--radius) var(--radius) 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .sheet h2 { margin: 0 0 4px; }
 .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; }
+button.menu-row { cursor: pointer; }
 .menu-row .value { font-weight: 600; }
 .menu-row.danger, .btn.danger { color: var(--danger); cursor: pointer; }
 

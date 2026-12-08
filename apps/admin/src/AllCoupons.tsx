@@ -1,7 +1,9 @@
 // Every coupon of every shop in one table, and below it what customers look
 // for that no shop has.
-import { useEffect, useState } from 'react';
-import { api, categories, type Phase, type ShopCoupon } from './api';
+import { useState } from 'react';
+import { categories, type Phase, type ShopCoupon } from './api';
+import { CategorySelect, inGroup, SeriesSelect, useAllCoupons, type GroupBy } from './CouponGroups';
+import { ProvinceOptions, useRegions } from './Places';
 import { downloadCSV, plain } from './Codes';
 import { phaseLabel } from './ShopCoupons';
 import { Wanted } from './Wanted';
@@ -22,26 +24,28 @@ const SORTS = {
 } as const;
 type Sort = keyof typeof SORTS;
 
-export function AllCoupons({ open, onAuthError }: { open: (c: ShopCoupon) => void; onAuthError: (e: unknown) => boolean }) {
-  const [data, setData] = useState<{ soonDays: number; coupons: ShopCoupon[] } | null>(null);
-  const [err, setErr] = useState('');
+export function AllCoupons({
+  group,
+  open,
+  onAuthError,
+}: {
+  group?: { by: GroupBy; key: string }; // show only this category or promotion at first
+  open: (c: ShopCoupon) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  const { data, err } = useAllCoupons(onAuthError);
+  const regions = useRegions();
+  const [inCategory, setCategory] = useState(group?.by === 'category' ? group.key : '');
+  const [series, setSeries] = useState(group?.by === 'series' ? group.key : '');
+  const [province, setProvince] = useState('');
   const [text, setText] = useState('');
   const [phase, setPhase] = useState<Phase | ''>('');
   const [sort, setSort] = useState<Sort>('taken');
 
-  useEffect(() => {
-    let on = true;
-    api.allCoupons().then(
-      (d) => on && setData(d),
-      (e: Error) => on && !onAuthError(e) && setErr(e.message),
-    );
-    return () => {
-      on = false;
-    };
-  }, [onAuthError]);
-
   const q = text.trim().toLowerCase();
   const list = (data?.coupons ?? [])
+    .filter((c) => inGroup(c, 'category', inCategory) && inGroup(c, 'series', series))
+    .filter((c) => !province || !c.provinces.length || c.provinces.includes(province))
     .filter((c) => (!phase || c.phase === phase) && (!q || `${c.title} ${c.shop}`.toLowerCase().includes(q)))
     .sort(SORTS[sort][1]);
   const soon = data?.soonDays ?? 3;
@@ -53,6 +57,8 @@ export function AllCoupons({ open, onAuthError }: { open: (c: ShopCoupon) => voi
         'คูปอง',
         'ร้าน',
         'หมวด',
+        'ชุดแคมเปญ',
+        'จังหวัดที่ใช้ได้',
         'สถานะ',
         'เปิด',
         'ปิด',
@@ -70,6 +76,8 @@ export function AllCoupons({ open, onAuthError }: { open: (c: ShopCoupon) => voi
         plain(c.title),
         plain(c.shop),
         category(c.category),
+        plain(c.series),
+        c.provinces.join(', ') || 'ทั่วประเทศ',
         phaseLabel[c.phase],
         isoDay(c.opensAt),
         isoDay(c.closesAt),
@@ -99,6 +107,12 @@ export function AllCoupons({ open, onAuthError }: { open: (c: ShopCoupon) => voi
         </div>
         <div className="row filters">
           <input aria-label="ค้นหาคูปองหรือร้าน" placeholder="ชื่อคูปองหรือร้าน" value={text} onChange={(e) => setText(e.target.value)} />
+          <CategorySelect list={data?.coupons ?? []} value={inCategory} onChange={setCategory} />
+          <SeriesSelect list={data?.coupons ?? []} value={series} onChange={setSeries} />
+          <select aria-label="ใช้ได้ในจังหวัด" value={province} onChange={(e) => setProvince(e.target.value)}>
+            <option value="">จังหวัดไหนก็ได้</option>
+            <ProvinceOptions regions={regions} />
+          </select>
           <select aria-label="สถานะ" value={phase} onChange={(e) => setPhase(e.target.value as Phase | '')}>
             <option value="">ทุกสถานะ</option>
             {PHASES.map((p) => (
@@ -150,6 +164,9 @@ export function AllCoupons({ open, onAuthError }: { open: (c: ShopCoupon) => voi
                     <td className="wide">
                       <strong>{c.title}</strong>
                       <p className="muted small">{c.shop}</p>
+                      <p className="muted small">
+                        {[category(c.category), c.series, c.provinces.join(', ') || 'ทั่วประเทศ'].filter(Boolean).join(' · ')}
+                      </p>
                       <p className="muted small">
                         <span className={`pill ${c.phase}`}>{phaseLabel[c.phase]}</span> {day(c.opensAt)} – {day(c.closesAt)}
                       </p>

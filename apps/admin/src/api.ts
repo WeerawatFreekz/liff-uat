@@ -38,6 +38,8 @@ export interface Campaign {
   category: string; // one of categories; '' = not set
   claimMode: ClaimMode;
   tags: string[]; // extra words the campaign is found by in LIFF search
+  series: string; // the promotion it belongs to, across shops; '' = none
+  provinces: string[]; // where it can be used; empty = everywhere
 }
 
 // queue: presses join a queue and the worker hands out seats in order (big drops).
@@ -65,6 +67,7 @@ export interface Claim {
   claimedAt: string;
   expiresAt: string;
   redeemedAt: string | null;
+  usedProvince: string; // '' = not known
   state?: CouponState; // granted claims only
 }
 
@@ -300,6 +303,20 @@ export interface ShopCoupon {
   soon: number; // of those, expiring within soonDays
   lapsed: number; // expired unused
   words: CouponWord[];
+  series: string;
+  provinces: string[]; // where it can be used; empty = everywhere
+  // Coupons per province, where it is known.
+  takenBy: Record<string, number>; // taken by customers who live there
+  usedIn: Record<string, number>; // used there
+}
+
+export interface Region {
+  name: string;
+  provinces: string[];
+}
+export interface CustomerProvinces {
+  customers: number; // with a verified phone
+  provinces: { province: string; people: number; agreed: number }[]; // agreed: want offers over LINE
 }
 export interface MissedWord {
   word: string;
@@ -332,6 +349,12 @@ export interface TriedWord {
 }
 
 export const api = {
+  regions: async (): Promise<Region[]> => {
+    const res = await fetch(`${API_URL}/v1/provinces`); // the same list the customers' app uses
+    if (!res.ok) throw new Error(`provinces: ${res.status}`);
+    return res.json();
+  },
+  customerProvinces: () => call<CustomerProvinces>('GET', '/provinces'),
   shopCoupons: (ws: string, all: boolean) => call<ShopCouponsData>('GET', `/workspaces/${ws}/coupons${all ? '?all=1' : ''}`),
   allCoupons: () => call<{ soonDays: number; coupons: ShopCoupon[] }>('GET', '/coupons'),
   wanted: (days: number) => call<WantedCoupon[]>('GET', `/search/wanted?days=${days}`),

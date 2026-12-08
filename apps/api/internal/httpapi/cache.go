@@ -13,6 +13,7 @@ type campaignRow struct {
 	OpensAt, ClosesAt                time.Time
 	Status                           string
 	ClaimMode                        string // queue | instant
+	Provinces                        []string
 }
 
 // rowCache keeps campaign rows in memory for a short time, so thousands of

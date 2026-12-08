@@ -21,6 +21,7 @@ import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
+import { ProvincesField } from './Places';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { noImage, noImageOnError } from './noImage';
@@ -268,7 +269,9 @@ function CampaignList({
                 </div>
                 <p className="muted small">
                   {c.workspaceName}
-                  {c.category && ` · ${categoryName(c.category)}`} · {fmt(c.opensAt)} – {fmt(c.closesAt)}
+                  {c.category && ` · ${categoryName(c.category)}`}
+                  {c.series && ` · ${c.series}`}
+                  {c.provinces.length > 0 && ` · ${c.provinces.join(', ')}`} · {fmt(c.opensAt)} – {fmt(c.closesAt)}
                 </p>
                 <div className="row small">
                   <div className="meter">
@@ -351,6 +354,9 @@ function CampaignForm({
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
   const [tags, setTags] = useState((campaign?.tags ?? []).join(', '));
+  const [series, setSeries] = useState(campaign?.series ?? '');
+  const [allSeries, setAllSeries] = useState<string[]>([]); // names in use, to choose from
+  const [provinces, setProvinces] = useState(campaign?.provinces ?? []);
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
@@ -370,6 +376,13 @@ function CampaignForm({
         if (!onAuthError(e)) setErr((e as Error).message);
       });
   }, [editing, onAuthError]);
+
+  useEffect(() => {
+    api.campaigns().then(
+      (list) => setAllSeries([...new Set(list.map((c) => c.series).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'))),
+      () => {}, // only suggestions
+    );
+  }, []);
 
   const imageOk = useMemo(() => {
     if (!imageUrl) return true;
@@ -420,6 +433,8 @@ function CampaignForm({
         if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         if (category !== campaign.category) body.category = category;
+        if (series.trim() !== campaign.series) body.series = series.trim();
+        if ([...provinces].sort().join() !== [...campaign.provinces].sort().join()) body.provinces = provinces;
         if (!locked && claimMode !== campaign.claimMode) body.claimMode = claimMode;
         if (tagList.join(',') !== (campaign.tags ?? []).join(',')) body.tags = tagList;
         const cb = codeBody(codes, campaign);
@@ -441,6 +456,8 @@ function CampaignForm({
           status,
           showOnHome,
           category,
+          series: series.trim(),
+          provinces,
           claimMode,
           tags: tagList,
           ...codeBody(codes),
@@ -511,6 +528,16 @@ function CampaignForm({
             ))}
           </select>
         </label>
+        <label className="field">
+          ชุดแคมเปญ <span className="hint">ไม่บังคับ เช่น ปีใหม่ 2570 คูปองหลายร้านที่ใช้ชื่อเดียวกันจะรวมยอดด้วยกัน</span>
+          <input value={series} onChange={(e) => setSeries(e.target.value)} maxLength={60} list="series-names" />
+          <datalist id="series-names">
+            {allSeries.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        </label>
+        <ProvincesField value={provinces} onChange={setProvinces} />
         <label className="field">
           แท็กสำหรับค้นหา{' '}
           <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอแคมเปญนี้</span>
@@ -670,7 +697,7 @@ function Claims({
     if (!rows) return;
     const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
     const lines = [
-      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'หมดอายุ'].map(esc).join(','),
+      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'จังหวัดที่ใช้', 'หมดอายุ'].map(esc).join(','),
       ...rows.map((r) =>
         [
           r.queueNo,
@@ -681,6 +708,7 @@ function Claims({
           fmt(r.claimedAt),
           couponLabel(r),
           r.redeemedAt ? fmt(r.redeemedAt) : '',
+          r.usedProvince,
           r.status === 'granted' ? fmt(r.expiresAt) : '',
         ]
           .map(esc)
@@ -796,6 +824,7 @@ function Claims({
                       <td>
                         {r.state && <span className={`pill coupon-${r.state}`}>{couponLabel(r)}</span>}
                         {r.redeemedAt && <div className="muted small">{fmt(r.redeemedAt)}</div>}
+                        {r.usedProvince && <div className="muted small">{r.usedProvince}</div>}
                         {r.state === 'ready' && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
                       </td>
                       <td>

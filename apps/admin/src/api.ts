@@ -132,7 +132,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 const call = request;
 
-export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest' | 'popular' | 'for_you';
+export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest' | 'popular' | 'for_you'
+  | 'series_cards' | 'series' | 'category_cards' | 'category';
+export type BannerTarget = 'none' | 'coupon' | 'coupons' | 'series';
 
 // Same ids as campaignCategories in the API.
 export const categories: [string, string][] = [
@@ -159,12 +161,23 @@ interface HomeItem {
 }
 export interface HomeBanner extends HomeItem {
   imageUrl: string;
-  campaignId: string | null;
+  target: BannerTarget;
+  campaignId: string | null; // coupon
+  campaignIds: string[]; // coupons, in order
+  series: string; // series: the campaign's name
+}
+// A campaign's (series) picture and text; only those that were given any.
+export interface SeriesInfo {
+  name: string;
+  imageUrl: string;
+  description: string;
 }
 export interface HomeShelf extends HomeItem {
   kind: ShelfKind;
   maxItems: number;
   campaignIds: string[];
+  series: string[]; // series_cards (none = all), series (one)
+  category: string;
 }
 export interface HomeStat {
   day: string; // YYYY-MM-DD, Thai time
@@ -477,6 +490,8 @@ export const api = {
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/banners/${id}` : '/home/banners', body),
   homeShelf: (id: string | null, body: Record<string, unknown>) =>
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
+  series: () => call<SeriesInfo[]>('GET', '/series'),
+  saveSeries: (body: SeriesInfo) => call<{ ok: boolean }>('PUT', '/series', body),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
   search: () => call<SearchAdminData>('GET', '/search'),

@@ -1,7 +1,7 @@
 // Homepage management: banners and shelves shown in the LIFF app after the
 // phone check, with views (people per day) and taps.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
+import { api, categories, type BannerTarget, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ImageField } from './ImageField';
 import { noImage, noImageOnError } from './noImage';
 
@@ -23,7 +23,41 @@ export const shelfKindLabel: Record<ShelfKind, string> = {
   newest: 'อัตโนมัติ: คูปองใหม่ล่าสุด',
   popular: 'อัตโนมัติ: ยอดนิยม (คนกดรับมากสุด 3 วัน)',
   for_you: 'อัตโนมัติ: แนะนำสำหรับคุณ (ตามประวัติการดู)',
+  series_cards: 'แคมเปญ: การ์ดแคมเปญ แตะเพื่อดูคูปองข้างใน',
+  series: 'แคมเปญ: คูปองของแคมเปญเดียว',
+  category_cards: 'หมวดหมู่: ให้ลูกค้าเลือกหมวด',
+  category: 'หมวดหมู่: คูปองของหมวดเดียว',
 };
+const categoryName = (id: string) => categories.find(([c]) => c === id)?.[1] ?? id;
+
+// What a shelf was given, next to its kind in the list.
+function shelfOf(s: HomeShelf) {
+  switch (s.kind) {
+    case 'manual':
+      return ` · ${s.campaignIds.length} คูปอง`;
+    case 'series_cards':
+      return s.series.length ? ` · ${s.series.length} แคมเปญที่เลือก` : ' · ทุกแคมเปญที่มีคูปองเปิดอยู่';
+    case 'series':
+      return ` · ${s.series[0] ?? ''}`;
+    case 'category':
+      return ` · ${categoryName(s.category)}`;
+    default:
+      return '';
+  }
+}
+
+function bannerTo(b: HomeBanner, byId: Map<string, Campaign>) {
+  switch (b.target) {
+    case 'coupon':
+      return `→ คูปอง: ${b.campaignId ? (byId.get(b.campaignId)?.title ?? 'ไม่พบแล้ว') : 'ถูกลบแล้ว'}`;
+    case 'coupons':
+      return `→ คูปองที่เลือก ${b.campaignIds.length} ใบ`;
+    case 'series':
+      return `→ แคมเปญ: ${b.series}`;
+    default:
+      return 'รูปอย่างเดียว (ไม่มีลิงก์)';
+  }
+}
 
 function schedule(it: { startsAt: string | null; endsAt: string | null; active: boolean }) {
   if (!it.active) return 'ปิดอยู่';
@@ -122,7 +156,7 @@ export function HomeAdmin({
         </div>
       </div>
       <p className="notice">
-        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะคูปองในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App
+        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะคูปองและแคมเปญในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App
         ต้องผ่าน LY Ads (ดู docs/line-mini-app-policy.md ข้อ 6)
       </p>
       {err && <p className="err">{err}</p>}
@@ -145,7 +179,7 @@ export function HomeAdmin({
                   <div className="grow">
                     <div className="title">{b.title}</div>
                     <div className="muted small">
-                      {b.campaignId ? `→ ${byId.get(b.campaignId)?.title ?? 'คูปอง'}` : 'รูปอย่างเดียว (ไม่มีลิงก์)'} · ลำดับ {b.sort}
+                      {bannerTo(b, byId)} · ลำดับ {b.sort}
                     </div>
                     <div className="muted small">{schedule(b)}</div>
                     <div className="small">
@@ -180,7 +214,8 @@ export function HomeAdmin({
             </div>
             {data.shelves.length === 0 && (
               <p className="muted card">
-                ยังไม่มี Shelf — ตอนนี้ลูกค้าเห็น Shelf ตั้งต้น 2 แถว: "เปิดรับอยู่ตอนนี้" และ "เร็วๆ นี้"
+                ยังไม่มี Shelf — ตอนนี้ลูกค้าเห็น Shelf ตั้งต้น: "เลือกตามหมวดหมู่", "แคมเปญ", "ยอดนิยม", "แนะนำสำหรับคุณ",
+                "เปิดรับอยู่ตอนนี้" และ "เร็วๆ นี้"
               </p>
             )}
             <div className="list">
@@ -190,7 +225,8 @@ export function HomeAdmin({
                     <div className="title">{s.title}</div>
                     <div className="muted small">
                       {shelfKindLabel[s.kind]}
-                      {s.kind === 'manual' ? ` · ${s.campaignIds.length} คูปอง` : ''} · สูงสุด {s.maxItems} ใบ · ลำดับ {s.sort}
+                      {shelfOf(s)}
+                      {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ใบ`} · ลำดับ {s.sort}
                     </div>
                     <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน</div>
                     <div className="small">
@@ -265,7 +301,170 @@ function useWhen(item?: { startsAt: string | null; endsAt: string | null; sort: 
 }
 
 // Campaigns that can still be shown (not closed, not a draft).
-const pickable = (cs: Campaign[]) => cs.filter((c) => c.status === 'open' && Date.parse(c.closesAt) > Date.now());
+const pickable = (cs: Campaign[]) => cs.filter(isLive);
+
+const isLive = (c: Campaign) => c.status === 'open' && Date.parse(c.closesAt) > Date.now();
+
+// Campaigns (groups of coupons) by name, with how many of their coupons
+// customers would see; those with none yet come last.
+function seriesOptions(cs: Campaign[]): Option[] {
+  const n = new Map<string, number>();
+  for (const c of cs) if (c.series) n.set(c.series, (n.get(c.series) ?? 0) + Number(isLive(c) && c.showOnHome));
+  return [...n]
+    .sort((a, b) => Number(!a[1]) - Number(!b[1]) || a[0].localeCompare(b[0], 'th'))
+    .map(([name, live]) => ({ id: name, label: `${name} (${live ? `${live} คูปอง` : 'ยังไม่มีคูปองเปิดอยู่'})` }));
+}
+const couponOptions = (cs: Campaign[]): Option[] => pickable(cs).map((c) => ({ id: c.id, label: `${c.title} — ${c.workspaceName}` }));
+
+interface Option {
+  id: string;
+  label: string;
+}
+
+/** Choose one; what was chosen stays listed even when it is no longer offered. */
+function PickOne({
+  label,
+  hint,
+  value,
+  onChange,
+  options,
+  gone,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (id: string) => void;
+  options: Option[];
+  gone: string;
+}) {
+  return (
+    <label className="field">
+      {label} <span className="hint">{hint}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">— เลือก —</option>
+        {value && !options.some((o) => o.id === value) && <option value={value}>{gone}</option>}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Choose several, in order. */
+function PickMany({
+  legend,
+  picked,
+  onChange,
+  options,
+  labelOf,
+  add,
+  empty,
+  note,
+}: {
+  legend: string;
+  picked: string[];
+  onChange: (ids: string[]) => void;
+  options: Option[];
+  labelOf: (id: string) => React.ReactNode;
+  add: string;
+  empty: string;
+  note: string;
+}) {
+  const move = (i: number, d: number) => {
+    const n = [...picked];
+    [n[i], n[i + d]] = [n[i + d], n[i]];
+    onChange(n);
+  };
+  return (
+    <fieldset className="codes">
+      <legend>{legend}</legend>
+      {picked.length === 0 && <p className="muted small">{empty}</p>}
+      {picked.map((id, i) => (
+        <div key={id} className="row pick">
+          <span className="grow">
+            {i + 1}. {labelOf(id)}
+          </span>
+          <button type="button" className="btn ghost small" aria-label="เลื่อนขึ้น" disabled={i === 0} onClick={() => move(i, -1)}>
+            ↑
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            aria-label="เลื่อนลง"
+            disabled={i === picked.length - 1}
+            onClick={() => move(i, 1)}
+          >
+            ↓
+          </button>
+          <button type="button" className="btn danger small" onClick={() => onChange(picked.filter((x) => x !== id))}>
+            เอาออก
+          </button>
+        </div>
+      ))}
+      <select
+        aria-label={add}
+        value=""
+        onChange={(e) => e.target.value && onChange([...picked, e.target.value].slice(0, 50))}
+        disabled={picked.length >= 50}
+      >
+        <option value="">{add}</option>
+        {options
+          .filter((o) => !picked.includes(o.id))
+          .map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+      </select>
+      <p className="muted small">{note}</p>
+    </fieldset>
+  );
+}
+
+function PickCoupons({
+  legend,
+  campaigns,
+  picked,
+  onChange,
+}: {
+  legend: string;
+  campaigns: Campaign[];
+  picked: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
+  return (
+    <PickMany
+      legend={legend}
+      picked={picked}
+      onChange={onChange}
+      options={couponOptions(campaigns)}
+      labelOf={(id) => {
+        const c = byId.get(id);
+        if (!c) return 'คูปองที่ไม่พบแล้ว';
+        return (
+          <>
+            {c.title} — {c.workspaceName}
+            {!isLive(c) && <span className="muted small"> (ไม่แสดง: ปิดแล้วหรือเป็นฉบับร่าง)</span>}
+          </>
+        );
+      }}
+      add="+ เพิ่มคูปอง…"
+      empty="ยังไม่ได้เลือก"
+      note={'คูปองที่เลือกเองจะแสดงแม้ปิด "แสดงในหน้า Homepage" ไว้ก็ตาม'}
+    />
+  );
+}
+
+const targetLabel: [BannerTarget, string][] = [
+  ['none', 'ไม่ไปไหน (รูปอย่างเดียว)'],
+  ['coupon', 'คูปองเดียว'],
+  ['coupons', 'หลายคูปองที่เลือกเอง'],
+  ['series', 'แคมเปญ'],
+];
 
 function BannerForm({
   item,
@@ -282,21 +481,26 @@ function BannerForm({
 }) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [imageUrl, setImageUrl] = useState(item?.imageUrl ?? '');
+  const [target, setTarget] = useState<BannerTarget>(item?.target ?? 'coupon');
   const [campaignId, setCampaignId] = useState(item?.campaignId ?? '');
+  const [picked, setPicked] = useState<string[]>(item?.campaignIds ?? []);
+  const [series, setSeries] = useState(item?.series ?? '');
   const when = useWhen(item);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const options = pickable(campaigns);
   const imageOk = /^https:\/\/\S+$/.test(imageUrl);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const v = !title.trim() ? 'กรุณาใส่ชื่อ' : !imageUrl ? 'กรุณาใส่รูป' : !imageOk ? 'ลิงก์รูปต้องขึ้นต้นด้วย https://' : when.error();
+    const v = !title.trim() ? 'กรุณาใส่ชื่อ' : !imageUrl ? 'กรุณาใส่รูป' : !imageOk ? 'ลิงก์รูปต้องขึ้นต้นด้วย https://'
+      : target === 'coupon' && !campaignId ? 'กรุณาเลือกคูปองที่แบนเนอร์จะเปิด'
+      : target === 'coupons' && !picked.length ? 'กรุณาเลือกคูปองอย่างน้อย 1 ใบ'
+      : target === 'series' && !series ? 'กรุณาเลือกแคมเปญ' : when.error();
     setErr(v);
     if (v) return;
     setBusy(true);
     try {
-      const body = { title: title.trim(), imageUrl: imageUrl.trim(), campaignId, ...when.body() };
+      const body = { title: title.trim(), imageUrl: imageUrl.trim(), target, campaignId, campaignIds: picked, series, ...when.body() };
       if (item) await api.homeBanner(item.id, body);
       else await api.homeBanner(null, body);
       onDone('บันทึกแบนเนอร์แล้ว');
@@ -317,24 +521,46 @@ function BannerForm({
       </div>
       <form className="card form" onSubmit={save}>
         <label className="field">
-          ชื่อ <span className="hint">ใช้ในหน้านี้และเป็นข้อความแทนรูป</span>
+          ชื่อ <span className="hint">{target === 'coupons' ? 'ลูกค้าเห็นเป็นหัวข้อของหน้ารวมคูปอง' : 'ใช้ในหน้านี้และเป็นข้อความแทนรูป'}</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080)" wide />
         <label className="field">
-          แตะแล้วไปที่ <span className="hint">คูปองที่ปิดแล้ว แบนเนอร์จะหายเอง</span>
-          <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
-            <option value="">— รูปอย่างเดียว ไม่มีลิงก์ —</option>
-            {item?.campaignId && !options.some((c) => c.id === item.campaignId) && (
-              <option value={item.campaignId}>(คูปองเดิม ปิดแล้ว)</option>
-            )}
-            {options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title} — {c.workspaceName}
+          แตะแล้วไปที่
+          <select value={target} onChange={(e) => setTarget(e.target.value as BannerTarget)}>
+            {targetLabel.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
               </option>
             ))}
           </select>
         </label>
+        {target === 'coupon' && (
+          <PickOne
+            label="คูปอง"
+            hint="คูปองปิดแล้ว แบนเนอร์จะหายเอง"
+            value={campaignId}
+            onChange={setCampaignId}
+            options={couponOptions(campaigns)}
+            gone="(คูปองเดิม ปิดแล้ว)"
+          />
+        )}
+        {target === 'coupons' && (
+          <>
+            <PickCoupons legend="คูปองหลังแบนเนอร์ (ตามลำดับ)" campaigns={campaigns} picked={picked} onChange={setPicked} />
+            <p className="muted small">แตะแล้วเปิดหน้ารวมคูปองที่เลือก · ปิดครบทุกใบแล้ว แบนเนอร์จะหายเอง</p>
+          </>
+        )}
+        {target === 'series' && (
+          <PickOne
+            label="แคมเปญ"
+            hint="เปิดหน้าแคมเปญ คูปองที่เพิ่มทีหลังขึ้นเอง · ไม่มีคูปองเปิดอยู่ แบนเนอร์จะหายเอง"
+            value={series}
+            onChange={setSeries}
+            options={seriesOptions(campaigns)}
+            gone={series}
+          />
+        )}
         {when.fields}
         {err && <p className="err">{err}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -364,18 +590,13 @@ function ShelfForm({
   const [kind, setKind] = useState<ShelfKind>(item?.kind ?? 'manual');
   const [maxItems, setMaxItems] = useState(String(item?.maxItems ?? 12));
   const [picked, setPicked] = useState<string[]>(item?.campaignIds ?? []);
+  const [cards, setCards] = useState<string[]>(item?.kind === 'series_cards' ? item.series : []);
+  const [one, setOne] = useState(item?.kind === 'series' ? (item.series[0] ?? '') : '');
+  const [category, setCategory] = useState(item?.category ?? '');
   const when = useWhen(item);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
-  const options = pickable(campaigns).filter((c) => !picked.includes(c.id));
-
-  const move = (i: number, d: number) =>
-    setPicked((p) => {
-      const n = [...p];
-      [n[i], n[i + d]] = [n[i + d], n[i]];
-      return n;
-    });
+  const campaignNames = useMemo(() => seriesOptions(campaigns), [campaigns]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -386,7 +607,11 @@ function ShelfForm({
         ? 'จำนวนสูงสุดต้องอยู่ระหว่าง 1–50'
         : kind === 'manual' && picked.length === 0
           ? 'กรุณาเลือกคูปองอย่างน้อย 1 รายการ'
-          : when.error();
+          : kind === 'series' && !one
+            ? 'กรุณาเลือกแคมเปญ'
+            : kind === 'category' && !category
+              ? 'กรุณาเลือกหมวดหมู่'
+              : when.error();
     setErr(v);
     if (v) return;
     setBusy(true);
@@ -396,6 +621,8 @@ function ShelfForm({
         kind,
         maxItems: m,
         ...(kind === 'manual' ? { campaignIds: picked } : {}),
+        ...(kind === 'series_cards' ? { series: cards } : kind === 'series' ? { series: [one] } : {}),
+        ...(kind === 'category' ? { category } : {}),
         ...when.body(),
       };
       await api.homeShelf(item ? item.id : null, body);
@@ -431,51 +658,46 @@ function ShelfForm({
               ))}
             </select>
           </label>
-          <label className="field">
-            แสดงสูงสุด (ใบ)
-            <input type="number" min={1} max={50} step={1} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
-          </label>
+          {kind !== 'category_cards' && (
+            <label className="field">
+              แสดงสูงสุด (ใบ)
+              <input type="number" min={1} max={50} step={1} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
+            </label>
+          )}
         </div>
         {kind === 'manual' ? (
-          <fieldset className="codes">
-            <legend>คูปองใน Shelf (ตามลำดับ)</legend>
-            {picked.length === 0 && <p className="muted small">ยังไม่ได้เลือก</p>}
-            {picked.map((id, i) => {
-              const c = byId.get(id);
-              return (
-                <div key={id} className="row pick">
-                  <span className="grow">
-                    {i + 1}. {c ? `${c.title} — ${c.workspaceName}` : 'คูปองที่ไม่พบแล้ว'}
-                    {c && (c.status !== 'open' || Date.parse(c.closesAt) <= Date.now()) && (
-                      <span className="muted small"> (ไม่แสดง: ปิดแล้วหรือเป็นฉบับร่าง)</span>
-                    )}
-                  </span>
-                  <button type="button" className="btn ghost small" disabled={i === 0} onClick={() => move(i, -1)}>
-                    ↑
-                  </button>
-                  <button type="button" className="btn ghost small" disabled={i === picked.length - 1} onClick={() => move(i, 1)}>
-                    ↓
-                  </button>
-                  <button type="button" className="btn danger small" onClick={() => setPicked((p) => p.filter((x) => x !== id))}>
-                    เอาออก
-                  </button>
-                </div>
-              );
-            })}
-            <select
-              value=""
-              onChange={(e) => e.target.value && setPicked((p) => [...p, e.target.value].slice(0, 50))}
-              disabled={picked.length >= 50}
-            >
-              <option value="">+ เพิ่มคูปอง…</option>
-              {options.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title} — {c.workspaceName}
-                </option>
-              ))}
-            </select>
-            <p className="muted small">คูปองที่เลือกเองจะแสดงแม้ปิด "แสดงในหน้า Homepage" ไว้ก็ตาม</p>
-          </fieldset>
+          <PickCoupons legend="คูปองใน Shelf (ตามลำดับ)" campaigns={campaigns} picked={picked} onChange={setPicked} />
+        ) : kind === 'series_cards' ? (
+          <PickMany
+            legend="แคมเปญใน Shelf (ตามลำดับ)"
+            picked={cards}
+            onChange={setCards}
+            options={campaignNames}
+            labelOf={(id) => campaignNames.find((o) => o.id === id)?.label ?? `${id} (ไม่มีคูปองแล้ว)`}
+            add="+ เพิ่มแคมเปญ…"
+            empty="ไม่เลือก = แสดงทุกแคมเปญที่มีคูปองเปิดอยู่ แคมเปญที่มีคูปองมากขึ้นก่อน"
+            note="ตั้งรูปและรายละเอียดของแคมเปญได้ที่เมนูแคมเปญ"
+          />
+        ) : kind === 'series' ? (
+          <PickOne
+            label="แคมเปญ"
+            hint="แสดงคูปองของแคมเปญนี้ คูปองที่เพิ่มทีหลังขึ้นเอง"
+            value={one}
+            onChange={setOne}
+            options={campaignNames}
+            gone={one}
+          />
+        ) : kind === 'category' ? (
+          <PickOne
+            label="หมวดหมู่"
+            hint="แสดงคูปองของหมวดนี้ที่ยังไม่เต็ม"
+            value={category}
+            onChange={setCategory}
+            options={categories.filter(([id]) => id).map(([id, label]) => ({ id, label }))}
+            gone={category}
+          />
+        ) : kind === 'category_cards' ? (
+          <p className="muted small">แสดงปุ่มของทุกหมวดที่มีคูปองให้รับ ลูกค้าแตะหมวดแล้วเห็นคูปองทั้งหมดของหมวดนั้น</p>
         ) : (
           <p className="muted small">
             ระบบเลือกคูปองให้เอง จากคูปองที่เปิด "แสดงในหน้า Homepage" ไว้

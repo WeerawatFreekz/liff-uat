@@ -253,7 +253,7 @@ func SeedShowcase(ctx context.Context, db *pgxpool.Pool, store *images.Store) (i
 			return n, fmt.Errorf("banner %q: no campaign %q", b.Title, b.Campaign)
 		}
 		if _, err := db.Exec(ctx, `
-			INSERT INTO home_banners (title, image_url, campaign_id, sort, active) VALUES ($1, $2, $3, $4, true)`,
+			INSERT INTO home_banners (title, image_url, target, campaign_id, sort, active) VALUES ($1, $2, 'coupon', $3, $4, true)`,
 			b.Title, pics[fmt.Sprintf("banner-%d", i+1)], id, i); err != nil {
 			return n, fmt.Errorf("banner %q: %w", b.Title, err)
 		}

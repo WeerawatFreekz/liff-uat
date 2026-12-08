@@ -211,6 +211,18 @@ div.banner { cursor: default; }
 .shelf-card .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-card .pill { font-size: 0.72rem; padding: 2px 8px; }
 
+/* Homepage: campaigns, and the categories to choose from */
+.series-card { flex-basis: 248px; }
+.series-card .title { min-height: 0; }
+.categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 8px; }
+.category { font: inherit; font-size: 0.8rem; line-height: 1.3; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.category-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); box-shadow: var(--shadow); font-size: 1.5rem; }
+.category:active .category-icon { transform: scale(0.95); }
+
+/* the coupons behind a banner, or of a campaign */
+.list-cover .frame { width: 100%; border-radius: var(--radius); }
+.list-text { white-space: pre-line; overflow-wrap: anywhere; }
+
 /* bottom navigation: LINE MINI App safe area is 34px at the bottom */
 .nav-space { height: 72px; flex: none; }
 .bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: max(34px, env(safe-area-inset-bottom)); }

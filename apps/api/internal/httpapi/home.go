@@ -41,22 +41,45 @@ type homeCard struct {
 	Category  string    `json:"category"`
 	ByBranch  bool      `json:"byBranch"` // seats per branch: the total says nothing to the customer
 	shopID    string
+	series    string
 }
 
 type homeBanner struct {
 	ID         string  `json:"id"`
 	Title      string  `json:"title"`
 	ImageURL   string  `json:"imageUrl"`
-	CampaignID *string `json:"campaignId"` // nil = picture only
+	Target     string  `json:"target"`     // none | coupon | coupons | series
+	CampaignID *string `json:"campaignId"` // coupon
+	Series     string  `json:"series"`     // series: the campaign's name
+}
+
+// What customers call a campaign: coupons sharing a name (series).
+type homeSeries struct {
+	Name     string `json:"name"`
+	ImageURL string `json:"imageUrl"`
+	Coupons  int    `json:"coupons"`
+}
+
+type homeCategory struct {
+	ID      string `json:"id"`
+	Coupons int    `json:"coupons"`
 }
 
 type homeShelf struct {
 	ID    string     `json:"id"`
 	Title string     `json:"title"`
 	Kind  string     `json:"kind"`
-	Items []homeCard `json:"items"`
-	max   int        // for_you: filled per person up to this many
+	Items []homeCard `json:"items"` // never null
+	// Instead of items, on the shelves that lead to a list of coupons:
+	Series     []homeSeries   `json:"series,omitempty"`     // series_cards
+	Categories []homeCategory `json:"categories,omitempty"` // category_cards
+
+	max      int      // for_you: filled per person up to this many
+	names    []string // series_cards, series: which campaigns
+	category string   // category
 }
+
+type seriesInfo struct{ image, description string }
 
 type homeFeed struct {
 	Banners []homeBanner `json:"banners"`
@@ -66,6 +89,11 @@ type homeFeed struct {
 	// Open campaigns that can still be claimed, for the "For you" shelf.
 	cands []recs.Candidate
 	cards map[string]homeCard
+
+	// The lists behind banners and campaign cards (homeList).
+	series      map[string][]homeCard
+	seriesInfo  map[string]seriesInfo
+	bannerItems map[string][]homeCard
 }
 
 type homeCache struct {
@@ -82,6 +110,8 @@ func (c *homeCache) forget() {
 
 // Shown before the admin has made any shelf, so the page is never empty.
 var defaultShelves = []homeShelf{
+	{ID: "00000000-0000-0000-0000-000000000005", Title: "เลือกตามหมวดหมู่", Kind: "category_cards"},
+	{ID: "00000000-0000-0000-0000-000000000006", Title: "แคมเปญ", Kind: "series_cards"},
 	{ID: "00000000-0000-0000-0000-000000000003", Title: "ยอดนิยม", Kind: "popular"},
 	{ID: "00000000-0000-0000-0000-000000000004", Title: "แนะนำสำหรับคุณ", Kind: "for_you"},
 	{ID: "00000000-0000-0000-0000-000000000001", Title: "เปิดรับอยู่ตอนนี้", Kind: "open_now"},
@@ -90,7 +120,7 @@ var defaultShelves = []homeShelf{
 
 const cardSelect = `
 	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status,
-	       c.category, c.workspace_id::text, c.branch_quota
+	       c.category, c.workspace_id::text, c.branch_quota, c.series
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
@@ -107,6 +137,14 @@ var shelfQueries = map[string]string{
 	// Picked by the admin: shown even if the campaign is off the automatic shelves.
 	"manual": cardSelect + ` JOIN home_shelf_items i ON i.campaign_id = c.id AND i.shelf_id = $2
 		WHERE` + cardLive + ` ORDER BY i.sort, c.opens_at LIMIT $1`,
+	// Behind a banner with several coupons: picked by the admin, like manual.
+	"banner": cardSelect + ` JOIN home_banner_items i ON i.campaign_id = c.id AND i.banner_id = $2
+		WHERE` + cardLive + ` ORDER BY i.sort, c.opens_at LIMIT $1`,
+	"category": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
+		AND c.category = $2 ORDER BY c.opens_at > now(), c.closes_at LIMIT $1`,
+	// Every campaign's coupons: those that can be claimed now first, full ones last.
+	"all_series": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.series <> ''
+		ORDER BY c.granted_count >= c.capacity, c.opens_at > now(), c.closes_at LIMIT $1`,
 	// Candidates for "Most popular" and "For you": open or opening soon, seats left.
 	"live": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
 		ORDER BY c.closes_at LIMIT $1`,
@@ -118,7 +156,7 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 		var granted int
 		var status string
 		err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status,
-			&c.Category, &c.shopID, &c.ByBranch)
+			&c.Category, &c.shopID, &c.ByBranch, &c.series)
 		c.Remaining = max(c.Capacity-granted, 0)
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
 		return c, err
@@ -144,6 +182,111 @@ func popularCards(live []homeCard, pop map[string]float64, limit int) []homeCard
 	return out[:min(len(out), limit)]
 }
 
+// seriesCards: a card per campaign that has coupons to show. names: these,
+// in this order; none = all, the ones with most coupons first.
+func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
+	if len(names) == 0 {
+		for name := range f.series {
+			names = append(names, name)
+		}
+		sort.Slice(names, func(i, j int) bool {
+			a, b := len(f.series[names[i]]), len(f.series[names[j]])
+			return a > b || a == b && names[i] < names[j]
+		})
+	}
+	out := []homeSeries{}
+	for _, name := range names {
+		cards := f.series[name]
+		if len(cards) == 0 || len(out) == limit {
+			continue
+		}
+		img := f.seriesInfo[name].image
+		for i := 0; img == "" && i < len(cards); i++ {
+			img = cards[i].ImageURL
+		}
+		out = append(out, homeSeries{Name: name, ImageURL: img, Coupons: len(cards)})
+	}
+	return out
+}
+
+func (s *Server) homeCards(ctx context.Context, now time.Time, query string, args ...any) ([]homeCard, error) {
+	rows, err := s.DB.Query(ctx, shelfQueries[query], args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanCard(now))
+}
+
+// loadSeries fills the campaigns' coupons, pictures and texts.
+func (s *Server) loadSeries(ctx context.Context, f *homeFeed) error {
+	all, err := s.homeCards(ctx, f.Now, "all_series", 5000)
+	if err != nil {
+		return err
+	}
+	f.series = map[string][]homeCard{}
+	for _, c := range all {
+		f.series[c.series] = append(f.series[c.series], c)
+	}
+	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description FROM series_info`)
+	if err != nil {
+		return err
+	}
+	f.seriesInfo = map[string]seriesInfo{}
+	var name string
+	var in seriesInfo
+	_, err = pgx.ForEachRow(rows, []any{&name, &in.image, &in.description}, func() error {
+		f.seriesInfo[name] = in
+		return nil
+	})
+	return err
+}
+
+const maxBanners = 10
+
+// loadBanners: a banner that leads to coupons is hidden once none of them is live.
+func (s *Server) loadBanners(ctx context.Context, f *homeFeed) error {
+	rows, err := s.DB.Query(ctx, `
+		SELECT b.id::text, b.title, b.image_url, b.target, b.campaign_id::text, b.series
+		FROM home_banners b LEFT JOIN campaigns c ON c.id = b.campaign_id
+		WHERE b.active
+		  AND (b.starts_at IS NULL OR b.starts_at <= now()) AND (b.ends_at IS NULL OR b.ends_at > now())
+		  AND (b.target <> 'coupon' OR (c.status = 'open' AND c.closes_at > now()))
+		ORDER BY b.sort, b.created_at LIMIT 200`)
+	if err != nil {
+		return err
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (homeBanner, error) {
+		var b homeBanner
+		return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.Target, &b.CampaignID, &b.Series)
+	})
+	if err != nil {
+		return err
+	}
+	f.bannerItems = map[string][]homeCard{}
+	for _, b := range all {
+		if len(f.Banners) == maxBanners {
+			break
+		}
+		switch b.Target {
+		case "series":
+			if len(f.series[b.Series]) == 0 {
+				continue
+			}
+		case "coupons":
+			items, err := s.homeCards(ctx, f.Now, "banner", 50, b.ID)
+			if err != nil {
+				return err
+			}
+			if len(items) == 0 {
+				continue
+			}
+			f.bannerItems[b.ID] = items
+		}
+		f.Banners = append(f.Banners, b)
+	}
+	return nil
+}
+
 func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	s.home.mu.Lock()
 	defer s.home.mu.Unlock()
@@ -153,29 +296,19 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	now := time.Now()
 	feed := &homeFeed{Banners: []homeBanner{}, Shelves: []homeShelf{}, Now: now}
 
-	rows, err := s.DB.Query(ctx, `
-		SELECT b.id::text, b.title, b.image_url, b.campaign_id::text
-		FROM home_banners b LEFT JOIN campaigns c ON c.id = b.campaign_id
-		WHERE b.active
-		  AND (b.starts_at IS NULL OR b.starts_at <= now()) AND (b.ends_at IS NULL OR b.ends_at > now())
-		  AND (b.campaign_id IS NULL OR (c.status = 'open' AND c.closes_at > now()))
-		ORDER BY b.sort, b.created_at LIMIT 10`)
-	if err != nil {
-		return nil, err
+	if err := s.loadSeries(ctx, feed); err != nil {
+		return nil, fmt.Errorf("campaigns: %w", err)
 	}
-	if feed.Banners, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (homeBanner, error) {
-		var b homeBanner
-		return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.CampaignID)
-	}); err != nil {
-		return nil, err
+	if err := s.loadBanners(ctx, feed); err != nil {
+		return nil, fmt.Errorf("banners: %w", err)
 	}
 
 	type shelfDef struct {
 		homeShelf
 		max int
 	}
-	rows, err = s.DB.Query(ctx, `
-		SELECT id::text, title, kind, max_items FROM home_shelves
+	rows, err := s.DB.Query(ctx, `
+		SELECT id::text, title, kind, max_items, series, category FROM home_shelves
 		WHERE active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())
 		ORDER BY sort, created_at LIMIT 20`)
 	if err != nil {
@@ -183,7 +316,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	defs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (shelfDef, error) {
 		var d shelfDef
-		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max)
+		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max, &d.names, &d.category)
 	})
 	if err != nil {
 		return nil, err
@@ -194,11 +327,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		}
 	}
 
-	rows, err = s.DB.Query(ctx, shelfQueries["live"], 500)
-	if err != nil {
-		return nil, err
-	}
-	live, err := pgx.CollectRows(rows, scanCard(now))
+	live, err := s.homeCards(ctx, now, "live", 500)
 	if err != nil {
 		return nil, err
 	}
@@ -224,22 +353,42 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			d.homeShelf.max = d.max
 			feed.Shelves = append(feed.Shelves, d.homeShelf)
 			continue
+		case "series_cards":
+			if d.Series = feed.seriesCards(d.names, d.max); len(d.Series) > 0 {
+				feed.Shelves = append(feed.Shelves, d.homeShelf)
+			}
+			continue
+		case "series":
+			if len(d.names) == 0 {
+				continue
+			}
+			if items := feed.series[d.names[0]]; len(items) > 0 {
+				d.Items = items[:min(len(items), d.max)]
+				feed.Shelves = append(feed.Shelves, d.homeShelf)
+			}
+			continue
+		case "category_cards":
+			if d.Categories, err = s.liveCategories(ctx); err != nil {
+				return nil, fmt.Errorf("categories: %w", err)
+			}
+			if len(d.Categories) > 0 {
+				feed.Shelves = append(feed.Shelves, d.homeShelf)
+			}
+			continue
 		}
-		q, ok := shelfQueries[d.Kind]
-		if !ok {
+		if _, ok := shelfQueries[d.Kind]; !ok {
 			continue
 		}
 		args := []any{d.max}
-		if d.Kind == "manual" {
+		switch d.Kind {
+		case "manual":
 			args = append(args, d.ID)
+		case "category":
+			args = append(args, d.category)
 		}
-		rows, err := s.DB.Query(ctx, q, args...)
+		items, err := s.homeCards(ctx, now, d.Kind, args...)
 		if err != nil {
 			return nil, fmt.Errorf("shelf %s: %w", d.ID, err)
-		}
-		items, err := pgx.CollectRows(rows, scanCard(now))
-		if err != nil {
-			return nil, err
 		}
 		if len(items) > 0 { // an empty shelf is not shown
 			d.Items = items
@@ -248,6 +397,80 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	s.home.feed, s.home.at = feed, now
 	return feed, nil
+}
+
+// liveCategories: the categories that have something to claim, in the order
+// of the app's category list. Tapping one opens the search by category, so
+// they are counted over the same coupons.
+func (s *Server) liveCategories(ctx context.Context) ([]homeCategory, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT c.category, count(*) FROM campaigns c
+		WHERE`+cardLive+` AND c.show_on_home AND c.granted_count < c.capacity AND c.category = ANY($1)
+		GROUP BY 1 ORDER BY array_position($1, c.category)`, homeCategories)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (homeCategory, error) {
+		var c homeCategory
+		return c, r.Scan(&c.ID, &c.Coupons)
+	})
+}
+
+var homeCategories = []string{"food", "drink", "dessert", "beauty", "fashion", "travel", "lifestyle", "other"}
+
+// withClaimed copies cards (the cached feed is shared between requests) and
+// marks the ones this person has.
+func withClaimed(cards []homeCard, claimed map[string]bool) []homeCard {
+	out := append([]homeCard{}, cards...)
+	for i := range out {
+		out[i].Claimed = claimed[out[i].ID]
+	}
+	return out
+}
+
+// GET /v1/home/list?banner=<id> or ?series=<campaign name> — the coupons
+// behind a banner or a campaign card. Read from the cached feed, so a crowd
+// coming from one banner does not reach Postgres.
+func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	ctx := r.Context()
+	feed, err := s.loadHomeFeed(ctx)
+	if err != nil {
+		s.internal(w, "home list", err)
+		return
+	}
+	out := struct {
+		Title       string     `json:"title"`
+		Description string     `json:"description"`
+		ImageURL    string     `json:"imageUrl"`
+		Items       []homeCard `json:"items"`
+		Now         time.Time  `json:"now"`
+	}{Now: time.Now()}
+	var items []homeCard
+	if id := r.URL.Query().Get("banner"); id != "" {
+		items = feed.bannerItems[id]
+		for _, b := range feed.Banners {
+			if b.ID == id {
+				out.Title, out.ImageURL = b.Title, b.ImageURL
+			}
+		}
+	} else {
+		out.Title = r.URL.Query().Get("series")
+		items = feed.series[out.Title]
+		in := feed.seriesInfo[out.Title]
+		out.ImageURL, out.Description = in.image, in.description
+	}
+	if len(items) == 0 {
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่มีคูปองเปิดอยู่แล้ว")
+		return
+	}
+	claimed, err := s.userClaims(ctx, sess.UserID)
+	if err != nil {
+		s.internal(w, "home claims", err)
+		return
+	}
+	out.Items = withClaimed(items, claimed)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // GET /v1/home
@@ -282,10 +505,7 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 			out.Shelves = append(out.Shelves, sh)
 			continue
 		}
-		sh.Items = append([]homeCard(nil), sh.Items...)
-		for j := range sh.Items {
-			sh.Items[j].Claimed = claimed[sh.Items[j].ID]
-		}
+		sh.Items = withClaimed(sh.Items, claimed)
 		out.Shelves = append(out.Shelves, sh)
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -183,6 +183,7 @@ export function App() {
               list();
             }}
             add={(series) => go({ name: 'form', series })}
+            notify={notify}
             onAuthError={onAuthError}
           />
         )}

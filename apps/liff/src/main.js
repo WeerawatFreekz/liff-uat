@@ -22,6 +22,7 @@ const state = {
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
   fromSearch: false, // campaign opened from search results
+  fromList: null, // campaign opened from a list of coupons: { banner } or { series }, and source
   source: 'link', // where the campaign on screen was opened from: banner | shelf | search | link (counted, no person)
   search: { q: '', category: '' }, // last search, kept while the app is open
   // The search a result was opened from (no person in it): a claim made
@@ -361,6 +362,7 @@ const campaignLink = () =>
           state.campaignId = state.linkCampaign;
           state.source = 'link';
           state.fromHome = false;
+          state.fromList = null;
           campaignView();
         },
       }
@@ -369,9 +371,11 @@ const campaignLink = () =>
 const campaignBack = () =>
   state.fromSearch
     ? { label: '‹ ผลการค้นหา', fn: searchView }
-    : state.fromHome
-      ? { label: '‹ หน้าแรก', fn: homeView }
-      : walletLink();
+    : state.fromList
+      ? { label: '‹ คูปองทั้งหมด', fn: () => listView(state.fromList) }
+      : state.fromHome
+        ? { label: '‹ หน้าแรก', fn: homeView }
+        : walletLink();
 
 function errorView(e) {
   render(
@@ -766,7 +770,8 @@ function resultView(c, st) {
       ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, 'บอกจังหวัดของคุณ (ไม่บังคับ)')
       : null;
   render(
-    topbar(null),
+    // Opened from a page of the app: back to it, for the next coupon.
+    topbar(state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
     h(
       'div',
       { class: 'center' },
@@ -1101,11 +1106,13 @@ function watchSeen(el, kind, id) {
   io.observe(el);
 }
 
-function openCampaign(id, source) {
+// list: the list of coupons it was opened from, to go back to.
+function openCampaign(id, source, list = null) {
   state.campaignId = id;
   state.source = source;
   state.fromHome = source !== 'search';
   state.fromSearch = source === 'search';
+  state.fromList = list;
   campaignView();
 }
 
@@ -1136,16 +1143,21 @@ function bannerCarousel(banners) {
   const dots = h('div', { class: 'dots', 'aria-hidden': 'true' });
   banners.forEach((b, i) => {
     const img = safeImage(b.imageUrl);
+    const go = {
+      coupon: () => openCampaign(b.campaignId, 'banner'),
+      coupons: () => listView({ banner: b.id, source: 'banner' }),
+      series: () => listView({ series: b.series, source: 'banner' }),
+    }[b.target];
     const slide = h(
-      b.campaignId ? 'button' : 'div',
+      go ? 'button' : 'div',
       {
         class: 'banner',
-        type: b.campaignId ? 'button' : null,
+        type: go ? 'button' : null,
         'aria-label': b.title,
-        onclick: b.campaignId
+        onclick: go
           ? () => {
               homeTap('banner', b.id);
-              openCampaign(b.campaignId, 'banner');
+              go();
             }
           : null,
       },
@@ -1177,8 +1189,10 @@ function bannerCarousel(banners) {
 // Seats per branch: the total would mislead, so the card gives no number.
 const cardSeats = (c) => (c.byBranch ? 'เลือกสาขา' : `เหลือ ${fmtNum(c.remaining)}`);
 
-function homeCard(c, shelf, i) {
-  const shelfId = shelf.id;
+const shelfTap = (shelf) => !isDefaultShelf(shelf.id) && homeTap('shelf', shelf.id);
+
+// homeCard: rank (1…) only on the most popular shelf.
+function homeCard(c, open, rank = 0) {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
     ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
@@ -1194,13 +1208,10 @@ function homeCard(c, shelf, i) {
     {
       class: 'shelf-card',
       type: 'button',
-      onclick: () => {
-        if (!isDefaultShelf(shelfId)) homeTap('shelf', shelfId);
-        openCampaign(c.id, 'shelf');
-      },
+      onclick: open,
     },
     framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
-    shelf.kind === 'popular' && i < 10 ? h('span', { class: `rank${i < 3 ? ' top' : ''}` }, `#${i + 1}`) : null,
+    rank ? h('span', { class: `rank${rank <= 3 ? ' top' : ''}` }, `#${rank}`) : null,
     h(
       'div',
       { class: 'body' },
@@ -1212,8 +1223,109 @@ function homeCard(c, shelf, i) {
   );
 }
 
+// A campaign: opens the list of its coupons.
+const seriesCard = (g, shelf) =>
+  h(
+    'button',
+    {
+      class: 'shelf-card series-card',
+      type: 'button',
+      onclick: () => {
+        shelfTap(shelf);
+        listView({ series: g.name, source: 'shelf' });
+      },
+    },
+    framed(g.imageUrl, 'wide', { loading: 'lazy', decoding: 'async' }),
+    h(
+      'div',
+      { class: 'body' },
+      h('div', { class: 'title' }, g.name),
+      h('div', { class: 'muted small' }, `${fmtNum(g.coupons)} คูปอง`),
+    ),
+  );
+
+// A category: opens the search page with it chosen.
+const categoryCard = (c, shelf) =>
+  h(
+    'button',
+    {
+      class: 'category',
+      type: 'button',
+      onclick: () => {
+        shelfTap(shelf);
+        state.search = { q: '', category: c.id };
+        searchView();
+      },
+    },
+    h('span', { class: 'category-icon' }, icon(c.id)),
+    h('span', null, searchCategories.find(([id]) => id === c.id)[1]),
+  );
+
+function shelfBody(s) {
+  if (s.kind === 'category_cards') return h('div', { class: 'categories' }, s.categories.map((c) => categoryCard(c, s)));
+  if (s.kind === 'series_cards') return h('div', { class: 'shelf-track' }, s.series.map((g) => seriesCard(g, s)));
+  return h(
+    'div',
+    { class: 'shelf-track' },
+    s.items.map((c, i) =>
+      homeCard(
+        c,
+        () => {
+          shelfTap(s);
+          openCampaign(c.id, 'shelf');
+        },
+        s.kind === 'popular' && i < 10 ? i + 1 : 0,
+      ),
+    ),
+  );
+}
+
+// The coupons behind a banner or of a campaign: { banner: id } or
+// { series: name }, and the source the claims are counted for.
+async function listView(list) {
+  const back = { label: '‹ หน้าแรก', fn: homeView };
+  const alive = render(topbar(back), spinner(), bottomNav(null));
+  const params = new URLSearchParams(list.banner ? { banner: list.banner } : { series: list.series });
+  let r;
+  try {
+    r = await api(`/home/list?${params}`);
+  } catch (x) {
+    if (!alive()) return;
+    if (x.status !== 404) return errorView(x);
+    // Closed while the Homepage was open.
+    render(
+      topbar(back),
+      h(
+        'div',
+        { class: 'empty' },
+        h('div', { class: 'empty-icon' }, icon('gift')),
+        h('p', null, 'คูปองชุดนี้ปิดรับแล้ว'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, 'ดูคูปองอื่น'),
+      ),
+      bottomNav(null),
+    );
+    return;
+  }
+  if (!alive()) return;
+  state.clockOffset = Date.parse(r.now) - Date.now();
+  render(
+    topbar(back),
+    safeImage(r.imageUrl) ? h('div', { class: 'list-cover' }, framed(r.imageUrl, 'wide', { decoding: 'async' })) : null,
+    h(
+      'div',
+      null,
+      h('h1', null, r.title),
+      h('p', { class: 'muted small' }, `${fmtNum(r.items.length)} คูปอง`),
+    ),
+    r.description ? h('p', { class: 'list-text' }, r.description) : null,
+    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openCampaign(c.id, list.source, list)))),
+    bottomNav(null),
+  );
+}
+
 async function homeView() {
   state.fromHome = false;
+  state.fromList = null;
   const alive = render(topbar(null), spinner(), bottomNav('home'));
   let feed;
   try {
@@ -1229,7 +1341,7 @@ async function homeView() {
       'section',
       { class: 'shelf' },
       h('h2', null, s.title),
-      h('div', { class: 'shelf-track' }, s.items.map((c, i) => homeCard(c, s, i))),
+      shelfBody(s),
     );
     watchSeen(el, 'shelf', s.id);
     return el;
@@ -1269,6 +1381,7 @@ const searchCategories = [
   ['fashion', 'แฟชั่น'],
   ['travel', 'ท่องเที่ยว'],
   ['lifestyle', 'ไลฟ์สไตล์'],
+  ['other', 'อื่นๆ'],
 ];
 
 // Recent searches stay on this phone only.
@@ -1325,6 +1438,7 @@ function resultCard(c, q, searchId = '') {
 function searchView() {
   state.fromHome = false;
   state.fromSearch = false;
+  state.fromList = null;
   const input = h('input', {
     type: 'search',
     class: 'search-input',
@@ -1356,6 +1470,8 @@ function searchView() {
         ),
       ),
     );
+    // Chosen on the Homepage it may be past the edge of the screen.
+    chipRow.querySelector('.on').scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   async function idle() {

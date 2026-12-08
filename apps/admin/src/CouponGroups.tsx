@@ -1,6 +1,7 @@
 // Every shop's coupons added up by category or by campaign (series in the code).
 import { useEffect, useState } from 'react';
-import { api, categories, type ShopCoupon } from './api';
+import { api, categories, type SeriesInfo, type ShopCoupon } from './api';
+import { ImageField } from './ImageField';
 
 export type GroupBy = 'category' | 'series';
 export const NONE = '-'; // coupons without one
@@ -64,11 +65,13 @@ export function CouponGroups({
   by,
   open,
   add,
+  edit,
   onAuthError,
 }: {
   by: GroupBy;
   open: (key: string) => void; // the group's coupons
   add?: (key: string) => void; // a new coupon in the group
+  edit?: (key: string) => void; // the campaign's picture and text
   onAuthError: (e: unknown) => boolean;
 }) {
   const { data, err } = useAllCoupons(onAuthError);
@@ -130,6 +133,11 @@ export function CouponGroups({
                   <td className="num right">{num(g.soon)}</td>
                   <td className="right">
                     <div className="actions">
+                      {edit && g.key !== NONE && (
+                        <button className="btn ghost small" aria-label={`แก้ไขรูปและรายละเอียดของ ${g.name}`} onClick={() => edit(g.key)}>
+                          รูปและรายละเอียด
+                        </button>
+                      )}
                       {add && g.key !== NONE && (
                         <button className="btn ghost small" aria-label={`เพิ่มคูปองใน ${g.name}`} onClick={() => add(g.key)}>
                           + เพิ่มคูปอง
@@ -156,24 +164,123 @@ export function CouponGroups({
 export function Campaigns({
   open,
   add,
+  notify,
   onAuthError,
 }: {
   open: (key: string) => void;
   add: (key?: string) => void;
+  notify: (msg: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
+  const [editing, setEditing] = useState('');
+  if (editing)
+    return (
+      <CampaignInfo
+        name={editing}
+        onDone={() => {
+          notify('บันทึกแคมเปญแล้ว');
+          setEditing('');
+        }}
+        onCancel={() => setEditing('')}
+        onAuthError={onAuthError}
+      />
+    );
   return (
     <main className="page">
       <div className="head">
         <div>
           <h1>แคมเปญ</h1>
-          <p className="muted small">แคมเปญรวมคูปองหลายใบจากร้านเดียวหรือหลายร้าน สร้างแคมเปญใหม่ได้โดยใส่ชื่อในช่อง "แคมเปญ" ของคูปอง</p>
+          <p className="muted small">
+            แคมเปญรวมคูปองจากหลายร้าน สร้างใหม่ได้โดยใส่ชื่อในช่อง "แคมเปญ" ของคูปอง
+            <br />
+            นำขึ้นหน้าแรกของลูกค้าได้ที่เมนูหน้า Homepage
+          </p>
         </div>
         <button className="btn" onClick={() => add()}>
           + สร้างคูปอง
         </button>
       </div>
-      <CouponGroups by="series" open={open} add={add} onAuthError={onAuthError} />
+      <CouponGroups by="series" open={open} add={add} edit={setEditing} onAuthError={onAuthError} />
+    </main>
+  );
+}
+
+/** What customers see on the campaign's card and at the top of its page. */
+function CampaignInfo({
+  name,
+  onDone,
+  onCancel,
+  onAuthError,
+}: {
+  name: string;
+  onDone: () => void;
+  onCancel: () => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  const [info, setInfo] = useState<SeriesInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let on = true;
+    api.series().then(
+      (list) => on && setInfo(list.find((s) => s.name === name) ?? { name, imageUrl: '', description: '' }),
+      (e: Error) => on && !onAuthError(e) && setErr(e.message),
+    );
+    return () => {
+      on = false;
+    };
+  }, [name, onAuthError]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!info) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await api.saveSeries({ ...info, imageUrl: info.imageUrl.trim() });
+      onDone();
+    } catch (x) {
+      if (!onAuthError(x)) setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <div className="head">
+        <h1>{name}</h1>
+        <button className="btn ghost" onClick={onCancel}>
+          ยกเลิก
+        </button>
+      </div>
+      {!info ? (
+        err ? <p className="err">{err}</p> : <p className="muted">กำลังโหลด…</p>
+      ) : (
+        <form className="card form" onSubmit={save}>
+          <ImageField
+            value={info.imageUrl}
+            onChange={(imageUrl) => setInfo({ ...info, imageUrl })}
+            hint="สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ"
+            wide
+          />
+          <label className="field">
+            รายละเอียด <span className="hint">แสดงบนหน้าแคมเปญ เหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
+            <textarea
+              rows={4}
+              maxLength={1000}
+              value={info.description}
+              onChange={(e) => setInfo({ ...info, description: e.target.value })}
+            />
+          </label>
+          {err && <p className="err">{err}</p>}
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button className="btn" disabled={busy}>
+              {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+            </button>
+          </div>
+        </form>
+      )}
     </main>
   );
 }

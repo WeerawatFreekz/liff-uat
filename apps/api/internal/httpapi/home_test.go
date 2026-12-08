@@ -54,3 +54,58 @@ func TestHomeItemCheck(t *testing.T) {
 		t.Errorf("title not trimmed: %q", *in.Title)
 	}
 }
+
+func TestBannerTarget(t *testing.T) {
+	str := func(s string) *string { return &s }
+	id := "0b6f3c2e-4a1d-4c8e-9f00-123456789abc"
+	cases := []struct {
+		name string
+		in   bannerTarget
+		want string // "" = refused
+	}{
+		{"old admin page, coupon", bannerTarget{CampaignID: &id}, "coupon"},
+		{"old admin page, picture only", bannerTarget{CampaignID: str("")}, "none"},
+		{"coupon", bannerTarget{Target: str("coupon"), CampaignID: &id}, "coupon"},
+		{"coupon not chosen", bannerTarget{Target: str("coupon"), CampaignID: str("")}, ""},
+		{"several", bannerTarget{Target: str("coupons"), CampaignIDs: []string{id}}, "coupons"},
+		{"several, none chosen", bannerTarget{Target: str("coupons")}, ""},
+		{"several, bad id", bannerTarget{Target: str("coupons"), CampaignIDs: []string{"x"}}, ""},
+		{"campaign", bannerTarget{Target: str("series"), Series: " ปีใหม่  2570 "}, "series"},
+		{"campaign not chosen", bannerTarget{Target: str("series"), Series: " "}, ""},
+		{"a link", bannerTarget{Target: str("https://example.com")}, ""},
+	}
+	for _, c := range cases {
+		msg := c.in.check()
+		if (msg == "") != (c.want != "") || (msg == "" && *c.in.Target != c.want) {
+			t.Errorf("%s: %q, target %q", c.name, msg, *c.in.Target)
+		}
+	}
+	// What the target does not use is dropped.
+	in := bannerTarget{Target: str("series"), Series: " ปีใหม่  2570 ", CampaignID: &id, CampaignIDs: []string{id}}
+	if in.check(); in.Series != "ปีใหม่ 2570" || in.CampaignID != nil || in.CampaignIDs != nil {
+		t.Errorf("left behind: %+v", in)
+	}
+	var unchanged bannerTarget
+	if msg := unchanged.check(); msg != "" || unchanged.Target != nil {
+		t.Errorf("an update without a target changed it: %q", msg)
+	}
+}
+
+func TestSeriesCards(t *testing.T) {
+	f := &homeFeed{
+		series: map[string][]homeCard{
+			"a": {{ID: "1"}, {ID: "2", ImageURL: "coupon.png"}},
+			"b": {{ID: "3"}, {ID: "4"}, {ID: "5"}},
+			"c": {{ID: "6"}},
+		},
+		seriesInfo: map[string]seriesInfo{"b": {image: "own.png"}},
+	}
+	all := f.seriesCards(nil, 2)
+	if len(all) != 2 || all[0] != (homeSeries{"b", "own.png", 3}) || all[1] != (homeSeries{"a", "coupon.png", 2}) {
+		t.Errorf("all: %+v", all)
+	}
+	picked := f.seriesCards([]string{"c", "gone", "a"}, 12)
+	if len(picked) != 2 || picked[0].Name != "c" || picked[1].Name != "a" {
+		t.Errorf("picked: %+v", picked)
+	}
+}

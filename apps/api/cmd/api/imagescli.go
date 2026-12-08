@@ -38,7 +38,7 @@ func imagesImport() error {
 	defer db.Close()
 
 	// Campaigns sit behind Row-Level Security: read and change them one
-	// workspace at a time. Banners are platform-wide.
+	// workspace at a time. Banners and series_info are platform-wide.
 	wsIDs, err := queryStrings(ctx, db, `SELECT id::text FROM workspaces`)
 	if err != nil {
 		return err
@@ -63,7 +63,8 @@ func imagesImport() error {
 			return err
 		}
 	}
-	banners, err := queryStrings(ctx, db, `SELECT DISTINCT image_url FROM home_banners WHERE image_url <> ''`)
+	banners, err := queryStrings(ctx, db, `SELECT image_url FROM home_banners WHERE image_url <> ''
+		UNION SELECT image_url FROM series_info WHERE image_url <> ''`)
 	if err != nil {
 		return err
 	}
@@ -99,6 +100,9 @@ func imagesImport() error {
 		}
 		b, err := db.Exec(ctx, `UPDATE home_banners SET image_url = $2 WHERE image_url = $1`, link, newURL)
 		if err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `UPDATE series_info SET image_url = $2 WHERE image_url = $1`, link, newURL); err != nil {
 			return err
 		}
 		fmt.Printf("OK   %s -> %s (%d campaigns, %d banners)\n", link, newURL, campaigns, b.RowsAffected())

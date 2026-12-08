@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,19 +20,23 @@ var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 var shelfKinds = map[string]bool{
 	"manual": true, "open_now": true, "upcoming": true, "ending_soon": true, "newest": true,
 	"popular": true, "for_you": true,
+	"series_cards": true, "series": true, "category_cards": true, "category": true,
 }
 
 type adminBanner struct {
-	ID         string     `json:"id"`
-	Title      string     `json:"title"`
-	ImageURL   string     `json:"imageUrl"`
-	CampaignID *string    `json:"campaignId"`
-	StartsAt   *time.Time `json:"startsAt"`
-	EndsAt     *time.Time `json:"endsAt"`
-	Sort       int        `json:"sort"`
-	Active     bool       `json:"active"`
-	Views30    int        `json:"views30"` // last 30 days
-	Clicks30   int        `json:"clicks30"`
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	ImageURL    string     `json:"imageUrl"`
+	Target      string     `json:"target"` // none | coupon | coupons | series
+	CampaignID  *string    `json:"campaignId"`
+	CampaignIDs []string   `json:"campaignIds"` // coupons, in order
+	Series      string     `json:"series"`
+	StartsAt    *time.Time `json:"startsAt"`
+	EndsAt      *time.Time `json:"endsAt"`
+	Sort        int        `json:"sort"`
+	Active      bool       `json:"active"`
+	Views30     int        `json:"views30"` // last 30 days
+	Clicks30    int        `json:"clicks30"`
 }
 
 type adminShelf struct {
@@ -44,6 +49,8 @@ type adminShelf struct {
 	Sort        int        `json:"sort"`
 	Active      bool       `json:"active"`
 	CampaignIDs []string   `json:"campaignIds"` // manual shelves, in order
+	Series      []string   `json:"series"`      // series_cards (none = all), series (one)
+	Category    string     `json:"category"`
 	Views30     int        `json:"views30"`
 	Clicks30    int        `json:"clicks30"`
 }
@@ -59,24 +66,27 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		Banners []adminBanner `json:"banners"`
 		Shelves []adminShelf  `json:"shelves"`
 	}{}
-	rows, err := s.DB.Query(ctx, `SELECT x.id::text, x.title, x.image_url, x.campaign_id::text, x.starts_at, x.ends_at,
-		x.sort, x.active,`+stats30+` FROM home_banners x ORDER BY x.sort, x.created_at`)
+	rows, err := s.DB.Query(ctx, `SELECT x.id::text, x.title, x.image_url, x.target, x.campaign_id::text,
+		ARRAY(SELECT i.campaign_id::text FROM home_banner_items i WHERE i.banner_id = x.id ORDER BY i.sort),
+		x.series, x.starts_at, x.ends_at, x.sort, x.active,`+stats30+` FROM home_banners x ORDER BY x.sort, x.created_at`)
 	if err == nil {
 		out.Banners, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminBanner, error) {
 			var b adminBanner
-			return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.CampaignID, &b.StartsAt, &b.EndsAt, &b.Sort, &b.Active, &b.Views30, &b.Clicks30)
+			return b, r.Scan(&b.ID, &b.Title, &b.ImageURL, &b.Target, &b.CampaignID, &b.CampaignIDs, &b.Series,
+				&b.StartsAt, &b.EndsAt, &b.Sort, &b.Active, &b.Views30, &b.Clicks30)
 		})
 	}
 	if err == nil {
 		rows, err = s.DB.Query(ctx, `SELECT x.id::text, x.title, x.kind, x.max_items, x.starts_at, x.ends_at, x.sort, x.active,
-			ARRAY(SELECT i.campaign_id::text FROM home_shelf_items i WHERE i.shelf_id = x.id ORDER BY i.sort),`+stats30+`
+			ARRAY(SELECT i.campaign_id::text FROM home_shelf_items i WHERE i.shelf_id = x.id ORDER BY i.sort),
+			x.series, x.category,`+stats30+`
 			FROM home_shelves x ORDER BY x.sort, x.created_at`)
 	}
 	if err == nil {
 		out.Shelves, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminShelf, error) {
 			var sh adminShelf
 			return sh, r.Scan(&sh.ID, &sh.Title, &sh.Kind, &sh.MaxItems, &sh.StartsAt, &sh.EndsAt, &sh.Sort, &sh.Active,
-				&sh.CampaignIDs, &sh.Views30, &sh.Clicks30)
+				&sh.CampaignIDs, &sh.Series, &sh.Category, &sh.Views30, &sh.Clicks30)
 		})
 	}
 	if err != nil {
@@ -128,58 +138,138 @@ func (s *Server) homeWriteErr(w http.ResponseWriter, what string, err error) {
 	}
 }
 
+const maxPicked = 50
+
+func checkPicked(ids []string) string {
+	if len(ids) > maxPicked {
+		return "เลือกได้ไม่เกิน 50 คูปอง"
+	}
+	for _, id := range ids {
+		if !uuidRe.MatchString(id) {
+			return "คูปองไม่ถูกต้อง"
+		}
+	}
+	return ""
+}
+
+// Where a banner leads. Target nil = unchanged; otherwise the whole answer is
+// replaced, so nothing of the old one stays behind.
+type bannerTarget struct {
+	Target      *string  `json:"target"`     // none | coupon | coupons | series
+	CampaignID  *string  `json:"campaignId"` // coupon
+	CampaignIDs []string `json:"campaignIds"`
+	Series      string   `json:"series"`
+}
+
+// check also drops what the chosen target does not use.
+func (t *bannerTarget) check() string {
+	if t.Target == nil {
+		if t.CampaignID == nil {
+			return ""
+		}
+		// An admin page opened before targets existed: "" = picture only.
+		kind := "coupon"
+		if *t.CampaignID == "" {
+			kind = "none"
+		}
+		t.Target = &kind
+	}
+	out := bannerTarget{Target: t.Target}
+	msg := ""
+	switch *t.Target {
+	case "none":
+	case "coupon":
+		if t.CampaignID == nil || !uuidRe.MatchString(*t.CampaignID) {
+			msg = "กรุณาเลือกคูปอง"
+		}
+		out.CampaignID = t.CampaignID
+	case "coupons":
+		if msg = checkPicked(t.CampaignIDs); len(t.CampaignIDs) == 0 {
+			msg = "กรุณาเลือกคูปองอย่างน้อย 1 ใบ"
+		}
+		out.CampaignIDs = t.CampaignIDs
+	case "series":
+		name, ok := cleanSeries(t.Series)
+		if !ok {
+			msg = badSeries
+		} else if name == "" {
+			msg = "กรุณาเลือกแคมเปญ"
+		}
+		out.Series = name
+	default:
+		msg = "ปลายทางของแบนเนอร์ไม่ถูกต้อง"
+	}
+	*t = out
+	return msg
+}
+
 // POST /v1/admin/home/banners and PATCH /v1/admin/home/banners/{id}
 func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	create := id == ""
 	var in struct {
 		homeItemInput
-		ImageURL   *string `json:"imageUrl"`
-		CampaignID *string `json:"campaignId"` // "" = picture only
+		bannerTarget
+		ImageURL *string `json:"imageUrl"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	msg := in.check(create)
+	msg := in.homeItemInput.check(create)
 	switch {
 	case msg != "":
 	case create && (in.ImageURL == nil || *in.ImageURL == ""), in.ImageURL != nil && (*in.ImageURL == "" || !s.validImageURL(*in.ImageURL)):
 		msg = s.imageURLMessage()
-	case in.CampaignID != nil && *in.CampaignID != "" && !uuidRe.MatchString(*in.CampaignID):
-		msg = "คูปองไม่ถูกต้อง"
+	default:
+		msg = in.bannerTarget.check()
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 	ctx := r.Context()
-	setCampaign, campaign := in.CampaignID != nil, (*string)(nil)
-	if setCampaign && *in.CampaignID != "" {
-		campaign = in.CampaignID
-	}
-	var err error
-	if create {
-		err = s.DB.QueryRow(ctx, `
-			INSERT INTO home_banners (title, image_url, campaign_id, starts_at, ends_at, sort, active)
-			VALUES ($1, $2, $3, $4, $5, COALESCE($6, 0), COALESCE($7, true)) RETURNING id::text`,
-			in.Title, in.ImageURL, campaign, in.StartsAt, in.EndsAt, in.Sort, in.Active).Scan(&id)
-	} else {
-		var tag pgconn.CommandTag
-		tag, err = s.DB.Exec(ctx, `
-			UPDATE home_banners SET
-			  title       = COALESCE($2, title),
-			  image_url   = COALESCE($3, image_url),
-			  campaign_id = CASE WHEN $4 THEN $5::uuid ELSE campaign_id END,
-			  starts_at   = CASE WHEN $6 THEN NULL ELSE COALESCE($7, starts_at) END,
-			  ends_at     = CASE WHEN $8 THEN NULL ELSE COALESCE($9, ends_at) END,
-			  sort        = COALESCE($10, sort),
-			  active      = COALESCE($11, active)
-			WHERE id = $1`,
-			id, in.Title, in.ImageURL, setCampaign, campaign, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = pgx.ErrNoRows
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if create {
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO home_banners (title, image_url, starts_at, ends_at, sort, active)
+				VALUES ($1, $2, $3, $4, COALESCE($5, 0), COALESCE($6, true)) RETURNING id::text`,
+				in.Title, in.ImageURL, in.StartsAt, in.EndsAt, in.Sort, in.Active).Scan(&id); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `
+				UPDATE home_banners SET
+				  title     = COALESCE($2, title),
+				  image_url = COALESCE($3, image_url),
+				  starts_at = CASE WHEN $4 THEN NULL ELSE COALESCE($5, starts_at) END,
+				  ends_at   = CASE WHEN $6 THEN NULL ELSE COALESCE($7, ends_at) END,
+				  sort      = COALESCE($8, sort),
+				  active    = COALESCE($9, active)
+				WHERE id = $1`,
+				id, in.Title, in.ImageURL, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return pgx.ErrNoRows
+			}
 		}
-	}
+		if in.Target == nil {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE home_banners SET target = $2, campaign_id = $3, series = $4 WHERE id = $1`,
+			id, in.Target, in.CampaignID, in.Series); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM home_banner_items WHERE banner_id = $1`, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO home_banner_items (banner_id, campaign_id, sort)
+			SELECT $1, c, n FROM unnest($2::uuid[]) WITH ORDINALITY AS t(c, n)
+			ON CONFLICT DO NOTHING`, id, in.CampaignIDs)
+		return err
+	})
 	if err != nil {
 		s.homeWriteErr(w, "save banner", err)
 		return
@@ -187,6 +277,80 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 	s.home.forget()
 	s.auditAs(r, "home_banner_save", id, map[string]any{"create": create})
 	writeJSON(w, http.StatusOK, map[string]string{"id": id})
+}
+
+// cleanSeriesList: names as they are kept on coupons, each once.
+func cleanSeriesList(in []string) ([]string, string) {
+	if len(in) > maxPicked {
+		return nil, "เลือกได้ไม่เกิน 50 แคมเปญ"
+	}
+	out := []string{}
+	for _, v := range in {
+		name, ok := cleanSeries(v)
+		if !ok {
+			return nil, badSeries
+		}
+		if name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out, ""
+}
+
+type adminSeriesInfo struct {
+	Name        string `json:"name"`
+	ImageURL    string `json:"imageUrl"`
+	Description string `json:"description"`
+}
+
+// GET /v1/admin/series — pictures and texts of campaigns (the groups of coupons).
+func (s *Server) adminSeries(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description FROM series_info ORDER BY name`)
+	if err != nil {
+		s.internal(w, "series", err)
+		return
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[adminSeriesInfo])
+	if err != nil {
+		s.internal(w, "series", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// PUT /v1/admin/series {name, imageUrl, description}
+func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
+	var in adminSeriesInfo
+	if !readJSON(w, r, &in) {
+		return
+	}
+	name, ok := cleanSeries(in.Name)
+	in.Description = strings.TrimSpace(in.Description)
+	msg := ""
+	switch {
+	case !ok:
+		msg = badSeries
+	case name == "":
+		msg = "กรุณาใส่ชื่อแคมเปญ"
+	case !s.validImageURL(in.ImageURL):
+		msg = s.imageURLMessage()
+	case len([]rune(in.Description)) > 1000:
+		msg = "รายละเอียดยาวได้ไม่เกิน 1,000 ตัวอักษร"
+	}
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
+	if _, err := s.DB.Exec(r.Context(), `
+		INSERT INTO series_info (name, image_url, description) VALUES ($1, $2, $3)
+		ON CONFLICT (name) DO UPDATE SET image_url = $2, description = $3, updated_at = now()`,
+		name, in.ImageURL, in.Description); err != nil {
+		s.internal(w, "save series", err)
+		return
+	}
+	s.home.forget()
+	s.auditAs(r, "series_save", name, nil)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // POST /v1/admin/home/shelves and PATCH /v1/admin/home/shelves/{id}
@@ -198,6 +362,8 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 		Kind        *string  `json:"kind"`
 		MaxItems    *int     `json:"maxItems"`
 		CampaignIDs []string `json:"campaignIds"` // manual: replaces the list (nil = unchanged)
+		Series      []string `json:"series"`      // series_cards, series (nil = unchanged)
+		Category    *string  `json:"category"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -209,13 +375,18 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 		msg = "ประเภท Shelf ไม่ถูกต้อง"
 	case in.MaxItems != nil && (*in.MaxItems < 1 || *in.MaxItems > 50):
 		msg = "จำนวนสูงสุดต้องอยู่ระหว่าง 1–50"
-	case len(in.CampaignIDs) > 50:
-		msg = "เลือกได้ไม่เกิน 50 คูปอง"
+	case in.Category != nil && !campaignCategories[*in.Category]:
+		msg = "หมวดหมู่ไม่ถูกต้อง"
+	case in.Kind != nil && *in.Kind == "category" && (in.Category == nil || *in.Category == ""):
+		msg = "กรุณาเลือกหมวดหมู่"
+	default:
+		msg = checkPicked(in.CampaignIDs)
 	}
-	for _, c := range in.CampaignIDs {
-		if !uuidRe.MatchString(c) {
-			msg = "คูปองไม่ถูกต้อง"
-		}
+	if msg == "" && in.Series != nil {
+		in.Series, msg = cleanSeriesList(in.Series)
+	}
+	if msg == "" && in.Kind != nil && *in.Kind == "series" && len(in.Series) == 0 {
+		msg = "กรุณาเลือกแคมเปญ"
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -225,10 +396,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if create {
 			if err := tx.QueryRow(ctx, `
-				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active)
-				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, 0), COALESCE($7, true))
+				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category)
+				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, 0), COALESCE($7, true),
+				        COALESCE($8::text[], '{}'), COALESCE($9, ''))
 				RETURNING id::text`,
-				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active).Scan(&id); err != nil {
+				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category).Scan(&id); err != nil {
 				return err
 			}
 		} else {
@@ -240,9 +412,12 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 				  starts_at = CASE WHEN $5 THEN NULL ELSE COALESCE($6, starts_at) END,
 				  ends_at   = CASE WHEN $7 THEN NULL ELSE COALESCE($8, ends_at) END,
 				  sort      = COALESCE($9, sort),
-				  active    = COALESCE($10, active)
+				  active    = COALESCE($10, active),
+				  series    = COALESCE($11::text[], series),
+				  category  = COALESCE($12, category)
 				WHERE id = $1`,
-				id, in.Title, in.Kind, in.MaxItems, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active)
+				id, in.Title, in.Kind, in.MaxItems, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active,
+				in.Series, in.Category)
 			if err != nil {
 				return err
 			}

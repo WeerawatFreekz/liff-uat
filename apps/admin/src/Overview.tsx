@@ -218,7 +218,7 @@ function todos(
   const running = campaigns.filter((c) => c.phase === 'open' || c.phase === 'full');
   const byID = new Map(campaigns.map((c) => [c.id, c]));
 
-  const noCode = shops.filter((w) => !w.redeemCode && running.some((c) => c.workspaceId === w.id));
+  const noCode = shops.filter((w) => !w.redeemCode && running.some((c) => c.workspaceId === w.id && !c.branches.length));
   if (noCode.length)
     out.push({
       id: 'codes',

@@ -33,7 +33,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
     items: [
       ['campaigns', 'แคมเปญ'],
       ['coupons', 'คูปองของร้าน'],
-      ['shops', 'ร้านค้า / รหัสยืนยัน'],
+      ['shops', 'ร้านค้า / สาขา'],
     ],
   },
   {

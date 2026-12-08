@@ -16,6 +16,7 @@ type Doc struct {
 	Shop, ShopID, Category           string
 	Tags                             []string
 	Capacity, Remaining              int
+	ByBranch                         bool // seats per branch
 	OpensAt, ClosesAt                time.Time
 	Embedding                        []float32 // unit length; nil = not made yet
 

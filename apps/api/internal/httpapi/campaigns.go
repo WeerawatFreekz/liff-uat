@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,9 +27,21 @@ type campaignView struct {
 	Phase       string    `json:"phase"`     // upcoming | open | full | closed
 	ClaimMode   string    `json:"claimMode"` // queue | instant
 	Provinces   []string  `json:"provinces"` // where it can be used; empty = everywhere
-	Now         time.Time `json:"now"`       // server time, so the countdown is not off by the phone's clock
+	// Seats per branch: the customer chooses one and sees only its seats.
+	// Capacity and Remaining are 0 then, so no screen can show the total.
+	ByBranch bool         `json:"byBranch"`
+	Branches []viewBranch `json:"branches"` // where it can be used; empty = not tied to branches
+	Now      time.Time    `json:"now"`      // server time, so the countdown is not off by the phone's clock
 
 	Me *queue.State `json:"me,omitempty"`
+}
+
+type viewBranch struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Place     string `json:"place"`
+	Quota     int    `json:"quota"` // 0 = shares the coupon's seats
+	Remaining int    `json:"remaining"`
 }
 
 // campaignMeta is the part of a campaign the claim endpoint needs. It is
@@ -40,6 +53,8 @@ type campaignMeta struct {
 	ClosesAt time.Time
 	Status   string
 	Mode     string // claim_mode: queue | instant
+	// Seats of each branch; nil = not per branch.
+	Branches map[string]int
 }
 
 func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) {
@@ -48,20 +63,39 @@ func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) 
 		c, _ := strconv.Atoi(v["cap"])
 		o, _ := strconv.ParseInt(v["open"], 10, 64)
 		cl, _ := strconv.ParseInt(v["close"], 10, 64)
-		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"], Mode: v["mode"]}, nil
+		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"], Mode: v["mode"],
+			Branches: parseSeats(v["br"])}, nil
 	}
 	var m campaignMeta
+	var seats string
 	err := s.DB.QueryRow(ctx,
-		`SELECT capacity, opens_at, closes_at, status, claim_mode FROM campaigns WHERE id = $1`, id,
-	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status, &m.Mode)
+		`SELECT capacity, opens_at, closes_at, status, claim_mode,
+		        COALESCE((SELECT string_agg(branch_id || '=' || quota, ',') FROM campaign_branches
+		                  WHERE campaign_id = campaigns.id AND quota IS NOT NULL), '')
+		 FROM campaigns WHERE id = $1`, id,
+	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status, &m.Mode, &seats)
 	if err != nil {
 		return m, err
 	}
+	m.Branches = parseSeats(seats)
 	pipe := s.Redis.TxPipeline()
-	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status, "mode", m.Mode)
+	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status, "mode", m.Mode, "br", seats)
 	pipe.Expire(ctx, key, 10*time.Second)
 	_, _ = pipe.Exec(ctx)
 	return m, nil
+}
+
+// parseSeats reads "branch=seats,branch=seats"; "" = nil.
+func parseSeats(s string) map[string]int {
+	if s == "" {
+		return nil
+	}
+	out := map[string]int{}
+	for _, p := range strings.Split(s, ",") {
+		id, n, _ := strings.Cut(p, "=")
+		out[id], _ = strconv.Atoi(n)
+	}
+	return out
 }
 
 func phaseOf(now, opens, closes time.Time, status string, full bool) string {
@@ -93,6 +127,13 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	c := campaignView{
 		ID: row.ID, Title: row.Title, Description: row.Description, ImageURL: row.ImageURL,
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
+		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)),
+	}
+	for i, b := range row.Branches {
+		c.Branches[i] = viewBranch{ID: b.ID, Name: b.Name, Place: b.Place}
+		if b.Quota != nil {
+			c.Branches[i].Quota, c.Branches[i].Remaining = *b.Quota, max(*b.Quota-b.Granted, 0)
+		}
 	}
 	granted, status := row.Granted, row.Status
 	c.Now = time.Now()
@@ -119,15 +160,19 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 		full, _ = s.Queue.IsFull(ctx, id)
 	}
 	c.Phase = phaseOf(c.Now, c.OpensAt, c.ClosesAt, status, full || c.Remaining == 0)
+	if c.ByBranch {
+		c.Capacity, c.Remaining = 0, 0
+	}
 	writeJSON(w, http.StatusOK, c)
 }
 
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces
+		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota,
+		       `+campaignBranchesSQL+`
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.Branches)
 	return r, err
 }
 
@@ -168,8 +213,19 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Seats per branch: ?branch= is the one chosen. Otherwise it means nothing.
+	branch, seats := "", m.Capacity
+	if m.Branches != nil {
+		var ok bool
+		branch = r.URL.Query().Get("branch")
+		if seats, ok = m.Branches[branch]; !ok {
+			writeErr(w, http.StatusBadRequest, "branch_required", "กรุณาเลือกสาขา")
+			return
+		}
+	}
+
 	if m.Mode == "instant" {
-		st, err := s.Queue.ClaimNow(ctx, s.DB, id, sess.UserID, claimSource(r))
+		st, err := s.Queue.ClaimNow(ctx, s.DB, id, sess.UserID, claimSource(r), branch)
 		if err != nil {
 			s.internal(w, "claim now", err)
 			return
@@ -180,8 +236,12 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 
 	// Accept up to twice the seats into the queue; later arrivals cannot get
 	// a seat anyway, so they are told "full" right away.
-	limit := m.Capacity*2 + 50
-	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), limit)
+	limit := seats*2 + 50
+	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), branch, limit)
+	if errors.Is(err, queue.ErrBranchFull) {
+		writeJSON(w, http.StatusOK, queue.State{Status: queue.StatusBranchFull})
+		return
+	}
 	if errors.Is(err, queue.ErrFull) {
 		writeJSON(w, http.StatusOK, queue.State{Status: queue.StatusFull, Full: true})
 		return
@@ -217,8 +277,8 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	}
 	err = platform.WithUser(ctx, s.DB, userID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx,
-			`SELECT status, queue_no FROM claims WHERE campaign_id = $1 AND user_id = $2`,
-			campaignID, userID).Scan(&st.Status, &st.QueueNo)
+			`SELECT status, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
+			campaignID, userID).Scan(&st.Status, &st.QueueNo, &st.Branch)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
@@ -246,6 +306,8 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		Tags          []string  `json:"tags"`
 		Series        string    `json:"series"`
 		Provinces     []string  `json:"provinces"`
+		// When given, they decide the provinces, and their seats the capacity.
+		Branches []branchChoice `json:"branches"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -284,6 +346,14 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	case mode == "import":
 		in.Capacity = len(in.Codes) // one seat per imported code
+	}
+	branchTotal, perBranch, branchMsg := branchSeats(in.Branches)
+	if branchMsg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", branchMsg)
+		return
+	}
+	if perBranch && mode != "import" {
+		in.Capacity = branchTotal
 	}
 	if in.Status == "" {
 		in.Status = "open"
@@ -354,6 +424,12 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 			wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
 			mode, prefix, length, shared, display, in.ShowOnHome, in.Category, in.ClaimMode, tags, series, provinces,
 		).Scan(&id); err != nil {
+			return err
+		}
+		if err := setBranches(ctx, tx, wsID, id, in.Branches, perBranch); err != nil {
+			return err
+		}
+		if err := checkSeats(ctx, tx, id); err != nil {
 			return err
 		}
 		return rebuildPool(ctx, tx, id, wsID, mode, prefix, length, in.Capacity, in.Codes)

@@ -40,6 +40,16 @@ export interface Campaign {
   tags: string[]; // extra words the campaign is found by in LIFF search
   series: string; // the promotion it belongs to, across shops; '' = none
   provinces: string[]; // where it can be used; empty = everywhere
+  byBranch: boolean; // seats per branch
+  branches: CampaignBranch[]; // where it can be used; empty = not tied to branches
+}
+
+export interface CampaignBranch {
+  id: string;
+  name: string;
+  place: string;
+  quota: number | null; // null = shares the coupon's seats
+  granted: number;
 }
 
 // queue: presses join a queue and the worker hands out seats in order (big drops).
@@ -68,6 +78,8 @@ export interface Claim {
   expiresAt: string;
   redeemedAt: string | null;
   usedProvince: string; // '' = not known
+  branch: string; // chosen when claiming; '' = none
+  usedBranch: string; // '' = not known
   state?: CouponState; // granted claims only
 }
 
@@ -314,8 +326,31 @@ export interface Region {
   name: string;
   provinces: string[];
 }
+export interface Place {
+  id: string;
+  name: string;
+  province: string;
+  tags: string[]; // besides the name and the province
+  lat: number | null;
+  lng: number | null;
+}
+export interface Branch {
+  id: string;
+  workspaceId: string;
+  placeId: string;
+  name: string;
+  redeemCode: string; // staff type it on the customer's phone: it says where
+  taken: number; // claimed for this branch (seats per branch only)
+  used: number; // used here
+}
+export interface BranchesData {
+  places: Place[];
+  branches: Branch[];
+  tags: { tag: string; people: number; agreed: number }[]; // agreed: want offers over LINE
+}
 export interface CustomerProvinces {
   customers: number; // with a verified phone
+  agreed: number; // of those, want offers over LINE, whether or not they told a province
   provinces: { province: string; people: number; agreed: number }[]; // agreed: want offers over LINE
 }
 export interface MissedWord {
@@ -355,6 +390,13 @@ export const api = {
     return res.json();
   },
   customerProvinces: () => call<CustomerProvinces>('GET', '/provinces'),
+  branches: () => call<BranchesData>('GET', '/branches'),
+  // id null = create
+  savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
+  deletePlace: (id: string) => call<{ ok: boolean }>('DELETE', `/places/${id}`),
+  saveBranch: (ws: string, id: string | null, body: Pick<Branch, 'name' | 'placeId' | 'redeemCode'>) =>
+    call<Branch>(id ? 'PATCH' : 'POST', `/workspaces/${ws}/branches${id ? `/${id}` : ''}`, body),
+  deleteBranch: (ws: string, id: string) => call<{ ok: boolean }>('DELETE', `/workspaces/${ws}/branches/${id}`),
   shopCoupons: (ws: string, all: boolean) => call<ShopCouponsData>('GET', `/workspaces/${ws}/coupons${all ? '?all=1' : ''}`),
   allCoupons: () => call<{ soonDays: number; coupons: ShopCoupon[] }>('GET', '/coupons'),
   wanted: (days: number) => call<WantedCoupon[]>('GET', `/search/wanted?days=${days}`),

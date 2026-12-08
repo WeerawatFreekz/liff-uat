@@ -22,6 +22,18 @@ import { Screens } from './Screens';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
 import { ProvincesField } from './Places';
+import {
+  BranchesField,
+  initialPick,
+  pickBody,
+  picked,
+  pickTotal,
+  PlacesCard,
+  ShopBranches,
+  useBranches,
+  validatePick,
+  type BranchStore,
+} from './Branches';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { noImage, noImageOnError } from './noImage';
@@ -283,6 +295,13 @@ function CampaignList({
                   <span className="muted">· เข้าคิว {num(c.queued)}</span>
                   <span className="muted">· ใช้แล้ว {num(c.redeemed)}</span>
                 </div>
+                {c.branches.length > 0 && (
+                  <p className="muted small">
+                    {c.byBranch
+                      ? c.branches.map((b) => `${b.name} ${num(b.granted)}/${num(b.quota ?? 0)}`).join(' · ')
+                      : `ใช้ได้ที่สาขา ${c.branches.map((b) => b.name).join(', ')}`}
+                  </p>
+                )}
               </div>
               <div className="actions">
                 <button className="btn ghost small" onClick={() => copy(c)} disabled={c.status === 'draft'}>
@@ -357,10 +376,13 @@ function CampaignForm({
   const [series, setSeries] = useState(campaign?.series ?? '');
   const [allSeries, setAllSeries] = useState<string[]>([]); // names in use, to choose from
   const [provinces, setProvinces] = useState(campaign?.provinces ?? []);
+  const store = useBranches(onAuthError);
+  const [branches, setBranches] = useState(() => initialPick(campaign));
+  const branchTotal = pickTotal(branches); // null = the seats are typed
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
-  const seats = importSeats ?? Number(capacity);
+  const seats = importSeats ?? branchTotal ?? Number(capacity);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -397,7 +419,9 @@ function CampaignForm({
     if (!title.trim()) return 'กรุณาใส่ชื่อแคมเปญ';
     if (tagList.length > 10) return 'แท็กใส่ได้ไม่เกิน 10 คำ';
     if (tagList.some((t) => t.length > 30)) return 'แท็กแต่ละคำยาวได้ไม่เกิน 30 ตัวอักษร';
-    if (importSeats == null && (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))))
+    const branchErr = validatePick(branches, importSeats);
+    if (branchErr) return branchErr;
+    if (importSeats == null && branchTotal == null && (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))))
       return 'จำนวนสิทธิ์ต้องเป็นจำนวนเต็มมากกว่า 0';
     const codeErr = locked ? '' : validateCodes(codes, seats, campaign);
     if (codeErr) return codeErr;
@@ -426,7 +450,7 @@ function CampaignForm({
         if (title !== campaign.title) body.title = title.trim();
         if (description !== campaign.description) body.description = description;
         if (imageUrl !== campaign.imageUrl) body.imageUrl = imageUrl.trim();
-        if (!locked && importSeats == null && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
+        if (!locked && importSeats == null && branchTotal == null && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
         if (!locked && fromLocalInput(opensAt) !== new Date(campaign.opensAt).toISOString())
           body.opensAt = fromLocalInput(opensAt);
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
@@ -434,7 +458,10 @@ function CampaignForm({
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         if (category !== campaign.category) body.category = category;
         if (series.trim() !== campaign.series) body.series = series.trim();
-        if ([...provinces].sort().join() !== [...campaign.provinces].sort().join()) body.provinces = provinces;
+        const chosen = pickBody(branches);
+        if (JSON.stringify(chosen) !== JSON.stringify(pickBody(initialPick(campaign)))) body.branches = chosen;
+        // Branches decide the provinces.
+        if (!chosen.length && [...provinces].sort().join() !== [...campaign.provinces].sort().join()) body.provinces = provinces;
         if (!locked && claimMode !== campaign.claimMode) body.claimMode = claimMode;
         if (tagList.join(',') !== (campaign.tags ?? []).join(',')) body.tags = tagList;
         const cb = codeBody(codes, campaign);
@@ -457,7 +484,8 @@ function CampaignForm({
           showOnHome,
           category,
           series: series.trim(),
-          provinces,
+          provinces: picked(branches) ? [] : provinces,
+          branches: pickBody(branches),
           claimMode,
           tags: tagList,
           ...codeBody(codes),
@@ -491,7 +519,13 @@ function CampaignForm({
         ) : (
           <label className="field">
             ร้าน
-            <select value={wsChoice} onChange={(e) => setWsChoice(e.target.value)}>
+            <select
+              value={wsChoice}
+              onChange={(e) => {
+                setWsChoice(e.target.value);
+                setBranches(initialPick()); // another shop's branches
+              }}
+            >
               {workspaces.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name} ({w.slug})
@@ -537,7 +571,15 @@ function CampaignForm({
             ))}
           </datalist>
         </label>
-        <ProvincesField value={provinces} onChange={setProvinces} />
+        <BranchesField
+          shopId={campaign?.workspaceId ?? (wsChoice === NEW_WS ? '' : wsChoice)}
+          store={store}
+          value={branches}
+          onChange={setBranches}
+          started={locked}
+          wasPerBranch={campaign?.byBranch ?? false}
+        />
+        {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
         <label className="field">
           แท็กสำหรับค้นหา{' '}
           <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอแคมเปญนี้</span>
@@ -552,14 +594,19 @@ function CampaignForm({
         {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
         <div className="grid2">
           <label className="field">
-            จำนวนสิทธิ์ {importSeats != null && <span className="hint">= จำนวนรหัสที่นำเข้า</span>}
+            จำนวนสิทธิ์{' '}
+            {importSeats != null ? (
+              <span className="hint">= จำนวนรหัสที่นำเข้า</span>
+            ) : (
+              branchTotal != null && <span className="hint">= รวมทุกสาขา</span>
+            )}
             <input
               type="number"
               min={1}
               step={1}
-              value={importSeats ?? capacity}
+              value={importSeats ?? branchTotal ?? capacity}
               onChange={(e) => setCapacity(e.target.value)}
-              disabled={locked || importSeats != null}
+              disabled={locked || importSeats != null || branchTotal != null}
             />
           </label>
           <label className="field">
@@ -697,7 +744,7 @@ function Claims({
     if (!rows) return;
     const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
     const lines = [
-      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'จังหวัดที่ใช้', 'หมดอายุ'].map(esc).join(','),
+      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'สาขาที่เลือก', 'สาขาที่ใช้', 'จังหวัดที่ใช้', 'หมดอายุ'].map(esc).join(','),
       ...rows.map((r) =>
         [
           r.queueNo,
@@ -708,6 +755,8 @@ function Claims({
           fmt(r.claimedAt),
           couponLabel(r),
           r.redeemedAt ? fmt(r.redeemedAt) : '',
+          r.branch,
+          r.usedBranch,
           r.usedProvince,
           r.status === 'granted' ? fmt(r.expiresAt) : '',
         ]
@@ -766,6 +815,15 @@ function Claims({
             {phaseLabel[campaign.phase]}
           </div>
         </div>
+        {campaign.byBranch &&
+          campaign.branches.map((b) => (
+            <div className="stat" key={b.id}>
+              <div className="muted small">ได้สิทธิ์ สาขา{b.name}</div>
+              <div className="v">
+                {num(b.granted)} / {num(b.quota ?? 0)}
+              </div>
+            </div>
+          ))}
       </div>
       <div className="card">
         <div className="head" style={{ marginBottom: 12 }}>
@@ -820,11 +878,16 @@ function Claims({
                       <td>{r.name}</td>
                       <td className="num">{r.phone}</td>
                       <td>{r.status === 'granted' ? 'ได้สิทธิ์' : r.status === 'full' ? 'เต็ม' : 'ไม่ผ่าน'}</td>
-                      <td>{fmt(r.claimedAt)}</td>
+                      <td>
+                        {fmt(r.claimedAt)}
+                        {r.branch && <div className="muted small">เลือกสาขา{r.branch}</div>}
+                      </td>
                       <td>
                         {r.state && <span className={`pill coupon-${r.state}`}>{couponLabel(r)}</span>}
                         {r.redeemedAt && <div className="muted small">{fmt(r.redeemedAt)}</div>}
-                        {r.usedProvince && <div className="muted small">{r.usedProvince}</div>}
+                        {(r.usedBranch || r.usedProvince) && (
+                          <div className="muted small">{[r.usedBranch && `สาขา${r.usedBranch}`, r.usedProvince].filter(Boolean).join(' ')}</div>
+                        )}
                         {r.state === 'ready' && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
                       </td>
                       <td>
@@ -842,7 +905,7 @@ function Claims({
                     </tr>
                     {history?.id === r.id && (
                       <tr className="history">
-                        <td colSpan={7}>
+                        <td colSpan={8}>
                           {history.events === null && <span className="muted small">กำลังโหลด…</span>}
                           {history.events?.length === 0 && <span className="muted small">ยังไม่เคยใช้สิทธิ์</span>}
                           {history.events?.map((e, i) => (
@@ -867,7 +930,8 @@ function Claims({
   );
 }
 
-// Shops and the code staff type on the customer's phone to use a coupon.
+// Places, shops and their branches, and the codes staff type on the customer's
+// phone to use a coupon.
 function Shops({
   notify,
   onAuthError,
@@ -876,6 +940,7 @@ function Shops({
   onAuthError: (e: unknown) => boolean;
 }) {
   const [items, setItems] = useState<Workspace[] | null>(null);
+  const store = useBranches(onAuthError);
   const [err, setErr] = useState('');
 
   useEffect(() => {
@@ -891,16 +956,20 @@ function Shops({
     <main className="page narrow">
       <div className="head">
         <div>
-          <h1>ร้านค้า / รหัสยืนยัน</h1>
+          <h1>ร้านค้า / สาขา</h1>
           <p className="muted small">
-            พนักงานใช้รหัสนี้กดยืนยันบนมือถือลูกค้าเพื่อใช้สิทธิ์ ตัวพิมพ์เล็ก-ใหญ่ถือว่าต่างกัน เปลี่ยนได้ตลอด
+            พนักงานกรอกรหัสของสาขาบนมือถือลูกค้าเพื่อใช้สิทธิ์ ระบบรู้เองว่าใช้ที่ไหน รหัสกลางใช้กับคูปองที่ไม่ผูกกับสาขา
+            ตัวพิมพ์เล็ก-ใหญ่ถือว่าต่างกัน เปลี่ยนได้ตลอด
           </p>
         </div>
       </div>
       {err && <p className="err">{err}</p>}
       {items === null && !err && <p className="muted">กำลังโหลด…</p>}
+      {items && <PlacesCard store={store} notify={notify} onAuthError={onAuthError} />}
       {items?.map((w) => (
         <ShopCode
+          store={store}
+          notify={notify}
           key={w.id}
           shop={w}
           onSaved={(next) => {
@@ -916,10 +985,14 @@ function Shops({
 
 function ShopCode({
   shop,
+  store,
+  notify,
   onSaved,
   onAuthError,
 }: {
   shop: Workspace;
+  store: BranchStore;
+  notify: (m: string) => void;
   onSaved: (w: Workspace) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -927,6 +1000,7 @@ function ShopCode({
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const dirty = code !== shop.redeemCode;
+  const hasBranches = store.data?.branches.some((b) => b.workspaceId === shop.id);
 
   async function save() {
     setErr('');
@@ -942,23 +1016,24 @@ function ShopCode({
   }
 
   return (
-    <form
-      className="card form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-    >
+    <section className="card form">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div>
           <h2>{shop.name}</h2>
           <p className="muted small">{shop.slug}</p>
         </div>
-        {!shop.redeemCode && <span className="pill draft">ยังไม่ตั้งรหัส ลูกค้าใช้สิทธิ์ไม่ได้</span>}
+        {!shop.redeemCode && !hasBranches && <span className="pill draft">ยังไม่ตั้งรหัส ลูกค้าใช้สิทธิ์ไม่ได้</span>}
       </div>
-      <div className="row">
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
         <input
           className="grow"
+          aria-label={`รหัสกลางของ ${shop.name}`}
           value={code}
           onChange={(e) => setCode(e.target.value)}
           autoComplete="off"
@@ -968,10 +1043,11 @@ function ShopCode({
           style={{ width: 'auto' }}
         />
         <button className="btn" disabled={busy || !dirty}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+          {busy ? 'กำลังบันทึก…' : 'บันทึกรหัสกลาง'}
         </button>
-      </div>
+      </form>
       {err && <p className="err">{err}</p>}
-    </form>
+      <ShopBranches shop={shop} store={store} notify={notify} onAuthError={onAuthError} />
+    </section>
   );
 }

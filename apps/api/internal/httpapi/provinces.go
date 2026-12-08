@@ -76,8 +76,9 @@ func (s *Server) listProvinces(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, regions)
 }
 
-// PUT /v1/me/province {province, offers} — "" takes the answer back, and the
-// agreement to get offers with it.
+// PUT /v1/me/province {province, offers} — two separate answers: where they
+// live ("" takes it back), and whether they want offers over LINE for it and
+// for the places they claim or use coupons at.
 func (s *Server) setProvince(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
@@ -91,7 +92,6 @@ func (s *Server) setProvince(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
 		return
 	}
-	in.Offers = in.Offers && in.Province != ""
 	if _, err := s.DB.Exec(r.Context(), `
 		UPDATE users SET province = $2,
 		       offers_consent_at = CASE WHEN $3 THEN COALESCE(offers_consent_at, now()) END
@@ -120,11 +120,13 @@ func (s *Server) adminProvinces(w http.ResponseWriter, r *http.Request) {
 	}
 	out := struct {
 		Customers int              `json:"customers"` // with a verified phone, told or not
+		Agreed    int              `json:"agreed"`    // of those, want offers over LINE
 		Provinces []provincePeople `json:"provinces"`
 	}{Provinces: []provincePeople{}}
 	var p provincePeople
 	if _, err := pgx.ForEachRow(rows, []any{&p.Province, &p.People, &p.Agreed}, func() error {
 		out.Customers += p.People
+		out.Agreed += p.Agreed
 		if p.Province != "" {
 			out.Provinces = append(out.Provinces, p)
 		}

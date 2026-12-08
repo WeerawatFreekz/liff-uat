@@ -27,9 +27,15 @@ const (
 	StatusGranted  = "granted"
 	StatusFull     = "full"
 	StatusRejected = "rejected"
+	// The chosen branch has no seats left but another has: not final, the
+	// person may press again for another branch. Never stored in Postgres.
+	StatusBranchFull = "branch_full"
 )
 
-var ErrFull = errors.New("campaign full")
+var (
+	ErrFull       = errors.New("campaign full")
+	ErrBranchFull = errors.New("branch full")
+)
 
 // Keys share the {campaignID} hash tag so they stay on one Redis Cluster slot.
 type keys struct{ cid string }
@@ -42,6 +48,16 @@ func (k keys) full() string   { return "q:{" + k.cid + "}:full" } // set when no
 func (k keys) done() string   { return "q:{" + k.cid + "}:done" } // highest queue number processed
 func (k keys) lock() string   { return "q:{" + k.cid + "}:lock" } // one worker per campaign
 
+// Campaigns with seats per branch only.
+func (k keys) branch() string     { return "q:{" + k.cid + "}:br" }     // userID -> branch chosen
+func (k keys) branchFull() string { return "q:{" + k.cid + "}:brfull" } // branches with no seats left
+func (k keys) branchSeq() string  { return "q:{" + k.cid + "}:brseq" }  // branch -> requests accepted
+
+// all: what a finished campaign leaves behind.
+func (k keys) all() []string {
+	return []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done(), k.branch(), k.branchFull(), k.branchSeq()}
+}
+
 const activeSet = "q:active" // campaigns that may have unprocessed requests
 
 // UserClaimsKey caches the campaigns a person has won (Homepage "claimed"
@@ -49,20 +65,22 @@ const activeSet = "q:active" // campaigns that may have unprocessed requests
 func UserClaimsKey(userID string) string { return "uc:" + userID }
 
 var enqueueScript = redis.NewScript(`
-if redis.call('EXISTS', KEYS[5]) == 1 then
-  local q = redis.call('HGET', KEYS[1], ARGV[1])
-  if q then return {0, tonumber(q)} end
-  return {-1, 0}
-end
 local q = redis.call('HGET', KEYS[1], ARGV[1])
-if q then return {0, tonumber(q)} end
+if q and redis.call('HGET', KEYS[4], ARGV[1]) ~= 'branch_full' then return {0, tonumber(q)} end
+if redis.call('EXISTS', KEYS[5]) == 1 then return {-1, 0} end
+local b = ARGV[5]
+if b ~= '' then
+  if redis.call('SISMEMBER', KEYS[8], b) == 1 then return {-2, 0} end
+  if redis.call('HINCRBY', KEYS[9], b, 1) > tonumber(ARGV[6]) then return {-2, 0} end
+  redis.call('HSET', KEYS[7], ARGV[1], b)
+end
 local n = redis.call('INCR', KEYS[2])
 if tonumber(ARGV[3]) > 0 and n > tonumber(ARGV[3]) then
   return {-1, 0}
 end
 redis.call('HSET', KEYS[1], ARGV[1], n)
 redis.call('HSET', KEYS[4], ARGV[1], 'queued')
-redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4])
+redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4], 'b', b)
 redis.call('SADD', KEYS[6], ARGV[2])
 return {1, n}
 `)
@@ -72,17 +90,26 @@ type Queue struct{ R *redis.Client }
 // Enqueue puts the user in line. queueLimit caps how many requests are
 // accepted (0 = no cap); beyond it the answer is ErrFull straight away.
 // Pressing again returns the same queue number (fresh=false). source is where
-// the person opened the campaign from, kept with the claim.
-func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source string, queueLimit int) (n int64, fresh bool, err error) {
+// the person opened the campaign from, kept with the claim. branch: the one
+// chosen when seats are per branch; then queueLimit is that branch's, so a
+// rush on one branch does not close the others, and the answer ErrBranchFull.
+func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch string, queueLimit int) (n int64, fresh bool, err error) {
 	k := keys{campaignID}
+	branchLimit := 0
+	if branch != "" {
+		queueLimit, branchLimit = 0, queueLimit
+	}
 	res, err := enqueueScript.Run(ctx, q.R,
-		[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet},
-		userID, campaignID, queueLimit, source,
+		[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet,
+			k.branch(), k.branchFull(), k.branchSeq()},
+		userID, campaignID, queueLimit, source, branch, branchLimit,
 	).Int64Slice()
 	if err != nil {
 		return 0, false, err
 	}
 	switch res[0] {
+	case -2:
+		return 0, false, ErrBranchFull
 	case -1:
 		return 0, false, ErrFull
 	case 0:
@@ -97,6 +124,7 @@ type State struct {
 	Status    string `json:"status"`    // "" when the user has not queued
 	Processed int64  `json:"processed"` // queue numbers handled so far
 	Full      bool   `json:"full"`
+	Branch    string `json:"branch,omitempty"` // id of the branch chosen, when seats are per branch
 }
 
 func (q *Queue) State(ctx context.Context, campaignID, userID string) (State, error) {
@@ -104,12 +132,13 @@ func (q *Queue) State(ctx context.Context, campaignID, userID string) (State, er
 	pipe := q.R.Pipeline()
 	qn := pipe.HGet(ctx, k.req(), userID)
 	st := pipe.HGet(ctx, k.status(), userID)
+	br := pipe.HGet(ctx, k.branch(), userID)
 	done := pipe.Get(ctx, k.done())
 	full := pipe.Exists(ctx, k.full())
 	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 		return State{}, err
 	}
-	s := State{Status: st.Val(), Full: full.Val() == 1}
+	s := State{Status: st.Val(), Full: full.Val() == 1, Branch: br.Val()}
 	s.QueueNo, _ = strconv.ParseInt(qn.Val(), 10, 64)
 	s.Processed, _ = strconv.ParseInt(done.Val(), 10, 64)
 	return s, nil

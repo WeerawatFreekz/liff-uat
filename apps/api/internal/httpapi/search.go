@@ -68,7 +68,7 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	// Same campaigns as the Homepage: live, listed, seats left.
 	rows, err := s.DB.Query(ctx, `
 		SELECT c.id::text, c.title, c.description, c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
-		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding
+		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id
 		WHERE`+cardLive+` AND c.show_on_home AND c.granted_count < c.capacity
 		ORDER BY c.closes_at LIMIT 5000`)
@@ -79,7 +79,7 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 		d := &search.Doc{}
 		var granted int
 		err := r.Scan(&d.ID, &d.Title, &d.Description, &d.ImageURL, &d.Shop, &d.ShopID, &d.Category, &d.Tags,
-			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding)
+			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding, &d.ByBranch)
 		d.Remaining = max(d.Capacity-granted, 0)
 		return d, err
 	})
@@ -222,7 +222,7 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	card := func(h search.Hit) homeCard {
 		d := h.Doc
 		c := homeCard{ID: d.ID, Title: d.Title, ImageURL: d.ImageURL, ShopName: d.Shop, Capacity: d.Capacity,
-			Remaining: d.Remaining, OpensAt: d.OpensAt, ClosesAt: d.ClosesAt, Category: d.Category,
+			Remaining: d.Remaining, OpensAt: d.OpensAt, ClosesAt: d.ClosesAt, Category: d.Category, ByBranch: d.ByBranch,
 			Claimed: personal.Claimed[d.ID]}
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, "open", c.Remaining == 0)
 		return c

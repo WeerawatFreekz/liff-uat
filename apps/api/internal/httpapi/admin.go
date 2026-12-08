@@ -63,6 +63,9 @@ type adminCampaign struct {
 	Tags          []string `json:"tags"`       // extra words the campaign is found by in search
 	Series        string   `json:"series"`     // the promotion it belongs to; "" = none
 	Provinces     []string `json:"provinces"`  // where it can be used; empty = everywhere
+
+	ByBranch bool             `json:"byBranch"` // seats per branch
+	Branches []campaignBranch `json:"branches"`
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -101,12 +104,12 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags, series, provinces`
+	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, ` + campaignBranchesSQL
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.Branches)
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.
@@ -189,6 +192,8 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		Tags        *[]string  `json:"tags"`
 		Series      *string    `json:"series"`
 		Provinces   *[]string  `json:"provinces"`
+		// All of them; [] = not tied to branches.
+		Branches *[]branchChoice `json:"branches"`
 		codeSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
@@ -248,6 +253,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	perBranch, branchTotal := false, 0
+	if in.Branches != nil {
+		var msg string
+		if branchTotal, perBranch, msg = branchSeats(*in.Branches); msg != "" {
+			writeErr(w, http.StatusBadRequest, "bad_request", msg)
+			return
+		}
+	}
 	codesChanged := in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Shared != nil || in.Codes != nil
 
 	ctx := r.Context()
@@ -285,6 +298,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		case mode == "import" && before.CodeMode != "import":
 			return badInput{"กรุณาเลือกไฟล์รหัสที่จะนำเข้า"}
 		}
+		// Shared seats: branches can come and go. Seats of a branch are fixed
+		// once anyone has pressed, like the coupon's.
+		if in.Branches != nil && started && (before.ByBranch || perBranch) {
+			return badInput{"มีคนกดรับสิทธิ์แล้ว แก้สาขาหรือจำนวนสิทธิ์ต่อสาขาไม่ได้"}
+		}
+		if perBranch && mode != "import" {
+			in.Capacity = &branchTotal
+		}
 
 		if err := scanAdminCampaign(tx.QueryRow(ctx, `
 			UPDATE campaigns SET
@@ -315,6 +336,18 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 
+		if in.Branches != nil {
+			if err := setBranches(ctx, tx, wsID, id, *in.Branches, perBranch); err != nil {
+				return err
+			}
+		} else if in.Provinces != nil {
+			if err := syncProvinces(ctx, tx, wsID); err != nil { // branches decide, if there are any
+				return err
+			}
+		}
+		if err := checkSeats(ctx, tx, id); err != nil {
+			return err
+		}
 		rebuild := false
 		switch c.CodeMode {
 		case "shared":
@@ -327,11 +360,10 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		case "random":
 			rebuild = in.Mode != nil || in.Prefix != nil || in.Length != nil || in.Capacity != nil
 		}
-		if !rebuild {
-			return nil
-		}
-		if err := rebuildPool(ctx, tx, id, wsID, c.CodeMode, c.CodePrefix, c.CodeLength, c.Capacity, in.Codes); err != nil {
-			return err
+		if rebuild {
+			if err := rebuildPool(ctx, tx, id, wsID, c.CodeMode, c.CodePrefix, c.CodeLength, c.Capacity, in.Codes); err != nil {
+				return err
+			}
 		}
 		return scanAdminCampaign(tx.QueryRow(ctx, `SELECT `+adminCampaignCols+` FROM campaigns WHERE id = $1`, id), &c)
 	})
@@ -374,6 +406,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	if in.Provinces != nil {
 		extra = append(extra, "provinces")
 	}
+	if in.Branches != nil {
+		extra = append(extra, "branches")
+	}
 	s.auditAs(r, "campaign_update", id, changedFields(in.Title != nil, in.Description != nil, in.ImageURL != nil,
 		in.Capacity != nil, in.OpensAt != nil, in.ClosesAt != nil, in.RedeemDays != nil, in.Status,
 		extra...))
@@ -395,12 +430,16 @@ type adminClaim struct {
 	State      string     `json:"state"` // ready | used | expired (granted only)
 	// Where it was used; "" = not known.
 	UsedProvince string `json:"usedProvince"`
+	Branch       string `json:"branch"`     // chosen when claiming; "" = none
+	UsedBranch   string `json:"usedBranch"` // "" = not known
 }
 
 // $1 workspace, $2 filter: granted | full | used | unused | all.
 const adminClaimSelect = `
 	SELECT cl.id::text, cl.queue_no, cl.code, cl.status, u.display_name, u.phone_enc, cl.created_at,
-	       ` + expiresSQL + `, cl.redeemed_at, cl.used_province
+	       ` + expiresSQL + `, cl.redeemed_at, cl.used_province,
+	       COALESCE((SELECT name FROM branches WHERE id = cl.branch_id), ''),
+	       COALESCE((SELECT name FROM branches WHERE id = cl.used_branch_id), '')
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
 	JOIN campaigns c ON c.id = cl.campaign_id
@@ -411,7 +450,8 @@ const adminClaimSelect = `
 
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
-	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.UsedProvince); err != nil {
+	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.UsedProvince,
+		&c.Branch, &c.UsedBranch); err != nil {
 		return err
 	}
 	c.Phone = "-"

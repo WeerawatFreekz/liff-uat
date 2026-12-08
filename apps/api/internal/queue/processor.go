@@ -115,6 +115,7 @@ type request struct {
 	id      string
 	userID  string
 	queueNo int64
+	branch  string // chosen, when seats are per branch
 	source  string // where the campaign was opened from; empty for requests queued before it was kept
 }
 
@@ -127,12 +128,14 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		qs, _ := m.Values["q"].(string)
 		n, _ := strconv.ParseInt(qs, 10, 64)
 		src, _ := m.Values["s"].(string)
-		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n, source: src})
+		br, _ := m.Values["b"].(string)
+		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n, source: src, branch: br})
 	}
 
 	results := make(map[string]string, len(reqs)) // userID -> status
 	var granted, capacity int
 	var maxQ int64
+	var seats branchSeats
 
 	err := pgx.BeginFunc(ctx, p.DB, func(tx pgx.Tx) error {
 		var workspaceID string
@@ -150,6 +153,11 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		if err := tx.QueryRow(ctx,
 			`SELECT capacity, granted_count, code_mode, shared_code FROM campaigns WHERE id = $1 FOR UPDATE`, cid,
 		).Scan(&capacity, &granted, &codeMode, &sharedCode); err != nil {
+			return err
+		}
+
+		var err error
+		if seats, err = loadBranchSeats(ctx, tx, cid); err != nil {
 			return err
 		}
 
@@ -185,19 +193,24 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			}
 			st := StatusFull
 			if granted < capacity {
+				if !seats.take(r.branch) { // another branch still has seats: nothing to store
+					results[r.userID] = StatusBranchFull
+					continue
+				}
 				st = StatusGranted
 				granted++
 				winners = append(winners, r.userID)
 			}
 			results[r.userID] = st
 			batch.Queue(
-				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source)
-				 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
-				cid, workspaceID, r.userID, r.queueNo, st, r.source)
+				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id)
+				 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
+				cid, workspaceID, r.userID, r.queueNo, st, r.source, r.branch)
 		}
 		if len(winners) > 0 {
 			queueCodes(batch, cid, codeMode, sharedCode, winners)
 		}
+		seats.save(batch, cid)
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
 		return tx.SendBatch(ctx, batch).Close()
 	})
@@ -211,6 +224,9 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 	pipe := p.Q.R.TxPipeline()
 	for u, st := range results {
 		pipe.HSet(ctx, k.status(), u, st)
+	}
+	if f := seats.full(); len(f) > 0 {
+		pipe.SAdd(ctx, k.branchFull(), f...)
 	}
 	if granted >= capacity {
 		pipe.Set(ctx, k.full(), "1", 0)
@@ -317,7 +333,7 @@ func (p *Processor) retire(ctx context.Context, cid string) {
 	}
 	k := keys{cid}
 	pipe := p.Q.R.Pipeline()
-	for _, key := range []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done()} {
+	for _, key := range k.all() {
 		pipe.Expire(ctx, key, ttl)
 	}
 	if _, err := pipe.Exec(ctx); err != nil {

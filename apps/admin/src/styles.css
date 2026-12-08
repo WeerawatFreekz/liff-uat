@@ -143,7 +143,7 @@ fieldset.codes legend { font-weight: 700; padding: 0 6px; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .choice { display: flex; gap: 8px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 0.9rem; }
 .choice.on { border-color: var(--brand); background: var(--brand-soft); }
-.choice input { margin-top: 3px; }
+.choice input { width: auto; flex: none; margin-top: 3px; }
 .choice span { display: flex; flex-direction: column; gap: 2px; }
 .choice .hint { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
 
@@ -279,3 +279,16 @@ ol.top .me { font-weight: 700; }
   .campaign-filters .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .campaign-filters input { grid-column: 1 / -1; }
 }
+
+/* places, branches, and seats per branch */
+h3 { font-size: 0.95rem; margin: 0; }
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines:empty { display: none; }
+.lines > li { border-top: 1px solid var(--line); padding: 10px 0; }
+.line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.line > .grow { flex-basis: 110px; overflow-wrap: anywhere; }
+.branches { display: flex; flex-direction: column; gap: 10px; }
+.subform { display: flex; flex-direction: column; gap: 12px; background: var(--bg); border-radius: 10px; padding: 14px; }
+.subform .grid2 { align-items: end; }
+.quota { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.quota input { width: 110px; text-align: right; }

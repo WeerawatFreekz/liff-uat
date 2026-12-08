@@ -24,7 +24,7 @@ export function fits(list: Campaign[], f: Filters, but?: keyof Filters): Campaig
     if (but !== 'phase' && f.phase && c.phase !== f.phase) return false;
     if (but !== 'category' && f.category && categoryOf(c) !== f.category) return false;
     if (but !== 'shop' && f.shop && c.workspaceId !== f.shop) return false;
-    const text = [c.title, c.workspaceName, categoryName(c.category), c.series, ...c.provinces, ...(c.tags ?? [])].join(' ').toLowerCase();
+    const text = [c.title, c.workspaceName, categoryName(c.category), c.series, ...c.provinces, ...c.branches.flatMap((b) => [b.name, b.place]), ...(c.tags ?? [])].join(' ').toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }
@@ -61,7 +61,7 @@ export function CampaignFilters({
         <input
           type="search"
           aria-label="ค้นหาแคมเปญ"
-          placeholder="ค้นหาชื่อแคมเปญ ร้าน ชุดแคมเปญ จังหวัด หรือแท็ก"
+          placeholder="ค้นหาชื่อแคมเปญ ร้าน ชุดแคมเปญ สาขา จังหวัด หรือแท็ก"
           value={f.text}
           onChange={(e) => set({ text: e.target.value })}
         />

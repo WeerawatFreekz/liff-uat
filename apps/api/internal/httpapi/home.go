@@ -39,6 +39,7 @@ type homeCard struct {
 	Phase     string    `json:"phase"` // upcoming | open | full | closed
 	Claimed   bool      `json:"claimed"`
 	Category  string    `json:"category"`
+	ByBranch  bool      `json:"byBranch"` // seats per branch: the total says nothing to the customer
 	shopID    string
 }
 
@@ -89,7 +90,7 @@ var defaultShelves = []homeShelf{
 
 const cardSelect = `
 	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status,
-	       c.category, c.workspace_id::text
+	       c.category, c.workspace_id::text, c.branch_quota
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
@@ -117,7 +118,7 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 		var granted int
 		var status string
 		err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status,
-			&c.Category, &c.shopID)
+			&c.Category, &c.shopID, &c.ByBranch)
 		c.Remaining = max(c.Capacity-granted, 0)
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
 		return c, err

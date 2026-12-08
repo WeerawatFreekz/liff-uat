@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,8 +44,9 @@ var demoLabels = []struct {
 }
 
 // LabelDemo gives the demo shops' coupons their sample promotion and
-// provinces. It deletes nothing and leaves coupons that already have either.
-// Returns how many it changed.
+// provinces, and adds a sample coupon with seats per branch. It deletes nothing
+// and leaves coupons that already have a promotion or provinces.
+// Returns how many it changed or added.
 func LabelDemo(ctx context.Context, db *pgxpool.Pool) (int, error) {
 	n := 0
 	for _, l := range demoLabels {
@@ -67,5 +70,75 @@ func LabelDemo(ctx context.Context, db *pgxpool.Pool) (int, error) {
 			}
 		}
 	}
-	return n, nil
+	made, err := demoBranchCoupon(ctx, db)
+	if err != nil {
+		return n, fmt.Errorf("branch sample: %w", err)
+	}
+	return n + made, nil
+}
+
+// demoBranches: a made-up shop with two branches, to show a coupon with seats
+// per branch. Positions are approximate.
+var demoBranches = []struct {
+	place, province string
+	tags            []string
+	lat, lng        float64
+	name, code      string
+	quota           int
+}{
+	{"เดอะมอลล์บางกะปิ", "กรุงเทพมหานคร", []string{"บางกะปิ", "รามคำแหง"}, 13.766, 100.642, "บางกะปิ", "DEMO-BKP", 100},
+	{"เดอะมอลล์บางแค", "กรุงเทพมหานคร", []string{"บางแค", "เพชรเกษม"}, 13.713, 100.408, "บางแค", "DEMO-BKAE", 50},
+}
+
+// demoBranchCoupon creates the sample coupon, its shop, branches and places,
+// whatever of them is missing. Returns how many coupons it created.
+func demoBranchCoupon(ctx context.Context, db *pgxpool.Pool) (int, error) {
+	var ws string
+	if err := db.QueryRow(ctx, `
+		INSERT INTO workspaces (slug, name) VALUES ($1, 'ก๋วยเตี๋ยวเรือท่าสุข')
+		ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug RETURNING id::text`, demoSlugPrefix+"tha-suk").Scan(&ws); err != nil {
+		return 0, err
+	}
+	n := 0
+	err := platform.WithWorkspace(ctx, db, ws, func(tx pgx.Tx) error {
+		var has bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM campaigns WHERE workspace_id = $1)`, ws).Scan(&has); err != nil || has {
+			return err
+		}
+		var list []branchChoice
+		for _, b := range demoBranches {
+			if _, err := tx.Exec(ctx, `INSERT INTO places (name, province, tags, lat, lng) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (name) DO NOTHING`, b.place, b.province, b.tags, b.lat, b.lng); err != nil {
+				return err
+			}
+			var id string
+			if err := tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code)
+				SELECT $1::uuid, id, $3, $4 FROM places WHERE name = $2
+				ON CONFLICT (workspace_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id::text`,
+				ws, b.place, b.name, b.code).Scan(&id); err != nil {
+				return err
+			}
+			list = append(list, branchChoice{ID: id, Quota: &b.quota})
+		}
+		total, _, _ := branchSeats(list)
+		now := time.Now()
+		var id string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status, redeem_days,
+			                       code_mode, code_prefix, code_length, show_on_home, category, claim_mode, tags, series)
+			VALUES ($1, 'คูปอง A: ก๋วยเตี๋ยวเรือ 1 ชาม ฟรี',
+			        E'เลือกสาขาที่จะใช้ก่อนกดรับ แต่ละสาขามีจำนวนสิทธิ์ของตัวเอง
+
+ข้อมูลตัวอย่างสำหรับทดสอบระบบ ไม่ใช่โปรโมชั่นจริง',
+			        $2, $3, $4, 'open', 30, 'random', 'DEMO', 8, true, 'food', 'instant', '{}', 'อิ่มคุ้มทั้งแก๊ง')
+			RETURNING id::text`, ws, total, now.Add(-time.Hour), now.AddDate(0, 0, 60)).Scan(&id); err != nil {
+			return err
+		}
+		if err := setBranches(ctx, tx, ws, id, list, true); err != nil {
+			return err
+		}
+		n = 1
+		return rebuildPool(ctx, tx, id, ws, "random", "DEMO", 8, total, nil)
+	})
+	return n, err
 }

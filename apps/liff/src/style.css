@@ -110,6 +110,16 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .pill.off { background: var(--line); color: var(--muted); }
 .countdown { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
 .desc { white-space: pre-line; }
+/* choosing the branch of a coupon with seats per branch */
+.branches { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.branches legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
+.branch { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.branch input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--brand); }
+.branch .where { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.branch .left { flex: none; font-weight: 700; font-size: 0.88rem; color: var(--ok); font-variant-numeric: tabular-nums; }
+.branch:focus-within { border-color: var(--brand); }
+.branch.off { cursor: default; background: var(--bg); color: var(--muted); }
+.branch.off .left { color: var(--muted); }
 
 /* queue + result */
 .big-number { font-size: 4.5rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--brand); }

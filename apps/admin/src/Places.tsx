@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, type CustomerProvinces, type Region, type ShopCoupon } from './api';
 import { CategorySelect, SeriesSelect, inGroup, useAllCoupons } from './CouponGroups';
 import { downloadCSV } from './Codes';
+import { PlaceReport } from './Branches';
 
 const num = (n: number) => n.toLocaleString('th-TH');
 
@@ -101,7 +102,6 @@ export function Places({ onAuthError }: { onAuthError: (e: unknown) => boolean }
     }))
     .sort((a, b) => b.people - a.people || b.used - a.used || a.province.localeCompare(b.province, 'th'));
   const told = people.provinces.reduce((a, p) => a + p.people, 0);
-  const agreed = people.provinces.reduce((a, p) => a + p.agreed, 0);
   const used = list.reduce((a, c) => a + c.used, 0);
   const placed = [...usedIn.values()].reduce((a, n) => a + n, 0);
 
@@ -115,8 +115,8 @@ export function Places({ onAuthError }: { onAuthError: (e: unknown) => boolean }
         </div>
         <div className="stat">
           <p className="muted small">ยินยอมรับข่าวทาง LINE</p>
-          <p className="v">{num(agreed)}</p>
-          <p className="muted small">ส่งตามจังหวัดได้เฉพาะกลุ่มนี้</p>
+          <p className="v">{num(people.agreed)}</p>
+          <p className="muted small">ส่งข่าวตามสถานที่ได้เฉพาะกลุ่มนี้</p>
         </div>
         <div className="stat">
           <p className="muted small">คูปองที่รู้จังหวัดที่ใช้</p>
@@ -124,6 +124,7 @@ export function Places({ onAuthError }: { onAuthError: (e: unknown) => boolean }
           <p className="muted small">จาก {num(used)} ใบที่ใช้แล้ว</p>
         </div>
       </div>
+      <PlaceReport onAuthError={onAuthError} />
       <section className="stack-lg">
         <div className="head">
           <div>

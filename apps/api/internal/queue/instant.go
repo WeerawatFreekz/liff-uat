@@ -20,7 +20,7 @@ import (
 //
 // Every press that reaches the database waits for that row lock: fine for a
 // campaign without a rush, which is why big drops should use the queue.
-func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, source string) (State, error) {
+func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, source, branch string) (State, error) {
 	// Pressed before, or no seats left: answer from Redis, no database.
 	st, err := q.State(ctx, cid, userID)
 	if err != nil {
@@ -36,6 +36,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 
 	var capacity, granted int
 	var closesAt time.Time
+	var seats branchSeats
 	fresh := false // a seat handed out by this call
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		var workspaceID string
@@ -53,8 +54,8 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 			return err
 		}
 		// A result stored earlier (a double tap, or Redis lost its copy).
-		err := tx.QueryRow(ctx, `SELECT status, queue_no FROM claims WHERE campaign_id = $1 AND user_id = $2`,
-			cid, userID).Scan(&st.Status, &st.QueueNo)
+		err := tx.QueryRow(ctx, `SELECT status, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
+			cid, userID).Scan(&st.Status, &st.QueueNo, &st.Branch)
 		if err == nil || !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -62,12 +63,21 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 			st.Status = StatusFull
 			return nil
 		}
+		if seats, err = loadBranchSeats(ctx, tx, cid); err != nil {
+			return err
+		}
+		if !seats.take(branch) {
+			st.Status = StatusBranchFull
+			return nil
+		}
+		st.Branch = branch
 		granted++
 		fresh = true
 		st.Status, st.QueueNo = StatusGranted, int64(granted) // queue number = seat number
 		batch := &pgx.Batch{}
-		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source)
-			VALUES ($1, $2, $3, $4, 'granted', $5)`, cid, workspaceID, userID, st.QueueNo, source)
+		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id)
+			VALUES ($1, $2, $3, $4, 'granted', $5, NULLIF($6, '')::uuid)`, cid, workspaceID, userID, st.QueueNo, source, branch)
+		seats.save(batch, cid)
 		queueCodes(batch, cid, codeMode, sharedCode, []string{userID})
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
 		return tx.SendBatch(ctx, batch).Close()
@@ -86,6 +96,9 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 	if st.Status == StatusGranted {
 		pipe.HSet(ctx, k.req(), userID, st.QueueNo)
 		pipe.HSet(ctx, k.status(), userID, st.Status)
+		if st.Branch != "" {
+			pipe.HSet(ctx, k.branch(), userID, st.Branch)
+		}
 		if fresh {
 			pipe.Incr(ctx, k.seq()) // admin "pressed" count; also locks seats and timing
 		}
@@ -94,7 +107,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 	if st.Full {
 		pipe.Set(ctx, k.full(), "1", 0)
 	}
-	for _, key := range []string{k.seq(), k.req(), k.status(), k.full(), k.done()} {
+	for _, key := range k.all() {
 		pipe.ExpireAt(ctx, key, expire)
 	}
 	if _, err := pipe.Exec(ctx); err != nil {

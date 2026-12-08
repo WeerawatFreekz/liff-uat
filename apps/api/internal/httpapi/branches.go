@@ -1,0 +1,401 @@
+package httpapi
+
+// Places, the shops' branches at them, and which branches a coupon works at.
+//
+// A coupon either shares its seats between its branches (any of them takes
+// it), or has seats per branch: then the customer chooses the branch when
+// claiming and the coupon works only there. Staff type one code; it is the
+// branch's, so it also says where the coupon was used.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
+)
+
+type placeRow struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Province string   `json:"province"`
+	Tags     []string `json:"tags"` // besides the name and the province
+	Lat      *float64 `json:"lat"`
+	Lng      *float64 `json:"lng"`
+}
+
+type branchRow struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	PlaceID     string `json:"placeId"`
+	Name        string `json:"name"`
+	RedeemCode  string `json:"redeemCode"`
+	Taken       int    `json:"taken"` // claimed for this branch (seats per branch only)
+	Used        int    `json:"used"`  // used here
+}
+
+type tagPeople struct {
+	Tag    string `json:"tag"`
+	People int    `json:"people"`
+	Agreed int    `json:"agreed"` // want offers over LINE
+}
+
+// campaignBranch: a branch a coupon works at. Quota nil = shares the seats.
+type campaignBranch struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Place   string `json:"place"`
+	Quota   *int   `json:"quota"`
+	Granted int    `json:"granted"`
+}
+
+// campaignBranchesSQL needs the campaigns table under its own name.
+const campaignBranchesSQL = `(SELECT COALESCE(json_agg(json_build_object(
+		'id', b.id, 'name', b.name, 'place', p.name, 'quota', cb.quota, 'granted', cb.granted) ORDER BY b.name), '[]')
+	FROM campaign_branches cb JOIN branches b ON b.id = cb.branch_id JOIN places p ON p.id = b.place_id
+	WHERE cb.campaign_id = campaigns.id)`
+
+const (
+	maxPlaceName = 80
+	maxPlaceTags = 15
+)
+
+func cleanPlace(p *placeRow) string {
+	p.Name = strings.Join(strings.Fields(p.Name), " ")
+	if n := utf8.RuneCountInString(p.Name); n == 0 || n > maxPlaceName {
+		return "ชื่อสถานที่ต้องยาว 1–80 ตัวอักษร"
+	}
+	if !isProvince(p.Province) {
+		return "กรุณาเลือกจังหวัด"
+	}
+	tags := []string{}
+	for _, t := range p.Tags {
+		t = strings.Join(strings.Fields(t), " ")
+		if t == "" || t == p.Name || t == p.Province || slices.Contains(tags, t) {
+			continue
+		}
+		if utf8.RuneCountInString(t) > 40 {
+			return "tag แต่ละคำยาวได้ไม่เกิน 40 ตัวอักษร"
+		}
+		tags = append(tags, t)
+	}
+	if len(tags) > maxPlaceTags {
+		return "ใส่ tag ได้ไม่เกิน 15 คำ"
+	}
+	p.Tags = tags
+	if (p.Lat == nil) != (p.Lng == nil) || p.Lat != nil && (*p.Lat < -90 || *p.Lat > 90 || *p.Lng < -180 || *p.Lng > 180) {
+		return "พิกัดไม่ถูกต้อง"
+	}
+	return ""
+}
+
+func pgCode(err error) string {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code
+	}
+	return ""
+}
+
+// GET /v1/admin/branches — every place and branch, and what became of their
+// coupons. Counts only, no people.
+func (s *Server) adminBranches(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var out struct {
+		Places   []placeRow  `json:"places"`
+		Branches []branchRow `json:"branches"`
+		Tags     []tagPeople `json:"tags"`
+	}
+	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng FROM places ORDER BY name`)
+	if err == nil {
+		out.Places, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeRow, error) {
+			var p placeRow
+			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng)
+			return p, err
+		})
+	}
+	if err == nil {
+		rows, err = s.DB.Query(ctx, `
+			SELECT b.id::text, b.workspace_id::text, b.place_id::text, b.name, b.redeem_code, COALESCE(n.taken, 0), COALESCE(n.used, 0)
+			FROM branches b LEFT JOIN branch_counts() n ON n.branch_id = b.id ORDER BY b.name`)
+	}
+	if err == nil {
+		out.Branches, err = pgx.CollectRows(rows, pgx.RowToStructByPos[branchRow])
+	}
+	if err == nil {
+		rows, err = s.DB.Query(ctx, `SELECT tag, people, agreed FROM tag_people() ORDER BY people DESC, tag`)
+	}
+	if err == nil {
+		out.Tags, err = pgx.CollectRows(rows, pgx.RowToStructByPos[tagPeople])
+	}
+	if err != nil {
+		s.internal(w, "branches", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /v1/admin/places, PATCH /v1/admin/places/{id} — the whole place.
+func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
+	var p placeRow
+	if !readJSON(w, r, &p) {
+		return
+	}
+	if msg := cleanPlace(&p); msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
+	ctx := r.Context()
+	p.ID = r.PathValue("id")
+	var err error
+	if p.ID == "" {
+		err = s.DB.QueryRow(ctx, `INSERT INTO places (name, province, tags, lat, lng) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`,
+			p.Name, p.Province, p.Tags, p.Lat, p.Lng).Scan(&p.ID)
+	} else {
+		err = s.DB.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6 WHERE id = $1 RETURNING id::text`,
+			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng).Scan(&p.ID)
+		if err == nil {
+			err = s.placeMoved(ctx, p.ID)
+		}
+	}
+	switch {
+	case isUniqueViolation(err):
+		writeErr(w, http.StatusConflict, "exists", "มีสถานที่ชื่อนี้แล้ว")
+	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบสถานที่นี้")
+	case err != nil:
+		s.internal(w, "save place", err)
+	default:
+		s.auditAs(r, "place_save", p.ID, map[string]any{"name": p.Name})
+		writeJSON(w, http.StatusOK, p)
+	}
+}
+
+// placeMoved: coupons at this place follow its province.
+func (s *Server) placeMoved(ctx context.Context, place string) error {
+	rows, err := s.DB.Query(ctx, `SELECT DISTINCT workspace_id::text FROM branches WHERE place_id = $1`, place)
+	if err != nil {
+		return err
+	}
+	shops, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, ws := range shops {
+		if err := platform.WithWorkspace(ctx, s.DB, ws, func(tx pgx.Tx) error { return syncProvinces(ctx, tx, ws) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// syncProvinces: a coupon with branches works in the provinces they are in.
+func syncProvinces(ctx context.Context, tx pgx.Tx, ws string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE campaigns c SET provinces = x.list FROM (
+			SELECT cb.campaign_id, array_agg(DISTINCT p.province ORDER BY p.province) AS list
+			FROM campaign_branches cb JOIN branches b ON b.id = cb.branch_id JOIN places p ON p.id = b.place_id
+			WHERE cb.workspace_id = $1 GROUP BY 1) x
+		WHERE c.id = x.campaign_id AND c.workspace_id = $1 AND c.provinces <> x.list`, ws)
+	return err
+}
+
+// DELETE /v1/admin/places/{id}
+func (s *Server) adminDeletePlace(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, err := s.DB.Exec(r.Context(), `DELETE FROM places WHERE id = $1`, id)
+	switch {
+	case pgCode(err) == "23503":
+		writeErr(w, http.StatusConflict, "in_use", "ยังมีสาขาอยู่ที่นี่ ย้ายหรือลบสาขาก่อน")
+	case err != nil && !isInvalidInput(err):
+		s.internal(w, "delete place", err)
+	default:
+		s.auditAs(r, "place_delete", id, nil)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
+// POST /v1/admin/workspaces/{ws}/branches, PATCH .../branches/{id}
+func (s *Server) adminSaveBranch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PlaceID    string `json:"placeId"`
+		Name       string `json:"name"`
+		RedeemCode string `json:"redeemCode"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	b := branchRow{ID: r.PathValue("id"), WorkspaceID: r.PathValue("ws"), PlaceID: in.PlaceID,
+		Name: strings.Join(strings.Fields(in.Name), " "), RedeemCode: strings.TrimSpace(in.RedeemCode)}
+	if n := utf8.RuneCountInString(b.Name); n == 0 || n > maxPlaceName {
+		writeErr(w, http.StatusBadRequest, "bad_request", "ชื่อสาขาต้องยาว 1–80 ตัวอักษร")
+		return
+	}
+	if !validRedeemCode(b.RedeemCode) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง")
+		return
+	}
+	if !uuidRe.MatchString(b.PlaceID) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกสถานที่")
+		return
+	}
+	ctx := r.Context()
+	err := platform.WithWorkspace(ctx, s.DB, b.WorkspaceID, func(tx pgx.Tx) error {
+		var shopCode string
+		if err := tx.QueryRow(ctx, `SELECT redeem_code FROM workspaces WHERE id = $1 FOR UPDATE`, b.WorkspaceID).Scan(&shopCode); err != nil {
+			return err
+		}
+		if shopCode == b.RedeemCode {
+			return badInput{"รหัสนี้เป็นรหัสกลางของร้านอยู่แล้ว ใช้รหัสอื่น"}
+		}
+		if b.ID == "" {
+			return tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code) VALUES ($1, $2, $3, $4) RETURNING id::text`,
+				b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode).Scan(&b.ID)
+		}
+		if err := tx.QueryRow(ctx, `UPDATE branches SET place_id = $3, name = $4, redeem_code = $5
+			WHERE id = $1 AND workspace_id = $2 RETURNING id::text`,
+			b.ID, b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode).Scan(&b.ID); err != nil {
+			return err
+		}
+		return syncProvinces(ctx, tx, b.WorkspaceID)
+	})
+	msg, bad := asBadInput(err)
+	switch {
+	case bad:
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+	case isUniqueViolation(err):
+		writeErr(w, http.StatusConflict, "exists", "ร้านนี้มีสาขาที่ใช้ชื่อหรือรหัสนี้แล้ว แต่ละสาขาต้องใช้รหัสไม่ซ้ำกัน")
+	case pgCode(err) == "23503":
+		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบสถานที่นี้")
+	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบร้านหรือสาขานี้")
+	case err != nil:
+		s.internal(w, "save branch", err)
+	default:
+		s.auditAs(r, "branch_save", b.ID, map[string]any{"name": b.Name}) // the code stays out of the log
+		writeJSON(w, http.StatusOK, b)
+	}
+}
+
+// DELETE /v1/admin/workspaces/{ws}/branches/{id} — only one no coupon has used.
+func (s *Server) adminDeleteBranch(w http.ResponseWriter, r *http.Request) {
+	ctx, ws, id := r.Context(), r.PathValue("ws"), r.PathValue("id")
+	err := platform.WithWorkspace(ctx, s.DB, ws, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM branches WHERE id = $1 AND workspace_id = $2`, id, ws)
+		return err
+	})
+	switch {
+	case pgCode(err) == "23503":
+		writeErr(w, http.StatusConflict, "in_use", "มีคูปองที่ใช้สาขานี้ จึงลบไม่ได้")
+	case err != nil && !isInvalidInput(err):
+		s.internal(w, "delete branch", err)
+	default:
+		s.auditAs(r, "branch_delete", id, nil)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// a coupon's branches
+
+type branchChoice struct {
+	ID    string `json:"id"`
+	Quota *int   `json:"quota"` // seats of the branch; null for all = they share the coupon's
+}
+
+// branchSeats: seats added up; perBranch = the branches have their own.
+func branchSeats(list []branchChoice) (total int, perBranch bool, msg string) {
+	seen := map[string]bool{}
+	for _, b := range list {
+		if !uuidRe.MatchString(b.ID) || seen[b.ID] {
+			return 0, false, "สาขาไม่ถูกต้อง"
+		}
+		seen[b.ID] = true
+		if (b.Quota != nil) != (list[0].Quota != nil) {
+			return 0, false, "ใส่จำนวนสิทธิ์ให้ครบทุกสาขา หรือไม่ใส่เลย"
+		}
+		if b.Quota != nil {
+			if *b.Quota <= 0 || *b.Quota > 1_000_000 {
+				return 0, false, "จำนวนสิทธิ์ของแต่ละสาขาต้องมากกว่า 0"
+			}
+			total, perBranch = total+*b.Quota, true
+		}
+	}
+	return total, perBranch, ""
+}
+
+// setBranches replaces a coupon's branches. The caller has checked that
+// nobody has claimed, if seats are or become per branch.
+func setBranches(ctx context.Context, tx pgx.Tx, ws, campaign string, list []branchChoice, perBranch bool) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM campaign_branches WHERE campaign_id = $1`, campaign); err != nil {
+		return err
+	}
+	for _, b := range list {
+		tag, err := tx.Exec(ctx, `INSERT INTO campaign_branches (campaign_id, branch_id, workspace_id, quota)
+			SELECT $1::uuid, id, workspace_id, $4::int FROM branches WHERE id = $2 AND workspace_id = $3`, campaign, b.ID, ws, b.Quota)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return badInput{"ไม่พบสาขานี้ในร้าน"}
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE campaigns SET branch_quota = $2 WHERE id = $1`, campaign, perBranch); err != nil {
+		return err
+	}
+	return syncProvinces(ctx, tx, ws)
+}
+
+// checkSeats: with seats per branch, they add up to the coupon's.
+func checkSeats(ctx context.Context, tx pgx.Tx, campaign string) error {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT NOT branch_quota OR capacity =
+		(SELECT sum(quota) FROM campaign_branches WHERE campaign_id = campaigns.id) FROM campaigns WHERE id = $1`, campaign).Scan(&ok)
+	if err == nil && !ok {
+		return badInput{"จำนวนสิทธิ์ของทุกสาขารวมกันต้องเท่ากับจำนวนสิทธิ์ (หรือจำนวนรหัสที่นำเข้า) ของคูปอง"}
+	}
+	return err
+}
+
+// ---------------------------------------------------------------------------
+// using a coupon
+
+type codeBranch struct {
+	id, name, code string
+	usable         bool // the coupon works here
+}
+
+// whereUsed: what the code typed by staff means for a coupon. branch "" = the
+// shop's own code, for a coupon that is not tied to branches.
+func whereUsed(code, shopCode string, branches []codeBranch) (branch, problem, msg string) {
+	var hit *codeBranch
+	var usable []string
+	for i, b := range branches {
+		if b.code == code {
+			hit = &branches[i]
+		}
+		if b.usable {
+			usable = append(usable, b.name)
+		}
+	}
+	isShop := shopCode != "" && code == shopCode
+	switch {
+	case hit != nil && (hit.usable || len(usable) == 0):
+		return hit.id, "", ""
+	case hit != nil:
+		return "", "wrong_branch", "คูปองนี้ใช้ที่สาขา" + strings.Join(usable, ", ")
+	case isShop && len(usable) == 0:
+		return "", "", ""
+	case isShop:
+		return "", "wrong_branch", "กรุณาใช้รหัสของสาขา" + strings.Join(usable, ", ")
+	case shopCode == "" && len(branches) == 0:
+		return "", "no_code", "ร้านยังไม่ได้ตั้งรหัสยืนยัน กรุณาติดต่อร้าน"
+	}
+	return "", "wrong_code", "รหัสไม่ถูกต้อง"
+}

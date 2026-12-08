@@ -232,16 +232,11 @@ function sheet(build) {
   return close;
 }
 
-// A province <select>; the list comes from the server once. only: just these.
+// A province <select>; the list comes from the server once.
 let regionList = null;
-function provinceSelect(first, value = '', only = []) {
+function provinceSelect(first, value = '') {
   const el = h('select', null, h('option', { value: '' }, first));
   const add = (box, names) => names.forEach((p) => box.append(h('option', { value: p }, p)));
-  if (only.length) {
-    add(el, only);
-    el.value = value;
-    return el;
-  }
   if (value) add(el, [value]); // shown until the list is here
   el.value = value;
   regionList ??= api('/provinces').catch((x) => {
@@ -263,20 +258,14 @@ function provinceSelect(first, value = '', only = []) {
   return el;
 }
 
-// Which province the person lives in, and whether they want its offers over
-// LINE: two separate answers, both optional, both can be changed or taken back.
+// Which province the person lives in, and whether they want offers over LINE
+// for it and for the places they claim or use coupons at: two separate answers, both optional, both can be changed or taken back.
 function provinceSheet(done = () => {}) {
   const select = provinceSelect('ไม่ระบุ', state.user.province);
   const offers = h('input', { type: 'checkbox' });
   offers.checked = !!state.user.offers;
   const err = h('p', { class: 'err' });
   const save = h('button', { class: 'btn', type: 'button' }, 'บันทึก');
-  const sync = () => {
-    offers.disabled = !select.value;
-    if (!select.value) offers.checked = false;
-  };
-  select.onchange = sync;
-  sync();
   sheet((close) => {
     save.onclick = async () => {
       err.textContent = '';
@@ -295,7 +284,7 @@ function provinceSheet(done = () => {}) {
       h('h2', null, 'จังหวัดของคุณ'),
       h('p', { class: 'muted small' }, 'เราใช้ดูว่าลูกค้าอยู่จังหวัดไหน เพื่อหาคูปองใกล้บ้านมาให้ ไม่เก็บตำแหน่ง GPS เปลี่ยนหรือลบได้ที่ปุ่มตั้งค่า'),
       h('label', { class: 'field' }, 'จังหวัดที่อยู่', select),
-      h('label', { class: 'check' }, offers, h('span', null, 'ยินยอมรับข่าวโปรโมชั่นของจังหวัดนี้ทาง LINE (ไม่บังคับ)')),
+      h('label', { class: 'check' }, offers, h('span', null, 'ยินยอมรับข่าวโปรโมชั่นทาง LINE โดยดูจากจังหวัดที่อยู่ และสาขาหรือสถานที่ที่รับหรือใช้คูปอง (ไม่บังคับ)')),
       err,
       save,
       h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ยกเลิก'),
@@ -553,7 +542,23 @@ function otpView(phoneInput, r, change = false) {
 }
 
 // Nothing for a coupon that works everywhere.
-const usableIn = (provinces) => (provinces?.length ? h('p', { class: 'small' }, `ใช้ได้ที่ ${provinces.join(', ')}`) : null);
+const usableIn = (places) => (places?.length ? h('p', { class: 'small' }, `ใช้ได้ที่ ${places.join(', ')}`) : null);
+
+// Seats left, with a meter.
+const seatsLeft = (remaining, capacity) => [
+  h('div', { class: 'row' }, h('strong', null, `เหลือ ${fmtNum(remaining)} สิทธิ์`), h('span', { class: 'muted small' }, `จาก ${fmtNum(capacity)}`)),
+  h('div', { class: 'meter' }, h('span', { style: `width:${capacity ? Math.min(100, ((capacity - remaining) / capacity) * 100) : 0}%` })),
+];
+
+const branchName = (c, st) => c.branches?.find((b) => b.id === st.branch)?.name;
+
+// The chosen branch ran out while others still have seats: back to the
+// coupon, with the seats as they are now, to choose another.
+function branchFull(c, name) {
+  state.branch = '';
+  state.branchNote = { campaignId: c.id, text: `สาขา${name || 'ที่เลือก'}เต็มแล้ว เลือกสาขาอื่นได้` };
+  campaignView();
+}
 
 async function campaignView() {
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
@@ -567,10 +572,9 @@ async function campaignView() {
   state.clockOffset = Date.parse(c.now) - Date.now();
 
   if (c.me?.status === 'queued') return queueView(c, c.me);
-  if (c.me?.status) return resultView(c, c.me);
+  // branch_full is not a result: they may still choose another branch.
+  if (c.me?.status && c.me.status !== 'branch_full') return resultView(c, c.me);
 
-  const taken = c.capacity - c.remaining;
-  const pct = c.capacity ? Math.min(100, (taken / c.capacity) * 100) : 0;
   const img = safeImage(c.imageUrl);
   const btn = h('button', { class: 'btn big', type: 'button', disabled: c.phase !== 'open' });
   const err = h('p', { class: 'err' });
@@ -589,11 +593,56 @@ async function campaignView() {
     closed: 'ปิดรับสิทธิ์แล้ว',
   }[c.phase];
 
+  // Seats per branch: choose one first; only that branch's seats are shown.
+  let branch = null;
+  let opened = c.phase === 'open';
+  const seats = h('div', { class: 'stack', style: 'gap:6px' });
+  const ready = () => {
+    btn.disabled = !opened || (c.byBranch && !branch);
+    if (opened) btn.textContent = c.byBranch && !branch ? 'เลือกสาขาก่อนรับสิทธิ์' : 'รับสิทธิ์';
+  };
+  const choose = (b) => {
+    branch = b;
+    state.branch = b.id;
+    seats.replaceChildren(...seatsLeft(b.remaining, b.quota));
+    err.textContent = '';
+    ready();
+  };
+  let picker = null;
+  if (c.byBranch) {
+    const free = c.branches.filter((b) => b.remaining > 0);
+    const first = free.find((b) => b.id === state.branch) ?? (c.branches.length === 1 ? free[0] : null);
+    picker = h(
+      'fieldset',
+      { class: 'branches' },
+      h('legend', null, 'เลือกสาขาที่จะใช้คูปอง'),
+      c.branches.map((b) => {
+        const radio = h('input', { type: 'radio', name: 'branch', value: b.id, disabled: b.remaining <= 0, onchange: () => choose(b) });
+        radio.checked = b === first;
+        return h(
+          'label',
+          { class: b.remaining > 0 ? 'branch' : 'branch off' },
+          radio,
+          h('span', { class: 'where' }, h('strong', null, `สาขา${b.name}`), b.place !== b.name ? h('span', { class: 'muted small' }, b.place) : null),
+          h('span', { class: 'left' }, b.remaining > 0 ? `เหลือ ${fmtNum(b.remaining)}` : 'เต็มแล้ว'),
+        );
+      }),
+      h('p', { class: 'muted small' }, 'คูปองใช้ได้เฉพาะสาขาที่เลือก เปลี่ยนสาขาภายหลังไม่ได้'),
+    );
+    if (first) choose(first);
+  } else seats.append(...seatsLeft(c.remaining, c.capacity));
+  ready();
+  const note = state.branchNote?.campaignId === c.id && c.phase === 'open' ? h('p', { class: 'notice', role: 'status' }, state.branchNote.text) : null;
+  state.branchNote = null;
+
   btn.onclick = async () => {
     err.textContent = '';
+    const picked = branch;
     busy(btn, true, c.claimMode === 'instant' ? 'กำลังรับสิทธิ์…' : 'กำลังเข้าคิว…');
     try {
-      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}`, { method: 'POST' }));
+      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
+      if (st.status === 'branch_full') return branchFull(c, picked?.name);
+      if (picked) st.branch ||= picked.id;
       if (st.status === 'queued') queueView(c, st);
       else {
         claimedFromSearch(c, st);
@@ -615,8 +664,8 @@ async function campaignView() {
     const ms = opensAt - serverNow();
     if (ms > 0) return void (countdown.textContent = fmtCountdown(ms));
     opening.replaceChildren(h('p', { class: 'muted', style: 'text-align:center' }, 'เปิดรับสิทธิ์แล้ว'));
-    btn.disabled = false;
-    btn.textContent = 'รับสิทธิ์';
+    opened = true;
+    ready();
     timers.forEach((t) => clearTimeout(t));
   };
 
@@ -628,16 +677,13 @@ async function campaignView() {
       { class: 'card stack' },
       h('div', null, pills[c.phase], h('h1', { style: 'margin-top:8px' }, c.title)),
       c.description ? h('p', { class: 'desc muted' }, c.description) : null,
-      h(
-        'div',
-        { class: 'stack', style: 'gap:6px' },
-        h('div', { class: 'row' }, h('strong', null, `เหลือ ${fmtNum(c.remaining)} สิทธิ์`), h('span', { class: 'muted small' }, `จาก ${fmtNum(c.capacity)}`)),
-        h('div', { class: 'meter' }, h('span', { style: `width:${pct}%` })),
-      ),
-      usableIn(c.provinces),
+      picker,
+      seats,
+      c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => `สาขา${b.name}`) : c.provinces),
       h('p', { class: 'muted small' }, `เปิด ${fmtDate(c.opensAt)} · ปิด ${fmtDate(c.closesAt)}`),
     ),
     opening,
+    note,
     btn,
     err,
     h('p', { class: 'muted small', style: 'text-align:center' }, 'ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์'),
@@ -649,13 +695,18 @@ async function campaignView() {
   }
 }
 
+// Queue numbers count every branch together, so a coupon with seats per branch
+// shows none: "คิวที่ 120" means nothing for a branch with 50.
 function queueView(c, st) {
   const ahead = h('p', { class: 'muted' });
   const bar = h('span', { style: 'width:0%' });
   const update = (s) => {
     const before = Math.max(s.queueNo - s.processed - 1, 0);
-    ahead.textContent =
-      before > 0 ? `มีคิวก่อนหน้าคุณอีก ${fmtNum(before)} คิว` : 'ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…';
+    ahead.textContent = c.byBranch
+      ? 'กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด'
+      : before > 0
+        ? `มีคิวก่อนหน้าคุณอีก ${fmtNum(before)} คิว`
+        : 'ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…';
     bar.style.width = `${Math.min(100, (s.processed / Math.max(s.queueNo, 1)) * 100)}%`;
   };
 
@@ -668,8 +719,8 @@ function queueView(c, st) {
         'div',
         { class: 'card stack', style: 'width:100%' },
         h('p', { class: 'muted' }, c.title),
-        h('p', null, 'คิวของคุณ'),
-        h('div', { class: 'big-number' }, fmtNum(st.queueNo)),
+        branchName(c, st) ? h('p', { class: 'muted' }, `สาขา${branchName(c, st)}`) : null,
+        c.byBranch ? h('p', null, 'อยู่ในคิวแล้ว') : [h('p', null, 'คิวของคุณ'), h('div', { class: 'big-number' }, fmtNum(st.queueNo))],
         h('div', { class: 'meter' }, bar),
         ahead,
         h('p', { class: 'small muted pulse' }, 'กรุณาอย่าปิดหน้านี้ ระบบกำลังจัดสรรสิทธิ์ตามลำดับคิว'),
@@ -682,6 +733,7 @@ function queueView(c, st) {
     try {
       const s = await api(`/campaigns/${encodeURIComponent(c.id)}/status`);
       if (!alive()) return;
+      if (s.status === 'branch_full') return branchFull(c, branchName(c, s));
       if (s.status && s.status !== 'queued') {
         claimedFromSearch(c, s);
         return resultView(c, s);
@@ -724,7 +776,8 @@ function resultView(c, st) {
         h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, icon(granted ? 'check' : 'cross')),
         h('h1', null, granted ? 'รับสิทธิ์สำเร็จ' : st.status === 'full' ? 'สิทธิ์เต็มแล้ว' : 'ไม่สามารถรับสิทธิ์ได้'),
         h('p', { class: 'muted' }, c.title),
-        granted && st.queueNo ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
+        granted && branchName(c, st) ? h('p', null, h('strong', null, `ใช้ได้ที่สาขา${branchName(c, st)}`)) : null,
+        granted && st.queueNo && !c.byBranch ? h('p', null, `คิวที่ ${fmtNum(st.queueNo)}`) : null,
         granted
           ? h('p', { class: 'notice' }, 'สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน')
           : h('p', { class: 'muted small' }, 'ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามแคมเปญถัดไปได้เร็วๆ นี้'),
@@ -904,8 +957,8 @@ function couponView(it) {
       { class: 'card stack' },
       h('div', null, couponPill[it.state](), h('h1', { style: 'margin-top:8px' }, it.title)),
       h('p', { class: 'muted' }, it.shopName),
-      usableIn(it.provinces),
-      h('p', { class: 'muted small' }, `คิวที่ ${fmtNum(it.queueNo)} · รับเมื่อ ${fmtDate(it.claimedAt)}`),
+      usableIn(it.places),
+      h('p', { class: 'muted small' }, `${it.byBranch ? '' : `คิวที่ ${fmtNum(it.queueNo)} · `}รับเมื่อ ${fmtDate(it.claimedAt)}`),
     ),
   ];
   const back = { label: '‹ สิทธิ์ของฉัน', fn: walletView };
@@ -955,7 +1008,8 @@ function couponView(it) {
   );
 }
 
-// Staff confirm on its own screen: only the shop code form, at the top, so
+// Staff confirm on its own screen: one code, which also says where (the server
+// knows whose it is). Only that form, at the top, so
 // the keyboard never covers it and nothing has to scroll.
 function staffView(it) {
   const input = h('input', {
@@ -965,12 +1019,9 @@ function staffView(it) {
     autocapitalize: 'off',
     autocorrect: 'off',
     maxLength: 32,
-    placeholder: 'รหัสร้าน',
+    placeholder: 'รหัสยืนยัน',
   });
   input.spellcheck = false; // h() skips false values
-  // One province: the server knows it is used there.
-  const places = it.provinces ?? [];
-  const place = places.length === 1 ? null : provinceSelect('ไม่ระบุ', '', places);
   const err = h('p', { class: 'err' });
   const confirm = h('button', { class: 'btn', type: 'submit' }, 'ยืนยันใช้สิทธิ์');
   const form = h(
@@ -982,11 +1033,11 @@ function staffView(it) {
       { class: 'staff-coupon' },
       h('strong', null, it.title),
       h('span', { class: 'muted small' }, it.shopName),
+      usableIn(it.places),
       it.code ? h('span', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
     ),
-    h('p', { class: 'muted small' }, 'กรอกรหัสร้านเพื่อยืนยัน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
+    h('p', { class: 'muted small' }, 'กรอกรหัสยืนยันของสาขาหรือของร้าน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
     input,
-    place ? h('label', { class: 'field' }, 'จังหวัดของสาขานี้ (ไม่บังคับ)', place) : null,
     err,
     confirm,
   );
@@ -998,7 +1049,7 @@ function staffView(it) {
     try {
       const done = await api(`/me/claims/${encodeURIComponent(it.campaignId)}/redeem`, {
         method: 'POST',
-        body: { code: input.value, province: place?.value ?? '' },
+        body: { code: input.value },
       });
       couponView(done);
     } catch (x) {
@@ -1123,6 +1174,9 @@ function bannerCarousel(banners) {
   return h('div', { class: 'stack', style: 'gap:8px' }, track, dots);
 }
 
+// Seats per branch: the total would mislead, so the card gives no number.
+const cardSeats = (c) => (c.byBranch ? 'เลือกสาขา' : `เหลือ ${fmtNum(c.remaining)}`);
+
 function homeCard(c, shelf, i) {
   const shelfId = shelf.id;
   const img = safeImage(c.imageUrl);
@@ -1130,7 +1184,7 @@ function homeCard(c, shelf, i) {
     ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
     : {
         upcoming: h('span', { class: 'pill warn' }, 'เร็วๆ นี้'),
-        open: h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`),
+        open: h('span', { class: 'pill' }, cardSeats(c)),
         full: h('span', { class: 'pill off' }, 'เต็มแล้ว'),
         closed: h('span', { class: 'pill off' }, 'ปิดแล้ว'),
       }[c.phase];
@@ -1241,7 +1295,7 @@ function resultCard(c, q, searchId = '') {
     ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
     : c.phase === 'upcoming'
       ? h('span', { class: 'pill warn' }, 'เร็วๆ นี้')
-      : h('span', { class: 'pill' }, `เหลือ ${fmtNum(c.remaining)}`);
+      : h('span', { class: 'pill' }, cardSeats(c));
   const when = c.phase === 'upcoming' ? `เปิด ${fmtDate(c.opensAt)}` : `ถึง ${fmtDate(c.closesAt)}`;
   return h(
     'button',

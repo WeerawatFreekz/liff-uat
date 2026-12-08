@@ -6,10 +6,8 @@ package httpapi
 // used); each change is kept in redemption_events.
 
 import (
-	"crypto/subtle"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -48,12 +46,22 @@ type myClaim struct {
 	ClaimedAt   time.Time  `json:"claimedAt"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
 	RedeemedAt  *time.Time `json:"redeemedAt"`
-	State       string     `json:"state"`     // ready | used | expired
-	Provinces   []string   `json:"provinces"` // where it can be used; empty = everywhere
+	State       string     `json:"state"` // ready | used | expired
+	// Where it can be used: the branch chosen, else the coupon's branches, else
+	// its provinces; empty = everywhere.
+	Places []string `json:"places"`
+	// Claimed for one branch: the queue number counts every branch, so it is not shown.
+	ByBranch bool `json:"byBranch"`
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at, c.provinces
+	SELECT c.id::text, c.title, c.image_url, w.name, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at,
+	       CASE WHEN cl.branch_id IS NOT NULL THEN ARRAY(SELECT 'สาขา' || name FROM branches WHERE id = cl.branch_id)
+	            WHEN EXISTS (SELECT 1 FROM campaign_branches cb WHERE cb.campaign_id = c.id) THEN
+	                 ARRAY(SELECT 'สาขา' || b.name FROM campaign_branches cb JOIN branches b ON b.id = cb.branch_id
+	                       WHERE cb.campaign_id = c.id ORDER BY b.name)
+	            ELSE c.provinces END,
+	       cl.branch_id IS NOT NULL
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -61,7 +69,7 @@ const myClaimSelect = `
 
 func scanMyClaim(row pgx.Row, m *myClaim, now time.Time) error {
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &m.ShopName, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Provinces); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Places, &m.ByBranch); err != nil {
 		return err
 	}
 	m.State = couponState(m.RedeemedAt, m.ExpiresAt, now)
@@ -96,20 +104,22 @@ func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// usedProvinceSQL: where a coupon is used. One that works in a single
-// province is used there; otherwise what the staff chose (arg), if anything.
-func usedProvinceSQL(arg string) string {
-	return `(SELECT CASE WHEN cardinality(c.provinces) = 1 THEN c.provinces[1] ELSE ` + arg + ` END
-		FROM campaigns c WHERE c.id = claims.campaign_id)`
+// usedAtSQL: the columns of a coupon stamped used at a branch (arg, a uuid or
+// NULL). Without one, a coupon that works in a single province is used there.
+func usedAtSQL(arg string) string {
+	return `used_branch_id = ` + arg + `, used_province = COALESCE(
+		(SELECT p.province FROM branches b JOIN places p ON p.id = b.place_id WHERE b.id = ` + arg + `),
+		(SELECT c.provinces[1] FROM campaigns c WHERE c.id = claims.campaign_id AND cardinality(c.provinces) = 1), '')`
 }
 
-// POST /v1/me/claims/{campaignId}/redeem {"code": "...", "province": ""} — staff
-// confirm on the customer's phone. province: the branch's, optional. Once used it cannot be undone here (only by an admin).
+// POST /v1/me/claims/{campaignId}/redeem {"code": "..."} — staff confirm on
+// the customer's phone. The code is the branch's, which says where, or the
+// shop's for coupons that are not tied to branches. Once used it cannot be undone here (only by an admin).
 func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
 		Code     string `json:"code"`
-		Province string `json:"province"`
+		Province string `json:"province"` // sent by pages opened before branches had codes; not used
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -123,16 +133,17 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		claimID, wsID, shopCode string
+		chosen                  string // branch chosen when claiming
 		m                       myClaim
 	)
 	now := time.Now()
 	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
 		row := tx.QueryRow(ctx, `
-			SELECT cl.id::text, cl.workspace_id::text, w.redeem_code
+			SELECT cl.id::text, cl.workspace_id::text, w.redeem_code, COALESCE(cl.branch_id::text, '')
 			FROM claims cl JOIN workspaces w ON w.id = cl.workspace_id
 			WHERE cl.user_id = $1 AND cl.campaign_id = $2 AND cl.status = 'granted'`,
 			sess.UserID, r.PathValue("campaignId"))
-		if err := row.Scan(&claimID, &wsID, &shopCode); err != nil {
+		if err := row.Scan(&claimID, &wsID, &shopCode, &chosen); err != nil {
 			return err
 		}
 		return scanMyClaim(tx.QueryRow(ctx, myClaimSelect+` AND cl.id = $2`, sess.UserID, claimID), &m, now)
@@ -153,24 +164,38 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "expired", "สิทธิ์นี้หมดอายุแล้ว")
 		return
 	}
-	if shopCode == "" {
-		writeErr(w, http.StatusConflict, "no_code", "ร้านยังไม่ได้ตั้งรหัสยืนยัน กรุณาติดต่อร้าน")
+	rows, err := s.DB.Query(ctx, `
+		SELECT b.id::text, b.name, b.redeem_code,
+		       CASE WHEN $3 <> '' THEN b.id::text = $3
+		            ELSE EXISTS (SELECT 1 FROM campaign_branches cb WHERE cb.campaign_id = $2 AND cb.branch_id = b.id) END
+		FROM branches b WHERE b.workspace_id = $1 ORDER BY b.name`, wsID, m.CampaignID, chosen)
+	if err != nil {
+		s.internal(w, "load branches", err)
 		return
 	}
-	code := strings.TrimSpace(in.Code)
-	if subtle.ConstantTimeCompare([]byte(code), []byte(shopCode)) != 1 {
-		writeErr(w, http.StatusBadRequest, "wrong_code", "รหัสไม่ถูกต้อง")
+	branches, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (codeBranch, error) {
+		var b codeBranch
+		err := r.Scan(&b.id, &b.name, &b.code, &b.usable)
+		return b, err
+	})
+	if err != nil {
+		s.internal(w, "load branches", err)
 		return
 	}
-	if in.Province != "" && (!isProvince(in.Province) || len(m.Provinces) > 0 && !slices.Contains(m.Provinces, in.Province)) {
-		writeErr(w, http.StatusBadRequest, "wrong_province", "คูปองนี้ใช้ในจังหวัดนี้ไม่ได้")
+	branch, problem, msg := whereUsed(strings.TrimSpace(in.Code), shopCode, branches)
+	if problem != "" {
+		status := http.StatusBadRequest
+		if problem == "no_code" {
+			status = http.StatusConflict
+		}
+		writeErr(w, status, problem, msg)
 		return
 	}
 
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			UPDATE claims SET redeemed_at = now(), used_province = `+usedProvinceSQL("$3::text")+`
-			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID, in.Province)
+			UPDATE claims SET redeemed_at = now(), `+usedAtSQL("NULLIF($3, '')::uuid")+`
+			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID, branch)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // 0 rows: a second tap at the same moment already stamped it
 		}
@@ -229,6 +254,16 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	wsID := r.PathValue("ws")
 	var ws adminWorkspace
+	var taken bool
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM branches WHERE workspace_id::text = $1 AND redeem_code = $2)`,
+		wsID, code).Scan(&taken); err != nil {
+		s.internal(w, "check branch codes", err)
+		return
+	}
+	if taken {
+		writeErr(w, http.StatusConflict, "exists", "รหัสนี้เป็นรหัสของสาขาอยู่แล้ว ใช้รหัสอื่น")
+		return
+	}
 	err := s.DB.QueryRow(ctx, `
 		UPDATE workspaces SET redeem_code = $2 WHERE id = $1
 		RETURNING id::text, slug, name, redeem_code`, wsID, code).Scan(&ws.ID, &ws.Slug, &ws.Name, &ws.RedeemCode)
@@ -264,10 +299,10 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 		actor = "token"
 	}
 	action := "unused"
-	set := "NULL, used_province = ''"
+	set := "NULL, used_branch_id = NULL, used_province = ''"
 	cond := "redeemed_at IS NOT NULL"
 	if *in.Used {
-		action, set, cond = "used", "now(), used_province = "+usedProvinceSQL("''"), "redeemed_at IS NULL"
+		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "redeemed_at IS NULL"
 	}
 
 	var c adminClaim

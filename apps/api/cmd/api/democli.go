@@ -38,7 +38,7 @@ func demoCLI(remove bool) error {
 	return nil
 }
 
-// labelDemoCLI adds sample promotions and provinces (see httpapi.LabelDemo).
+// labelDemoCLI adds sample promotions, provinces and a coupon with branches (see httpapi.LabelDemo).
 func labelDemoCLI() error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -55,7 +55,7 @@ func labelDemoCLI() error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d demo coupons got a sample promotion; coupons that had one were left alone\n", n)
+	fmt.Printf("%d demo coupons got a sample promotion or were added; coupons that had one were left alone\n", n)
 	return nil
 }
 

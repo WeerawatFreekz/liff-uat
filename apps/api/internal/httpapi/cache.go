@@ -14,6 +14,8 @@ type campaignRow struct {
 	Status                           string
 	ClaimMode                        string // queue | instant
 	Provinces                        []string
+	ByBranch                         bool
+	Branches                         []campaignBranch
 }
 
 // rowCache keeps campaign rows in memory for a short time, so thousands of

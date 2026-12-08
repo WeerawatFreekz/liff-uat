@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -206,6 +207,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case in.Title != nil && strings.TrimSpace(*in.Title) == "":
 		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาใส่ชื่อคูปอง")
+		return
+	case in.Description != nil && utf8.RuneCountInString(*in.Description) > maxDescription:
+		writeErr(w, http.StatusBadRequest, "bad_request", longDescription)
 		return
 	case in.ImageURL != nil && !s.validImageURL(*in.ImageURL):
 		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())

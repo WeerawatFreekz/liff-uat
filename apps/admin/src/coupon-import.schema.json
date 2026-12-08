@@ -43,7 +43,7 @@
             }
           },
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "description": { "type": "string", "maxLength": 2000, "description": "รายละเอียดและเงื่อนไขที่ลูกค้าเห็น" },
+          "description": { "type": "string", "maxLength": 30000, "description": "รายละเอียดและเงื่อนไขที่ลูกค้าเห็น" },
           "imageUrl": { "type": "string", "description": "ปกติเว้นเป็น \"\" แล้วอัปโหลดรูปในหน้าแก้ไขหลังนำเข้า" },
           "category": { "enum": ["", "food", "drink", "dessert", "beauty", "fashion", "travel", "lifestyle", "other"] },
           "campaign": { "type": "string", "maxLength": 60, "description": "ชื่อแคมเปญที่คูปองหลายใบใช้ร่วมกัน เช่น ปีใหม่ 2570" },

@@ -182,6 +182,13 @@ select.days { width: auto; }
 .table-card.tall { max-height: 70vh; overflow-y: auto; }
 .table-card.tall th { position: sticky; top: 0; background: var(--surface); }
 .table-card td.wide { min-width: 240px; }
+.table-card .expand { background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.table-card .expand::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 1px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); align-self: center; }
+.table-card .expand[aria-expanded='true']::before { transform: rotate(45deg); }
+.table-card .no-expand { padding-left: 20px; }
+.table-card tr.child td { background: var(--bg); }
+.table-card tr.child td:first-child { padding-left: 32px; }
+.table-card tr.child .meter { width: 90px; margin: 5px 0 0 auto; }
 .table-card tr.sum td { font-weight: 700; background: var(--bg); }
 details > .table-card { margin-top: 10px; }
 dialog.try { border: 0; width: min(520px, calc(100vw - 24px)); color: var(--ink); }

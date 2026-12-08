@@ -65,9 +65,11 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	if s.search.snap != nil && time.Since(s.search.at) < searchTTL {
 		return s.search.snap, nil
 	}
-	// Same campaigns as the Homepage: live, listed, seats left.
+	// Same campaigns as the Homepage: live, listed, seats left. Of a long
+	// description only the start: full terms name banks, brands and shops the
+	// coupon is not about.
 	rows, err := s.DB.Query(ctx, `
-		SELECT c.id::text, c.title, c.description, c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
+		SELECT c.id::text, c.title, left(c.description, 2000), c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
 		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id
 		WHERE`+cardLive+` AND c.show_on_home AND c.granted_count < c.capacity

@@ -109,7 +109,18 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.off { background: var(--line); color: var(--muted); }
 .countdown { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
-.desc { white-space: pre-line; }
+.long-text { white-space: pre-line; overflow-wrap: anywhere; }
+.long.cut:not(.open) .long-text { max-height: 12em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.long .more { display: block; width: 100%; min-height: 44px; text-align: center; color: #04713a; }
+.long .more[hidden] { display: none; }
+/* Open, the button to close it stays in reach above the menu. */
+.long.open .more { position: sticky; bottom: calc(var(--over, 70px) + max(34px, env(safe-area-inset-bottom))); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); margin-top: 8px; }
+.has-dock { --over: 144px; }
+/* On a low screen the picture gives way, so the seats left show without scrolling. */
+.has-dock .hero { max-height: max(160px, calc(100vh - 375px)); }
+.seats { gap: 6px; }
+.seats strong { font-size: 1.2rem; }
+.details { border-top: 1px solid var(--line); padding-top: 14px; }
 /* choosing the branch of a coupon with seats per branch */
 .branches { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .branches legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
@@ -221,10 +232,17 @@ div.banner { cursor: default; }
 
 /* the coupons behind a banner, or of a campaign */
 .list-cover .frame { width: 100%; border-radius: var(--radius); }
-.list-text { white-space: pre-line; overflow-wrap: anywhere; }
 
 /* bottom navigation: LINE MINI App safe area is 34px at the bottom */
 .nav-space { height: 72px; flex: none; }
+.has-dock .nav-space { height: 152px; }
+/* the claim button over the menu, always in reach */
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08); }
+.dock .bottomnav { position: static; border-top: 0; }
+.claim-bar { max-width: 480px; margin: 0 auto; padding: 10px 16px 6px; }
+.claim-bar .btn { display: block; padding: 14px 18px; }
+.claim-bar .err { min-height: 0; text-align: center; }
+.claim-bar .err:not(:empty) { margin-bottom: 8px; }
 .bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
 .nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 8px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .nav-item.on { color: var(--brand); cursor: default; }

@@ -27,7 +27,7 @@ const (
 	maxImportCodes    = 100_000 // over all coupons in a file
 	maxImportSeats    = 1_000_000
 	maxTitle          = 120
-	maxDescription    = 2000
+	maxDescription    = 30_000 // the full terms of a mall's campaign run to 22,000
 )
 
 type importFile struct {

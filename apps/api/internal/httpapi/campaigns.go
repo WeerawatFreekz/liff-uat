@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -286,6 +287,8 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	return st, err
 }
 
+const longDescription = "รายละเอียดยาวได้ไม่เกิน 30,000 ตัวอักษร"
+
 // newCampaign: a coupon to create, from the form, a script or an import.
 type newCampaign struct {
 	Title       string    `json:"title"`
@@ -383,6 +386,9 @@ func (c *newCampaign) check(s *Server) string {
 	}
 	if c.RedeemDays < 0 || c.RedeemDays > 3650 {
 		return "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน"
+	}
+	if utf8.RuneCountInString(c.Description) > maxDescription {
+		return longDescription
 	}
 	if !s.validImageURL(c.ImageURL) {
 		return s.imageURLMessage()

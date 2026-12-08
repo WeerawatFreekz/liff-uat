@@ -65,6 +65,34 @@ function render(...nodes) {
   window.scrollTo(0, 0);
   return () => seq === viewSeq;
 }
+// longText: a text of any length. A long one shows its beginning and a button
+// for the rest.
+function longText(text, cls) {
+  const p = h('p', { class: `long-text ${cls}` }, text);
+  const more = h('button', { class: 'link more', type: 'button', hidden: true, onclick: () => set(!box.classList.contains('open')) });
+  const box = h('div', { class: 'long' }, p, more);
+  const set = (open) => {
+    const top = box.getBoundingClientRect().top;
+    box.classList.toggle('open', open);
+    more.textContent = open ? 'ย่อรายละเอียด' : 'อ่านรายละเอียดทั้งหมด';
+    more.setAttribute('aria-expanded', String(open));
+    // Closed from far down: back to where the text starts, not somewhere below it.
+    if (!open && top < 0) window.scrollTo(0, window.scrollY + box.getBoundingClientRect().top - 16);
+  };
+  set(false);
+  // Only the screen knows how many lines it takes: measured once shown, and
+  // again when the width changes. A few lines over are not worth a button.
+  const measure = () => {
+    const line = parseFloat(getComputedStyle(p).lineHeight) || 22;
+    const long = p.scrollHeight > line * 11;
+    box.classList.toggle('cut', long);
+    more.hidden = !long;
+  };
+  if (window.ResizeObserver) new ResizeObserver(measure).observe(box);
+  else requestAnimationFrame(measure);
+  return box;
+}
+
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 const every = (ms, fn) => timers.push(setInterval(fn, ms));
 
@@ -581,7 +609,7 @@ async function campaignView() {
 
   const img = safeImage(c.imageUrl);
   const btn = h('button', { class: 'btn big', type: 'button', disabled: c.phase !== 'open' });
-  const err = h('p', { class: 'err' });
+  const err = h('p', { class: 'err', role: 'alert' });
   const countdown = h('div', { class: 'countdown' });
 
   const pills = {
@@ -600,10 +628,10 @@ async function campaignView() {
   // Seats per branch: choose one first; only that branch's seats are shown.
   let branch = null;
   let opened = c.phase === 'open';
-  const seats = h('div', { class: 'stack', style: 'gap:6px' });
+  const seats = h('div', { class: 'stack seats' });
   const ready = () => {
-    btn.disabled = !opened || (c.byBranch && !branch);
-    if (opened) btn.textContent = c.byBranch && !branch ? 'เลือกสาขาก่อนรับสิทธิ์' : 'รับสิทธิ์';
+    btn.disabled = !opened;
+    if (opened) btn.textContent = c.byBranch && !branch ? 'เลือกสาขาเพื่อรับสิทธิ์' : 'รับสิทธิ์';
   };
   const choose = (b) => {
     branch = b;
@@ -642,6 +670,12 @@ async function campaignView() {
   btn.onclick = async () => {
     err.textContent = '';
     const picked = branch;
+    if (c.byBranch && !picked) {
+      // The button is always in reach, the branches may be scrolled away.
+      picker.scrollIntoView({ block: 'center' });
+      picker.querySelector('input:enabled')?.focus({ preventScroll: true });
+      return;
+    }
     busy(btn, true, c.claimMode === 'instant' ? 'กำลังรับสิทธิ์…' : 'กำลังเข้าคิว…');
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
@@ -679,19 +713,21 @@ async function campaignView() {
     h(
       'section',
       { class: 'card stack' },
-      h('div', null, pills[c.phase], h('h1', { style: 'margin-top:8px' }, c.title)),
-      c.description ? h('p', { class: 'desc muted' }, c.description) : null,
+      // What people look for, in order: seats left, what it is, the rest. The
+      // picture has told most of the story; the text comes last.
+      h('div', null, pills[c.phase]),
+      c.byBranch ? null : seats,
+      opening,
+      h('h1', { style: 'margin:0' }, c.title),
+      note,
       picker,
-      seats,
+      c.byBranch ? seats : null,
       c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => `สาขา${b.name}`) : c.provinces),
       h('p', { class: 'muted small' }, `เปิด ${fmtDate(c.opensAt)} · ปิด ${fmtDate(c.closesAt)}`),
+      c.description ? h('div', { class: 'details' }, h('h2', null, 'รายละเอียด'), longText(c.description, 'muted')) : null,
     ),
-    opening,
-    note,
-    btn,
-    err,
     h('p', { class: 'muted small', style: 'text-align:center' }, 'ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์'),
-    bottomNav(null),
+    bottomNav(null, h('div', { class: 'claim-bar' }, err, btn)),
   );
   if (opening) {
     tick();
@@ -1116,7 +1152,8 @@ function openCampaign(id, source, list = null) {
   campaignView();
 }
 
-function bottomNav(active) {
+// above: something to keep in reach right over the menu, on every scroll.
+function bottomNav(active, above) {
   const item = (key, icon, label, fn) =>
     h(
       'button',
@@ -1129,13 +1166,12 @@ function bottomNav(active) {
       h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
       h('span', null, label),
     );
-  return [
-    h('div', { class: 'nav-space' }),
-    h('nav', { class: 'bottomnav' }, item('home', icon('home'), 'หน้าแรก', homeView),
-      item('search', icon('search'), 'ค้นหา', searchView),
-      item('wallet', icon('ticket'), 'สิทธิ์ของฉัน', walletView),
-    ),
-  ];
+  const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), 'หน้าแรก', homeView),
+    item('search', icon('search'), 'ค้นหา', searchView),
+    item('wallet', icon('ticket'), 'สิทธิ์ของฉัน', walletView),
+  );
+  app.classList.toggle('has-dock', !!above);
+  return [h('div', { class: 'nav-space' }), above ? h('div', { class: 'dock' }, above, nav) : nav];
 }
 
 function bannerCarousel(banners) {
@@ -1317,7 +1353,7 @@ async function listView(list) {
       h('h1', null, r.title),
       h('p', { class: 'muted small' }, `${fmtNum(r.items.length)} คูปอง`),
     ),
-    r.description ? h('p', { class: 'list-text' }, r.description) : null,
+    r.description ? longText(r.description, '') : null,
     h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openCampaign(c.id, list.source, list)))),
     bottomNav(null),
   );

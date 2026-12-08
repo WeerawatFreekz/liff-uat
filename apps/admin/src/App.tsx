@@ -45,7 +45,7 @@ type View =
   | { name: Section; tab?: 'all' } // tab: of the shops' coupons
   | { name: 'form'; campaign?: Campaign; series?: string } // series: a new coupon for this group
   | { name: 'import' }
-  | { name: 'claims'; campaign: Campaign };
+  | { name: 'claims'; campaign: Campaign; from?: 'groups' }; // from: where back leads, else the coupon list
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -77,6 +77,7 @@ export function App() {
   const [view, setView] = useState<View>(() => ({ name: sectionFromHash() }));
   const [visit, setVisit] = useState(0);
   const [filters, setFilters] = useState(noFilters); // kept here, so coming back from a campaign finds the same list
+  const [expanded, setExpanded] = useState<string[]>([]); // campaigns showing their coupons, kept for the same reason
   const [toast, setToast] = useState('');
 
   const notify = useCallback((msg: string) => {
@@ -142,7 +143,7 @@ export function App() {
   };
   return (
     <Shell
-      section={inCampaigns(view) ? 'campaigns' : view.name}
+      section={inCampaigns(view) ? ((view.name === 'claims' && view.from) || 'campaigns') : view.name}
       go={open}
       email={me.email}
       owner={me.role === 'owner'}
@@ -183,6 +184,9 @@ export function App() {
               list();
             }}
             add={(series) => go({ name: 'form', series })}
+            claims={(campaign) => go({ name: 'claims', campaign, from: 'groups' })}
+            expanded={expanded}
+            setExpanded={setExpanded}
             notify={notify}
             onAuthError={onAuthError}
           />
@@ -212,7 +216,7 @@ export function App() {
             {...page}
           />
         )}
-        {view.name === 'claims' && <Claims campaign={view.campaign} back={list} {...page} />}
+        {view.name === 'claims' && <Claims campaign={view.campaign} back={view.from ? () => go({ name: 'groups' }) : list} {...page} />}
         {view.name === 'shops' && <Shops {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
@@ -672,8 +676,12 @@ function CampaignForm({
           <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="นวดเท้า, ผ่อนคลาย" />
         </label>
         <label className="field">
-          รายละเอียด / เงื่อนไข
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+          รายละเอียด / เงื่อนไข{' '}
+          <span className="hint">
+            ข้อความยาวจะย่อไว้ ลูกค้ากดอ่านทั้งหมดได้ · ใส่เรื่องสำคัญไว้ต้นๆ · {num(description.length)} / 30,000 ตัวอักษร
+          </span>
+          {/* no maxLength: it would cut a pasted text without a word */}
+          <textarea rows={6} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 (เช่น 1080×1080) รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
 

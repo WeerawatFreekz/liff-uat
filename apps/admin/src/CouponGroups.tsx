@@ -1,5 +1,5 @@
 // Every shop's coupons added up by category or by campaign (series in the code).
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, categories, type Campaign, type SeriesInfo, type ShopCoupon } from './api';
 import { ImageField } from './ImageField';
 
@@ -7,6 +7,7 @@ export type GroupBy = 'category' | 'series';
 export const NONE = '-'; // coupons without one
 
 const num = (n: number) => n.toLocaleString('th-TH');
+const day = (iso: string) => new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(iso));
 const keyOf = (c: ShopCoupon, by: GroupBy) => c[by] || NONE;
 const nameOf = (by: GroupBy, key: string) =>
   key === NONE
@@ -67,6 +68,9 @@ export function CouponGroups({
   add,
   edit,
   empty,
+  expanded,
+  setExpanded,
+  claims,
   onAuthError,
 }: {
   by: GroupBy;
@@ -74,6 +78,9 @@ export function CouponGroups({
   add?: (key: string) => void; // a new coupon in the group
   edit?: (key: string) => void; // the campaign itself
   empty?: string[]; // listed even without coupons
+  expanded?: string[]; // groups whose coupons are listed under them
+  setExpanded?: (keys: string[]) => void; // without it groups do not expand
+  claims?: (c: ShopCoupon) => void; // who took the coupon
   onAuthError: (e: unknown) => boolean;
 }) {
   const { data, err } = useAllCoupons(onAuthError);
@@ -115,45 +122,101 @@ export function CouponGroups({
               </tr>
             </thead>
             <tbody>
-              {rows.map((g) => (
-                <tr key={g.key}>
-                  <td className="wide">
-                    <strong>{g.name}</strong>
-                    <p className="muted small">{num(g.shops)} ร้าน</p>
-                  </td>
-                  <td className="num right">
-                    {num(g.coupons.length)}
-                    <p className="muted small">เปิดรับ {num(g.now)}</p>
-                  </td>
-                  <td className="num right">
-                    {num(g.taken)} / {num(g.capacity)}
-                  </td>
-                  <td className="num right">
-                    {num(g.used)} {g.taken > 0 && <span className="muted small">({Math.round((g.used * 100) / g.taken)}%)</span>}
-                  </td>
-                  <td className="num right">{num(g.waiting)}</td>
-                  <td className="num right">{num(g.soon)}</td>
-                  <td className="right">
-                    <div className="actions">
-                      {edit && g.key !== NONE && (
-                        <button className="btn ghost small" aria-label={`แก้ไขแคมเปญ ${g.name}`} onClick={() => edit(g.key)}>
-                          แก้ไข
-                        </button>
-                      )}
-                      {add && g.key !== NONE && (
-                        <button className="btn ghost small" aria-label={`เพิ่มคูปองใน ${g.name}`} onClick={() => add(g.key)}>
-                          + เพิ่มคูปอง
-                        </button>
-                      )}
-                      {g.coupons.length > 0 && (
-                        <button className="btn ghost small" onClick={() => open(g.key)}>
-                          ดูคูปอง
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {rows.map((g) => {
+                const isOpen = !!expanded?.includes(g.key) && g.coupons.length > 0;
+                return (
+                  <Fragment key={g.key}>
+                    <tr>
+                      <td className="wide">
+                        {setExpanded && g.coupons.length > 0 ? (
+                          <button
+                            className="expand"
+                            aria-expanded={isOpen}
+                            onClick={() => setExpanded(isOpen ? expanded!.filter((k) => k !== g.key) : [...(expanded ?? []), g.key])}
+                          >
+                            <strong>{g.name}</strong>
+                          </button>
+                        ) : (
+                          <strong className={setExpanded && 'no-expand'}>{g.name}</strong>
+                        )}
+                        <p className={`muted small ${setExpanded ? 'no-expand' : ''}`}>
+                          {num(g.shops)} ร้าน
+                          {setExpanded &&
+                            g.coupons.length > 0 &&
+                            ` · มีคนรับแล้ว ${num(g.coupons.filter((c) => c.taken > 0).length)} จาก ${num(g.coupons.length)} คูปอง`}
+                        </p>
+                      </td>
+                      <td className="num right">
+                        {num(g.coupons.length)}
+                        <p className="muted small">เปิดรับ {num(g.now)}</p>
+                      </td>
+                      <td className="num right">
+                        {num(g.taken)} / {num(g.capacity)}
+                      </td>
+                      <td className="num right">
+                        {num(g.used)} {g.taken > 0 && <span className="muted small">({Math.round((g.used * 100) / g.taken)}%)</span>}
+                      </td>
+                      <td className="num right">{num(g.waiting)}</td>
+                      <td className="num right">{num(g.soon)}</td>
+                      <td className="right">
+                        <div className="actions">
+                          {edit && g.key !== NONE && (
+                            <button className="btn ghost small" aria-label={`แก้ไขแคมเปญ ${g.name}`} onClick={() => edit(g.key)}>
+                              แก้ไข
+                            </button>
+                          )}
+                          {add && g.key !== NONE && (
+                            <button className="btn ghost small" aria-label={`เพิ่มคูปองใน ${g.name}`} onClick={() => add(g.key)}>
+                              + เพิ่มคูปอง
+                            </button>
+                          )}
+                          {g.coupons.length > 0 && (
+                            <button className="btn ghost small" onClick={() => open(g.key)}>
+                              ดูคูปอง
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {isOpen &&
+                      [...g.coupons]
+                        .sort((a, b) => b.taken - a.taken || a.title.localeCompare(b.title, 'th'))
+                        .map((c) => (
+                          <tr key={c.id} className="child">
+                            <td className="wide">
+                              {c.title}
+                              <p className="muted small">
+                                {c.shop} · ถึง {day(c.closesAt)}
+                              </p>
+                            </td>
+                            <td className="right">
+                              <span className={`pill ${c.phase}`}>{phaseName[c.phase]}</span>
+                            </td>
+                            <td className="num right">
+                              {c.taken > 0 ? <strong>{num(c.taken)}</strong> : <span className="muted">0</span>} / {num(c.capacity)}
+                              <div className="meter">
+                                <span style={{ width: `${c.capacity ? Math.min(100, (c.taken * 100) / c.capacity) : 0}%` }} />
+                              </div>
+                            </td>
+                            <td className="num right">
+                              {num(c.used)} {c.taken > 0 && <span className="muted small">({Math.round((c.used * 100) / c.taken)}%)</span>}
+                            </td>
+                            <td className="num right">{num(c.waiting)}</td>
+                            <td className="num right">{num(c.soon)}</td>
+                            <td className="right">
+                              {claims && c.taken > 0 ? (
+                                <button className="btn ghost small" aria-label={`ผู้ได้สิทธิ์ ${c.title}`} onClick={() => claims(c)}>
+                                  ผู้ได้สิทธิ์
+                                </button>
+                              ) : (
+                                c.taken === 0 && <span className="muted small">ยังไม่มีคนรับ</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         ) : (
@@ -168,11 +231,17 @@ export function CouponGroups({
 export function Campaigns({
   open,
   add,
+  claims,
+  expanded,
+  setExpanded,
   notify,
   onAuthError,
 }: {
   open: (key: string) => void;
   add: (key: string) => void;
+  claims: (c: Campaign) => void;
+  expanded: string[];
+  setExpanded: (keys: string[]) => void;
   notify: (msg: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -191,6 +260,16 @@ export function Campaigns({
     };
   }, [editing, onAuthError]);
 
+  // The claims page needs the whole coupon, with its codes and branches.
+  const toClaims = async (c: ShopCoupon) => {
+    try {
+      const found = (await api.campaigns()).find((x) => x.id === c.id);
+      if (found) claims(found);
+      else notify('ไม่พบคูปองนี้แล้ว โหลดหน้านี้ใหม่');
+    } catch (e) {
+      if (!onAuthError(e)) notify((e as Error).message);
+    }
+  };
   const edit = (name: string) => {
     setEditing(name);
     window.scrollTo(0, 0);
@@ -215,7 +294,7 @@ export function Campaigns({
       <div className="head">
         <div>
           <h1>แคมเปญ</h1>
-          <p className="muted small">แคมเปญรวมคูปองจากหลายร้าน นำขึ้นหน้าแรกของลูกค้าได้ที่เมนูหน้า Homepage</p>
+          <p className="muted small">แคมเปญรวมคูปองจากหลายร้าน กดชื่อแคมเปญเพื่อดูยอดรับของแต่ละคูปอง · นำขึ้นหน้าแรกของลูกค้าได้ที่เมนูหน้า Homepage</p>
         </div>
         {infos && (
           <button className="btn" onClick={() => edit('')}>
@@ -228,7 +307,17 @@ export function Campaigns({
       ) : !infos ? (
         <p className="muted">กำลังโหลด…</p>
       ) : (
-        <CouponGroups by="series" open={open} add={add} edit={edit} empty={infos.map((s) => s.name)} onAuthError={onAuthError} />
+        <CouponGroups
+          by="series"
+          open={open}
+          add={add}
+          edit={edit}
+          empty={infos.map((s) => s.name)}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          claims={toClaims}
+          onAuthError={onAuthError}
+        />
       )}
     </main>
   );

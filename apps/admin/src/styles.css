@@ -263,3 +263,19 @@ ol.top .me { font-weight: 700; }
   .results .coupon-cell { min-width: 0; }
   .results .top-coupons :is(th, td):nth-child(2) { display: none; } /* taken: the chart has the total */
 }
+
+/* campaign list: filters */
+.campaign-filters { display: grid; gap: 12px; padding: 14px; }
+.campaign-filters .fields { display: grid; grid-template-columns: minmax(0, 1fr) 200px 240px; gap: 10px; }
+.campaign-filters select { text-overflow: ellipsis; }
+.campaign-filters select.on { border-color: var(--brand-deep); background: var(--brand-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { min-height: 36px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 99px; background: none; font: inherit; font-size: 0.88rem; color: var(--ink); cursor: pointer; }
+.chips button:hover { background: var(--bg); }
+.chips button[aria-pressed='true'] { border-color: var(--brand-deep); background: var(--brand-soft); color: var(--brand-deep); font-weight: 600; }
+.chips span { margin-left: 2px; opacity: 0.75; }
+.chips :focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .campaign-filters .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .campaign-filters input { grid-column: 1 / -1; }
+}

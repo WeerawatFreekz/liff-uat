@@ -19,6 +19,7 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { Screens } from './Screens';
+import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
 import { ImageField } from './ImageField';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
@@ -55,6 +56,7 @@ export function App() {
   const [setup, setSetup] = useState(setupToken);
   const [view, setView] = useState<View>(() => ({ name: sectionFromHash() }));
   const [visit, setVisit] = useState(0);
+  const [filters, setFilters] = useState(noFilters); // kept here, so coming back from a campaign finds the same list
   const [toast, setToast] = useState('');
 
   const notify = useCallback((msg: string) => {
@@ -114,10 +116,14 @@ export function App() {
 
   const page = { notify, onAuthError };
   const list = () => go({ name: 'campaigns' });
+  const open = (name: Section) => {
+    setFilters(noFilters);
+    go({ name });
+  };
   return (
     <Shell
       section={view.name === 'form' || view.name === 'claims' ? 'campaigns' : view.name}
-      go={(name) => go({ name })}
+      go={open}
       email={me.email}
       logout={async () => {
         await auth.logout().catch(() => undefined);
@@ -140,18 +146,19 @@ export function App() {
             create={() => go({ name: 'form' })}
             edit={(campaign) => go({ name: 'form', campaign })}
             claims={(campaign) => go({ name: 'claims', campaign })}
-            toCampaigns={list}
+            toCampaigns={() => open('campaigns')}
             toShops={() => go({ name: 'shops' })}
             toWanted={() => go({ name: 'coupons', tab: 'all' })}
             onAuthError={onAuthError}
           />
         )}
-        {view.name === 'campaigns' && <CampaignList go={go} {...page} />}
+        {view.name === 'campaigns' && <CampaignList go={go} filters={filters} setFilters={setFilters} {...page} />}
         {view.name === 'form' && (
           <CampaignForm
             campaign={view.campaign}
             onDone={(msg) => {
               notify(msg);
+              if (!view.campaign) setFilters(noFilters); // or the new one might be hidden
               list();
             }}
             onCancel={list}
@@ -172,10 +179,14 @@ export function App() {
 
 function CampaignList({
   go,
+  filters,
+  setFilters,
   notify,
   onAuthError,
 }: {
   go: (v: View) => void;
+  filters: Filters;
+  setFilters: (f: Filters) => void;
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -218,6 +229,7 @@ function CampaignList({
     }
   }
 
+  const shown = items && fits(items, filters);
   return (
     <main className="page">
       <div className="head">
@@ -234,8 +246,17 @@ function CampaignList({
           <p className="muted small">กด "สร้างแคมเปญ" เพื่อเริ่ม</p>
         </div>
       )}
+      {!!items?.length && <CampaignFilters list={items} value={filters} onChange={setFilters} />}
+      {!!items?.length && isFiltered(filters) && (
+        <div className="row small" role="status">
+          {shown?.length ? `พบ ${num(shown.length)} จาก ${num(items.length)} แคมเปญ` : 'ไม่พบแคมเปญที่ตรงกับตัวกรอง'}
+          <button className="btn ghost small" onClick={() => setFilters(noFilters)}>
+            ล้างตัวกรอง
+          </button>
+        </div>
+      )}
       <div className="list">
-        {items?.map((c) => {
+        {shown?.map((c) => {
           const pct = Math.min(100, (c.granted / c.capacity) * 100);
           return (
             <div className="item" key={c.id}>
@@ -246,7 +267,8 @@ function CampaignList({
                   <span className="title">{c.title}</span>
                 </div>
                 <p className="muted small">
-                  {c.workspaceName} · {fmt(c.opensAt)} – {fmt(c.closesAt)}
+                  {c.workspaceName}
+                  {c.category && ` · ${categoryName(c.category)}`} · {fmt(c.opensAt)} – {fmt(c.closesAt)}
                 </p>
                 <div className="row small">
                   <div className="meter">

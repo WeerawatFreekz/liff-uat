@@ -111,12 +111,15 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .countdown { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
 .long-text { white-space: pre-line; overflow-wrap: anywhere; }
 .long.cut:not(.open) .long-text { max-height: 12em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.long.brief { --over: 0px; }
+.long.brief.cut:not(.open) .long-text { max-height: 6em; }
 .long .more { display: block; width: 100%; min-height: 44px; text-align: center; color: #04713a; }
 .long .more[hidden] { display: none; }
 /* Open, the button to close it stays in reach above the menu. */
 .long.open .more { position: sticky; bottom: calc(var(--over, 70px) + max(34px, env(safe-area-inset-bottom))); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); margin-top: 8px; }
 .has-dock { --over: 144px; }
 /* On a low screen the picture gives way, so the seats left show without scrolling. */
+.hero.low { aspect-ratio: auto; height: 170px; }
 .has-dock .hero { max-height: max(160px, calc(100vh - 375px)); }
 .seats { gap: 6px; }
 .seats strong { font-size: 1.2rem; }
@@ -171,6 +174,7 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
 
 /* coupon code: QR / barcode / text */
 .code-card { text-align: center; }
+.code-card .ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
 .seg { display: inline-flex; align-self: center; background: var(--bg); border-radius: 999px; padding: 3px; gap: 2px; }
 .seg button { font: inherit; font-size: 0.9rem; border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-selected='true'] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }

@@ -104,6 +104,30 @@ func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// GET /v1/me/claims/{campaignId}/details — the coupon's text, for its page in
+// the wallet. Apart from the list: one text can be 30,000 characters.
+func (s *Server) claimDetails(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	ctx := r.Context()
+	var out struct {
+		Description string `json:"description"`
+	}
+	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT c.description FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
+			WHERE cl.user_id = $1 AND cl.campaign_id = $2 AND cl.status = 'granted'`,
+			sess.UserID, r.PathValue("campaignId")).Scan(&out.Description)
+	})
+	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบสิทธิ์นี้")
+		return
+	}
+	if err != nil {
+		s.internal(w, "claim details", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // usedAtSQL: the columns of a coupon stamped used at a branch (arg, a uuid or
 // NULL). Without one, a coupon that works in a single province is used there.
 func usedAtSQL(arg string) string {

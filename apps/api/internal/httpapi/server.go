@@ -74,6 +74,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/search/suggest", s.requireUser(s.searchSuggest))
 	mux.HandleFunc("POST /v1/search/click", s.requireUser(s.searchClick))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
+	mux.HandleFunc("GET /v1/me/claims/{campaignId}/details", s.requireUser(s.claimDetails))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
 
 	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)

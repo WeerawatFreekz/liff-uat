@@ -69,11 +69,11 @@ function render(...nodes) {
   return () => seq === viewSeq;
 }
 // longText: a text of any length. A long one shows its beginning and a button
-// for the rest.
-function longText(text, cls) {
+// for the rest. brief: a shorter beginning, where something else matters more.
+function longText(text, cls, brief = false) {
   const p = h('p', { class: `long-text ${cls}` }, text);
   const more = h('button', { class: 'link more', type: 'button', hidden: true, onclick: () => set(!box.classList.contains('open')) });
-  const box = h('div', { class: 'long' }, p, more);
+  const box = h('div', { class: brief ? 'long brief' : 'long' }, p, more);
   const set = (open) => {
     const top = box.getBoundingClientRect().top;
     box.classList.toggle('open', open);
@@ -87,7 +87,7 @@ function longText(text, cls) {
   // again when the width changes. A few lines over are not worth a button.
   const measure = () => {
     const line = parseFloat(getComputedStyle(p).lineHeight) || 22;
-    const long = p.scrollHeight > line * 11;
+    const long = p.scrollHeight > line * (brief ? 6 : 11);
     box.classList.toggle('cut', long);
     more.hidden = !long;
   };
@@ -1010,8 +1010,9 @@ function codeCard(code, display = 'all', source = 'random') {
 
 // One coupon. Ready: staff confirm with the shop's code. Used: a stamp with
 // the time it was used and a running clock, so staff can tell it from a screenshot.
-function couponView(it) {
+async function couponView(it) {
   const img = safeImage(it.imageUrl);
+  const claimed = h('p', { class: 'muted small' }, `${it.byBranch ? '' : `คิวที่ ${fmtNum(it.queueNo)} · `}รับเมื่อ ${fmtDate(it.claimedAt)}`);
   const head = [
     framed(img, 'hero'),
     h(
@@ -1020,7 +1021,7 @@ function couponView(it) {
       h('div', null, couponPill[it.state](), h('h1', { style: 'margin-top:8px' }, it.title)),
       h('p', { class: 'muted' }, it.shopName),
       usableIn(it.places),
-      h('p', { class: 'muted small' }, `${it.byBranch ? '' : `คิวที่ ${fmtNum(it.queueNo)} · `}รับเมื่อ ${fmtDate(it.claimedAt)}`),
+      claimed,
     ),
   ];
   const back = { label: '‹ สิทธิ์ของฉัน', fn: walletView };
@@ -1059,15 +1060,37 @@ function couponView(it) {
     return;
   }
 
+  // At the shop the code comes first, on the first screen; the text to read
+  // is under it.
   const open = h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, 'ให้พนักงานกดยืนยันการใช้สิทธิ์');
-  render(
+  const details = h(
+    'section',
+    { class: 'card stack' },
+    h('h2', null, 'รายละเอียด'),
+    h('div', null, h('h1', { style: 'margin:0' }, it.title), h('p', { class: 'muted' }, it.shopName)),
+    usableIn(it.places),
+    claimed,
+  );
+  const card = it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
+  card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`)));
+  const alive = render(
     topbar(back),
-    ...head,
-    h('p', { class: 'muted', style: 'text-align:center' }, `ใช้ได้ถึง ${fmtDate(it.expiresAt)}`),
-    it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : null,
+    framed(img, 'hero low'),
+    card,
+    details,
     h('p', { class: 'notice' }, 'แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน'),
     open,
   );
+  // Not in the list of coupons (it can be long). Kept for coming back here;
+  // without it the coupon still works.
+  if (it.description == null) {
+    try {
+      it.description = (await api(`/me/claims/${encodeURIComponent(it.campaignId)}/details`)).description;
+    } catch {
+      return;
+    }
+  }
+  if (alive() && it.description) details.append(longText(it.description, 'muted', true));
 }
 
 // Staff confirm on its own screen: one code, which also says where (the server

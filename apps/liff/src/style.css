@@ -233,6 +233,16 @@ div.banner { cursor: default; }
 /* the coupons behind a banner, or of a campaign */
 .list-cover .frame { width: 100%; border-radius: var(--radius); }
 
+/* near me */
+.here { display: flex; align-items: center; gap: 12px; }
+.here h2 { margin: 0; overflow-wrap: anywhere; }
+.here-icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: #04713a; font-size: 1.5rem; }
+.places { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.places > p { padding: 16px; }
+.place { font: inherit; color: inherit; text-align: left; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.place:last-child { border-bottom: 0; }
+.place .where { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+
 /* bottom navigation: LINE MINI App safe area is 34px at the bottom */
 .nav-space { height: 72px; flex: none; }
 .has-dock .nav-space { height: 152px; }
@@ -245,6 +255,7 @@ div.banner { cursor: default; }
 .claim-bar .err:not(:empty) { margin-bottom: 8px; }
 .bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
 .nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 8px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.nav-item[hidden] { display: none; }
 .nav-item.on { color: var(--brand); cursor: default; }
 .nav-icon { font-size: 1.3rem; line-height: 1; }
 /* Most popular: rank on the picture */
@@ -292,3 +303,6 @@ button.menu-row { cursor: pointer; }
 .empty-icon { font-size: 2.4rem; color: var(--muted); line-height: 1; }
 .nav-item.on .ic-patch { opacity: 0.45; }
 .gear { color: var(--ink); }
+/* near me: where a coupon is */
+.shelf-card .at { display: flex; gap: 4px; align-items: flex-start; color: var(--brand); font-weight: 600; }
+.shelf-card .at span { min-width: 0; overflow-wrap: anywhere; }

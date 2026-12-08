@@ -2,7 +2,7 @@
 // Days are Thai calendar days written "2026-12-07".
 
 export type CouponState = 'ending' | 'full' | 'few_claims' | 'few_used' | 'ok';
-export type Source = 'banner' | 'shelf' | 'search' | 'link' | '';
+export type Source = 'banner' | 'shelf' | 'search' | 'near' | 'link' | '';
 
 export interface Coupon {
   id: string;

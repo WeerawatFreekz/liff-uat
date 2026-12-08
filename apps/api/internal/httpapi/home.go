@@ -39,7 +39,8 @@ type homeCard struct {
 	Phase     string    `json:"phase"` // upcoming | open | full | closed
 	Claimed   bool      `json:"claimed"`
 	Category  string    `json:"category"`
-	ByBranch  bool      `json:"byBranch"` // seats per branch: the total says nothing to the customer
+	ByBranch  bool      `json:"byBranch"`           // seats per branch: the total says nothing to the customer
+	BranchID  string    `json:"branchId,omitempty"` // in a place's list: the branch there, chosen for them
 	shopID    string
 	series    string
 }
@@ -58,6 +59,7 @@ type homeSeries struct {
 	Name     string `json:"name"`
 	ImageURL string `json:"imageUrl"`
 	Coupons  int    `json:"coupons"`
+	Near     bool   `json:"near,omitempty"` // the "near me" campaign
 }
 
 type homeCategory struct {
@@ -85,6 +87,7 @@ type homeFeed struct {
 	Banners []homeBanner `json:"banners"`
 	Shelves []homeShelf  `json:"shelves"`
 	Now     time.Time    `json:"now"`
+	Near    *nearInfo    `json:"near"` // null: switched off, or no coupon in any place
 
 	// Open campaigns that can still be claimed, for the "For you" shelf.
 	cands []recs.Candidate
@@ -93,7 +96,9 @@ type homeFeed struct {
 	// The lists behind banners and campaign cards (homeList).
 	series      map[string][]homeCard
 	seriesInfo  map[string]seriesInfo
+	seriesNow   map[string]string // earlier name -> name
 	bannerItems map[string][]homeCard
+	places      []nearPlace
 }
 
 type homeCache struct {
@@ -145,6 +150,11 @@ var shelfQueries = map[string]string{
 	// Every campaign's coupons: those that can be claimed now first, full ones last.
 	"all_series": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.series <> ''
 		ORDER BY c.granted_count >= c.capacity, c.opens_at > now(), c.closes_at LIMIT $1`,
+	// Of shops with branches, so in places: for "near me".
+	"placed": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
+		AND EXISTS (SELECT 1 FROM branches b WHERE b.workspace_id = c.workspace_id)
+		AND NOT EXISTS (SELECT 1 FROM near_hidden n WHERE n.campaign_id = c.id)
+		ORDER BY c.opens_at > now(), c.closes_at LIMIT $1`,
 	// Candidates for "Most popular" and "For you": open or opening soon, seats left.
 	"live": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
 		ORDER BY c.closes_at LIMIT $1`,
@@ -183,7 +193,7 @@ func popularCards(live []homeCard, pop map[string]float64, limit int) []homeCard
 }
 
 // seriesCards: a card per campaign that has coupons to show. names: these,
-// in this order; none = all, the ones with most coupons first.
+// in this order; none = all, "near me" and then the ones with most coupons first.
 func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
 	if len(names) == 0 {
 		for name := range f.series {
@@ -193,9 +203,20 @@ func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
 			a, b := len(f.series[names[i]]), len(f.series[names[j]])
 			return a > b || a == b && names[i] < names[j]
 		})
+		names = append([]string{nearKey}, names...)
 	}
 	out := []homeSeries{}
 	for _, name := range names {
+		if name == nearKey {
+			if f.Near != nil && len(out) < limit {
+				img := f.Near.ImageURL
+				if img == "" {
+					img = f.places[0].cards[0].ImageURL
+				}
+				out = append(out, homeSeries{Name: f.Near.Name, ImageURL: img, Coupons: f.Near.coupons, Near: true})
+			}
+			continue
+		}
 		cards := f.series[name]
 		if len(cards) == 0 || len(out) == limit {
 			continue
@@ -227,15 +248,19 @@ func (s *Server) loadSeries(ctx context.Context, f *homeFeed) error {
 	for _, c := range all {
 		f.series[c.series] = append(f.series[c.series], c)
 	}
-	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description FROM series_info`)
+	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description, was FROM series_info`)
 	if err != nil {
 		return err
 	}
-	f.seriesInfo = map[string]seriesInfo{}
+	f.seriesInfo, f.seriesNow = map[string]seriesInfo{}, map[string]string{}
 	var name string
+	var was []string
 	var in seriesInfo
-	_, err = pgx.ForEachRow(rows, []any{&name, &in.image, &in.description}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&name, &in.image, &in.description, &was}, func() error {
 		f.seriesInfo[name] = in
+		for _, old := range was {
+			f.seriesNow[old] = name
+		}
 		return nil
 	})
 	return err
@@ -269,7 +294,11 @@ func (s *Server) loadBanners(ctx context.Context, f *homeFeed) error {
 		}
 		switch b.Target {
 		case "series":
-			if len(f.series[b.Series]) == 0 {
+			if b.Series == nearKey {
+				if f.Near == nil {
+					continue
+				}
+			} else if len(f.series[b.Series]) == 0 {
 				continue
 			}
 		case "coupons":
@@ -298,6 +327,9 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 
 	if err := s.loadSeries(ctx, feed); err != nil {
 		return nil, fmt.Errorf("campaigns: %w", err)
+	}
+	if err := s.loadNear(ctx, feed); err != nil {
+		return nil, fmt.Errorf("near: %w", err)
 	}
 	if err := s.loadBanners(ctx, feed); err != nil {
 		return nil, fmt.Errorf("banners: %w", err)
@@ -428,8 +460,8 @@ func withClaimed(cards []homeCard, claimed map[string]bool) []homeCard {
 	return out
 }
 
-// GET /v1/home/list?banner=<id> or ?series=<campaign name> — the coupons
-// behind a banner or a campaign card. Read from the cached feed, so a crowd
+// GET /v1/home/list?banner=<id>, ?series=<campaign name> or ?place=<id> — the
+// coupons behind a banner or a campaign card, or of a place. Read from the cached feed, so a crowd
 // coming from one banner does not reach Postgres.
 func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
@@ -454,8 +486,17 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 				out.Title, out.ImageURL = b.Title, b.ImageURL
 			}
 		}
+	} else if id := r.URL.Query().Get("place"); id != "" {
+		for _, p := range feed.places {
+			if p.ID == id {
+				out.Title, items = p.Name, p.cards
+			}
+		}
 	} else {
 		out.Title = r.URL.Query().Get("series")
+		if now := feed.seriesNow[out.Title]; now != "" && len(feed.series[out.Title]) == 0 {
+			out.Title = now // a link made before the campaign was renamed
+		}
 		items = feed.series[out.Title]
 		in := feed.seriesInfo[out.Title]
 		out.ImageURL, out.Description = in.image, in.description
@@ -488,7 +529,7 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copy the shelves: the cached feed is shared between requests.
-	out := homeFeed{Banners: shared.Banners, Shelves: make([]homeShelf, 0, len(shared.Shelves)), Now: time.Now()}
+	out := homeFeed{Near: shared.Near, Banners: shared.Banners, Shelves: make([]homeShelf, 0, len(shared.Shelves)), Now: time.Now()}
 	for _, sh := range shared.Shelves {
 		if sh.Kind == "for_you" {
 			ids, err := recs.ForYou(ctx, s.Redis, sess.UserID, shared.cands, claimed, sh.max)

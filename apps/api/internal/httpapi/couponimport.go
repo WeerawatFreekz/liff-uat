@@ -44,6 +44,7 @@ type importPlace struct {
 	Tags     []string `json:"tags"`
 	Lat      *float64 `json:"lat"`
 	Lng      *float64 `json:"lng"`
+	Radius   int      `json:"radius"` // metres
 }
 
 type importCoupon struct {
@@ -358,8 +359,7 @@ func importBranchID(ctx context.Context, tx pgx.Tx, ws, shopCode string, b impor
 		return "", badInput{fmt.Sprintf("ยังไม่มีสถานที่ %q ใส่ไว้ใน places พร้อมจังหวัด", b.Place)}
 	case errors.Is(err, pgx.ErrNoRows):
 		res.Creates = append(res.Creates, "สถานที่ "+p.Name)
-		err = tx.QueryRow(ctx, `INSERT INTO places (name, province, tags, lat, lng) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`,
-			p.Name, p.Province, p.Tags, p.Lat, p.Lng).Scan(&place)
+		err = tx.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&place, &p.Radius)
 	}
 	if err != nil {
 		return "", err
@@ -472,7 +472,7 @@ func (s *Server) adminImportCoupons(w http.ResponseWriter, r *http.Request) {
 	for i, raw := range f.Places {
 		var p importPlace
 		msg := strictJSON(raw, &p)
-		row := placeRow{Name: p.Name, Province: importProvince(p.Province), Tags: p.Tags, Lat: p.Lat, Lng: p.Lng}
+		row := placeRow{Name: p.Name, Province: importProvince(p.Province), Tags: p.Tags, Lat: p.Lat, Lng: p.Lng, Radius: p.Radius}
 		if msg == "" && !isProvince(row.Province) {
 			msg = fmt.Sprintf("ไม่รู้จักจังหวัด %q", p.Province)
 		}

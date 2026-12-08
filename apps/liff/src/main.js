@@ -22,8 +22,11 @@ const state = {
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
   fromSearch: false, // campaign opened from search results
-  fromList: null, // campaign opened from a list of coupons: { banner } or { series }, and source
-  source: 'link', // where the campaign on screen was opened from: banner | shelf | search | link (counted, no person)
+  fromList: null, // campaign opened from a list of coupons: { banner }, { series }, { place } or { near } (the near me page), and source
+  source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
+  start: null, // the page a link opens: { near } (?near=1) or { series } (?s=), once
+  near: false, // the "near me" campaign is on (the server says so)
+  position: null, // { lat, lng, accuracy, at }: stays in this phone, only while the app is open
   search: { q: '', category: '' }, // last search, kept while the app is open
   // The search a result was opened from (no person in it): a claim made
   // from that result is counted for the search. And the last search that
@@ -341,6 +344,22 @@ function settingsMenu() {
       h('span', { class: 'muted' }, 'จังหวัดของคุณ'),
       h('span', { class: 'value' }, `${state.user.province || 'ยังไม่ระบุ'} ›`),
     ),
+    state.near && navigator.geolocation
+      ? h(
+          'button',
+          {
+            class: 'menu-row',
+            type: 'button',
+            onclick: () => {
+              close();
+              if (nearAnswer() === '1') refuseNear();
+              else nearView();
+            },
+          },
+          h('span', { class: 'muted' }, 'คูปองใกล้ฉัน'),
+          h('span', { class: 'value' }, nearAnswer() === '1' ? 'ใช้ตำแหน่งอยู่ · แตะเพื่อปิด' : 'ปิดอยู่ · แตะเพื่อเปิด'),
+        )
+      : null,
     h(
       'button',
       {
@@ -400,7 +419,9 @@ const campaignBack = () =>
   state.fromSearch
     ? { label: '‹ ผลการค้นหา', fn: searchView }
     : state.fromList
-      ? { label: '‹ คูปองทั้งหมด', fn: () => listView(state.fromList) }
+      ? state.fromList.near
+        ? { label: '‹ ใกล้ฉัน', fn: () => nearView() }
+        : { label: '‹ คูปองทั้งหมด', fn: () => listView(state.fromList) }
       : state.fromHome
         ? { label: '‹ หน้าแรก', fn: homeView }
         : walletLink();
@@ -1166,8 +1187,12 @@ function bottomNav(active, above) {
       h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
       h('span', null, label),
     );
+  const near = item('near', icon('pin'), 'ใกล้ฉัน', () => nearView());
+  near.classList.add('nav-near');
+  near.hidden = !nearShown();
   const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), 'หน้าแรก', homeView),
     item('search', icon('search'), 'ค้นหา', searchView),
+    near,
     item('wallet', icon('ticket'), 'สิทธิ์ของฉัน', walletView),
   );
   app.classList.toggle('has-dock', !!above);
@@ -1182,7 +1207,7 @@ function bannerCarousel(banners) {
     const go = {
       coupon: () => openCampaign(b.campaignId, 'banner'),
       coupons: () => listView({ banner: b.id, source: 'banner' }),
-      series: () => listView({ series: b.series, source: 'banner' }),
+      series: () => (b.series === NEAR ? nearView() : listView({ series: b.series, source: 'banner' })),
     }[b.target];
     const slide = h(
       go ? 'button' : 'div',
@@ -1227,8 +1252,9 @@ const cardSeats = (c) => (c.byBranch ? 'เลือกสาขา' : `เห�
 
 const shelfTap = (shelf) => !isDefaultShelf(shelf.id) && homeTap('shelf', shelf.id);
 
-// homeCard: rank (1…) only on the most popular shelf.
-function homeCard(c, open, rank = 0) {
+// homeCard: rank (1…) only on the most popular shelf, where (place and
+// distance) only in "near me".
+function homeCard(c, open, rank = 0, where = '') {
   const img = safeImage(c.imageUrl);
   const badge = c.claimed
     ? h('span', { class: 'pill' }, icon('check', 'plain'), ' รับแล้ว')
@@ -1254,6 +1280,7 @@ function homeCard(c, open, rank = 0) {
       h('div', null, badge),
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
+      where ? h('div', { class: 'small at' }, icon('pin', 'plain'), h('span', null, where)) : null,
       h('div', { class: 'muted small one' }, when),
     ),
   );
@@ -1268,7 +1295,8 @@ const seriesCard = (g, shelf) =>
       type: 'button',
       onclick: () => {
         shelfTap(shelf);
-        listView({ series: g.name, source: 'shelf' });
+        if (g.near) nearView();
+        else listView({ series: g.name, source: 'shelf' });
       },
     },
     framed(g.imageUrl, 'wide', { loading: 'lazy', decoding: 'async' }),
@@ -1316,12 +1344,265 @@ function shelfBody(s) {
   );
 }
 
-// The coupons behind a banner or of a campaign: { banner: id } or
-// { series: name }, and the source the claims are counted for.
+// A coupon in the list of a place: the branch there is chosen for them (they
+// still see it, and can choose another).
+function openFrom(c, list) {
+  if (c.branchId) state.branch = c.branchId;
+  openCampaign(c.id, list.source, list);
+}
+
+// ---------------------------------------------------------------------------
+// Near me: the places the customer is in, and their coupons. The phone compares
+// its own position with the places; the position is not sent anywhere.
+// Admins see it as a campaign: banners and campaign cards lead here too. All of
+// that is gone for someone who said no to their location.
+
+// How exact the phone's position is comes with it. Up to SURE_KM it only makes
+// each place's own radius wider. Beyond, every place it may be within SLACK_KM is
+// possible, and they say which one.
+const SURE_KM = 0.3;
+const SLACK_KM = 5;
+const HERE_MAX = 5; // places shown with their coupons
+const POSITION_MS = 3 * 60 * 1000; // people walk: ask the phone again after this
+const NEAR_ON = 'nearOn'; // their answer, in this phone: '1' yes (not asked again), '0' no, none yet
+const NEAR = '@near'; // a banner's campaign
+
+function distanceKm(a, b) {
+  const rad = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+const fmtKm = (km) => (km < 0.1 ? 'ไม่เกิน 100 ม.' : km < 1 ? `${Math.round(km * 10) * 100} ม.` : `${fmtNum(km < 10 ? Math.round(km * 10) / 10 : Math.round(km))} กม.`);
+
+const whereOf = (p) => (p.km < Infinity ? `${p.name} · ${fmtKm(p.km)}` : p.name);
+
+// The phone's own timeout does not run while it asks for permission, and some
+// in-app browsers never answer at all: giveUp ends the wait in any case.
+const askPosition = (precise, giveUp) =>
+  new Promise((done, fail) => {
+    setTimeout(() => fail({ code: 3 }), giveUp);
+    navigator.geolocation.getCurrentPosition(
+      (p) => done({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: Date.now() }),
+      fail,
+      { enableHighAccuracy: precise, timeout: 6000, maximumAge: 0 },
+    );
+  });
+
+// Throws { code: 1 } when they or their phone said no.
+async function locate() {
+  try {
+    // Indoors GPS may never answer; Wi-Fi and cell towers are near enough.
+    state.position = await askPosition(true, 20000).catch((x) => (x.code === 1 ? Promise.reject(x) : askPosition(false, 7000)));
+    storeNear(true);
+  } catch (x) {
+    if (x.code === 1) storeNear(false);
+    throw x;
+  }
+}
+let nearSaid = null; // where the phone keeps nothing (private mode)
+function storeNear(on) {
+  nearSaid = on ? '1' : '0';
+  if (!on) state.position = null;
+  try {
+    localStorage.setItem(NEAR_ON, nearSaid);
+  } catch {
+    // asked again next time
+  }
+  showNear();
+}
+function nearAnswer() {
+  try {
+    return localStorage.getItem(NEAR_ON) ?? nearSaid;
+  } catch {
+    return nearSaid;
+  }
+}
+const nearShown = () => state.near && !!navigator.geolocation && nearAnswer() !== '0';
+// The menu on screen may be older than the answer (theirs or the server's).
+const showNear = () => document.querySelectorAll('.nav-near').forEach((el) => (el.hidden = !nearShown()));
+function setNear(on) {
+  state.near = !!on;
+  showNear();
+}
+function refuseNear() {
+  storeNear(false);
+  homeView();
+}
+
+// failed: what locate() just threw.
+async function nearView(failed = null) {
+  state.fromHome = false;
+  state.fromSearch = false;
+  state.fromList = null;
+  let alive = render(topbar(null), spinner(), bottomNav('near'));
+  let places;
+  let near;
+  try {
+    ({ near, places } = await api('/places'));
+    setNear(near);
+    if (!alive()) return;
+    if (state.position && Date.now() - state.position.at > POSITION_MS) state.position = null;
+    if (near && navigator.geolocation && !failed && !state.position && nearAnswer() === '1') {
+      alive = render(topbar(null), h('div', { class: 'center' }, h('div', { class: 'stack' }, h('div', { class: 'spinner', style: 'margin:0 auto' }), h('p', { class: 'muted', role: 'status' }, 'กำลังหาตำแหน่งของคุณ…'))), bottomNav('near'));
+      await locate().catch((x) => (failed = x));
+    }
+  } catch (x) {
+    return alive() && errorView(x);
+  }
+  if (!alive()) return;
+
+  const pos = state.position;
+  const far = (p) => (pos && p.lat != null ? distanceKm(pos, p) : Infinity);
+  const sorted = places.map((p) => ({ ...p, km: far(p) })).sort((a, b) => (a.km === b.km ? b.coupons - a.coupons : a.km - b.km));
+  const off = (pos?.accuracy || 0) / 1000;
+  const rough = off > SURE_KM;
+  const possible = sorted.filter((p) => p.km <= p.radius / 1000 + Math.min(off, SLACK_KM));
+  const chosen = possible.find((p) => p.id === pos?.place);
+  const ask = rough && possible.length > 1 && !chosen;
+  const choices = ask ? possible.slice(0, 3) : [];
+  let here = chosen ? [chosen] : ask ? [] : possible.slice(0, HERE_MAX);
+  // A distance from a rough position would say more than we know.
+  const at = (p) => (rough ? p.name : whereOf(p));
+  try {
+    here = await Promise.all(
+      here.map(async (p) => {
+        try {
+          const r = await api(`/home/list?${new URLSearchParams({ place: p.id })}`);
+          state.clockOffset = Date.parse(r.now) - Date.now();
+          return { ...p, items: r.items };
+        } catch (x) {
+          if (x.status === 404) return null; // the last one was just taken
+          throw x;
+        }
+      }),
+    );
+  } catch (x) {
+    return alive() && errorView(x);
+  }
+  if (!alive()) return;
+  here = here.filter(Boolean);
+
+  const find = (label, cls) => {
+    const b = h('button', {
+      class: cls,
+      type: 'button',
+      onclick: async () => {
+        busy(b, true, 'กำลังหาตำแหน่ง…');
+        const x = await locate().then(() => null, (e) => e);
+        if (alive()) nearView(x);
+      },
+    }, label);
+    return b;
+  };
+  const lost = failed && failed.code !== 1; // allowed, but the phone found nothing
+  const rest = pos || lost ? sorted.filter((p) => ![...here, ...choices].some((x) => x.id === p.id)) : [];
+  const choose = (id) => {
+    pos.place = id; // until the next position
+    nearView();
+  };
+  const placeRow = (p, go) =>
+    h(
+      'button',
+      { class: 'place', type: 'button', onclick: go },
+      h('span', { class: 'where' }, h('strong', null, p.name), h('span', { class: 'muted small' }, `${p.province} · ${fmtNum(p.coupons)} คูปอง`)),
+      h('span', { class: 'muted small' }, p.km < Infinity ? `${rough ? 'ราว ' : ''}${fmtKm(p.km)}` : '›'),
+    );
+  const home = (label) => h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, label);
+  const list = h('div', { class: 'places' });
+  const show = (q = '') => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = rest.filter((p) => words.every((w) => `${p.name} ${p.province}`.toLowerCase().includes(w)));
+    list.replaceChildren(
+      ...found.slice(0, 30).map((p) => placeRow(p, () => listView({ place: p.id, source: 'near', where: at(p) }))),
+    );
+    if (!found.length) list.append(h('p', { class: 'muted' }, 'ไม่พบสถานที่นี้'));
+  };
+  show();
+
+  let main;
+  if (!near || !navigator.geolocation)
+    main = h(
+      'div',
+      { class: 'empty' },
+      h('div', { class: 'empty-icon' }, icon('pin')),
+      h('p', null, near ? 'เครื่องนี้หาตำแหน่งไม่ได้' : 'ยังไม่มีคูปองใกล้ฉันตอนนี้'),
+      home('ดูคูปองทั้งหมด'),
+    );
+  else if (pos)
+    main = [
+      ...here.map((p) =>
+        h(
+          'section',
+          { class: 'stack' },
+          h(
+            'div',
+            { class: 'here' },
+            h('span', { class: 'here-icon' }, icon('pin')),
+            h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, `${rough ? '' : `ห่างจากคุณ ${fmtKm(p.km)} · `}${fmtNum(p.items.length)} คูปองที่ใช้ได้ที่นี่`)),
+          ),
+          h('div', { class: 'result-grid' }, p.items.map((c) => homeCard(c, () => openFrom(c, { near: true, source: 'near' }), 0, at(p)))),
+        ),
+      ),
+      ask
+        ? h(
+            'section',
+            { class: 'stack' },
+            h('div', null, h('h2', { style: 'margin:0' }, 'ตอนนี้คุณอยู่ที่ไหน'), h('p', { class: 'muted small' }, 'มือถือให้ตำแหน่งมาไม่ละเอียด แตะเลือกสถานที่ที่คุณอยู่')),
+            h('div', { class: 'places' }, choices.map((p) => placeRow(p, () => choose(p.id)))),
+          )
+        : here.length
+          ? null
+          : h('p', { class: 'notice' }, 'ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง'),
+      chosen && rough && possible.length > 1 ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => choose(null) }, 'ไม่ได้อยู่ที่นี่ เลือกใหม่')) : null,
+      failed ? h('p', { class: 'err', role: 'alert' }, 'อัปเดตตำแหน่งไม่สำเร็จ ยังใช้ตำแหน่งเดิมอยู่') : null,
+      h('div', null, find('อัปเดตตำแหน่ง', 'link')),
+    ];
+  else if (lost)
+    main = h('section', { class: 'card stack' }, h('p', { role: 'alert' }, 'หาตำแหน่งไม่สำเร็จ ลองอีกครั้ง หรือเลือกสถานที่ด้านล่าง'), find('ลองอีกครั้ง', 'btn'));
+  else if (failed)
+    main = h(
+      'section',
+      { class: 'card stack' },
+      h('p', { role: 'alert' }, 'ยังไม่ได้อนุญาตให้ใช้ตำแหน่ง เราจึงซ่อนเมนูใกล้ฉันไว้'),
+      h('p', { class: 'muted small' }, 'ถ้าอยากใช้ เปิดสิทธิ์ตำแหน่งของแอป LINE ในการตั้งค่ามือถือ แล้วกดลองอีกครั้ง หรือเปิดภายหลังได้ที่ปุ่มตั้งค่ามุมขวาบน'),
+      home('ไปหน้าแรก'),
+      find('ลองอีกครั้ง', 'link'),
+    );
+  else
+    main = h(
+      'section',
+      { class: 'card stack' },
+      h('p', null, 'ดูคูปองที่ใช้ได้ในห้าง ย่าน หรือร้านที่คุณอยู่ตอนนี้'),
+      find('ใช้ตำแหน่งของฉัน', 'btn'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: refuseNear }, 'ไม่ใช้ตำแหน่ง'),
+      h('p', { class: 'muted small' }, 'มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ ถ้าไม่ใช้ตำแหน่ง เมนูนี้จะถูกซ่อน เปิดใหม่ได้ที่ปุ่มตั้งค่า'),
+    );
+
+  alive = render(
+    topbar(null),
+    near && safeImage(near.imageUrl) ? h('div', { class: 'list-cover' }, framed(near.imageUrl, 'wide', { decoding: 'async' })) : null,
+    h('h1', { style: 'margin:0' }, near?.name ?? 'คูปองใกล้ฉัน'),
+    near?.description ? longText(near.description, '') : null,
+    ...[main].flat(),
+    rest.length
+      ? h(
+          'section',
+          { class: 'stack' },
+          h('h2', { style: 'margin:0' }, here.length || ask ? 'สถานที่อื่น' : pos ? 'สถานที่ใกล้ที่สุด' : 'เลือกสถานที่'),
+          rest.length > 10 ? h('input', { type: 'text', 'aria-label': 'ค้นหาสถานที่', placeholder: 'ชื่อสถานที่หรือจังหวัด', oninput: (e) => show(e.target.value) }) : null,
+          list,
+        )
+      : null,
+    bottomNav('near'),
+  );
+}
+
+// The coupons behind a banner, of a campaign or of a place: { banner: id },
+// { series: name } or { place: id }, and the source the claims are counted for.
 async function listView(list) {
-  const back = { label: '‹ หน้าแรก', fn: homeView };
+  const back = list.place ? { label: '‹ ใกล้ฉัน', fn: () => nearView() } : { label: '‹ หน้าแรก', fn: homeView };
   const alive = render(topbar(back), spinner(), bottomNav(null));
-  const params = new URLSearchParams(list.banner ? { banner: list.banner } : { series: list.series });
+  const params = new URLSearchParams(list.banner ? { banner: list.banner } : list.place ? { place: list.place } : { series: list.series });
   let r;
   try {
     r = await api(`/home/list?${params}`);
@@ -1354,7 +1635,7 @@ async function listView(list) {
       h('p', { class: 'muted small' }, `${fmtNum(r.items.length)} คูปอง`),
     ),
     r.description ? longText(r.description, '') : null,
-    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openCampaign(c.id, list.source, list)))),
+    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openFrom(c, list), 0, list.where))),
     bottomNav(null),
   );
 }
@@ -1371,6 +1652,12 @@ async function homeView() {
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(feed.now) - Date.now();
+  setNear(feed.near);
+  if (!nearShown()) {
+    feed.banners = feed.banners.filter((b) => b.target !== 'series' || b.series !== NEAR);
+    for (const s of feed.shelves) if (s.kind === 'series_cards') s.series = s.series.filter((g) => !g.near);
+    feed.shelves = feed.shelves.filter((s) => s.kind !== 'series_cards' || s.series.length);
+  }
 
   const shelves = feed.shelves.map((s) => {
     const el = h(
@@ -1697,6 +1984,10 @@ function searchView() {
 function route() {
   if (!state.user.phoneVerified) return phoneView();
   if (state.campaignId) return campaignView();
+  const to = state.start;
+  state.start = null;
+  if (to?.near) return nearView();
+  if (to?.series) return listView({ series: to.series, source: 'link' });
   return homeView();
 }
 
@@ -1711,10 +2002,15 @@ async function boot() {
         return;
       }
     }
-    state.campaignId = new URLSearchParams(location.search).get('c');
+    const link = new URLSearchParams(location.search);
+    state.campaignId = link.get('c');
+    state.start = { near: link.has('near'), series: link.get('s') };
     state.linkCampaign = state.campaignId;
     await login();
-    api('/app/open', { method: 'POST' }).catch(() => {}); // counted per hour, for the dashboard
+    // Counted per hour, for the dashboard.
+    api('/app/open', { method: 'POST' })
+      .then((r) => setNear(r.near))
+      .catch(() => {});
     // Bot check: solved in the background while the person reads the page.
     startHuman(state.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
     route();

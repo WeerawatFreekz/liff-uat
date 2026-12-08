@@ -75,7 +75,7 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
       <div className="head">
         <div>
           <h2>สถานที่</h2>
-          <p className="muted small">ใช้ร่วมกันได้ทุกร้าน ชื่อ จังหวัด และ tag ใช้จัดกลุ่มลูกค้าตามที่ที่เขารับหรือใช้คูปอง</p>
+          <p className="muted small">ห้าง ย่าน หรือร้านเดี่ยวนอกห้างก็ได้ ใช้ร่วมกันได้ทุกร้าน ชื่อ จังหวัด และ tag ใช้จัดกลุ่มลูกค้าตามที่ที่เขารับหรือใช้คูปอง</p>
         </div>
         {editing !== '' && (
           <button className="btn small" onClick={() => setEditing('')}>
@@ -98,7 +98,7 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
               <div className="grow">
                 <strong>{p.name}</strong>
                 <p className="muted small">
-                  {[p.province, ...p.tags].join(', ')} · {num(count(p.id))} สาขา{p.lat == null && ' · ยังไม่มีพิกัด'}
+                  {[p.province, ...p.tags].join(', ')} · {num(count(p.id))} สาขา{p.lat == null ? ' · ยังไม่มีพิกัด ไม่ขึ้นตามตำแหน่งใน "ใกล้ฉัน"' : ` · ระยะ ${metres(p.radius)}`}
                 </p>
               </div>
               <button className="btn ghost small" aria-label={`แก้ไข ${p.name}`} onClick={() => setEditing(p.id)}>
@@ -121,6 +121,13 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
     </section>
   );
 }
+
+const metres = (m: number) => (m < 1000 ? `${num(m)} ม.` : `${num(m / 1000)} กม.`);
+const radii: [number, string][] = [
+  [1000, 'ห้างใหญ่'],
+  [500, 'ย่าน / ถนน / ตลาด'],
+  [200, 'ร้านค้า / Store นอกห้าง'],
+];
 
 // "13.766, 100.642", as Google Maps copies it. undefined = cannot be read.
 export function parsePosition(s: string): { lat: number | null; lng: number | null } | undefined {
@@ -183,12 +190,16 @@ interface PlaceDraft {
   province: string;
   tags: string;
   position: string;
+  radius: string;
+  custom: boolean; // the radius is typed, not one of radii
 }
 const placeDraft = (p?: Place): PlaceDraft => ({
   name: p?.name ?? '',
   province: p?.province ?? '',
   tags: p?.tags.join(', ') ?? '',
   position: p?.lat != null ? `${p.lat}, ${p.lng}` : '',
+  radius: String(p?.radius ?? 1000),
+  custom: !!p && !radii.some(([m]) => m === p.radius),
 });
 
 // What to save, or what is wrong.
@@ -197,17 +208,19 @@ function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
   if (!d.name.trim()) return 'กรุณาใส่ชื่อสถานที่';
   if (!d.province) return 'กรุณาเลือกจังหวัด';
   if (!at) return 'พิกัดต้องเป็นตัวเลขสองตัวคั่นด้วยจุลภาค เช่น 13.766, 100.642';
-  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at };
+  const radius = Number(d.radius);
+  if (!(Number.isInteger(radius) && radius >= 50 && radius <= 5000)) return 'ระยะต้องเป็นตัวเลข 50–5,000 เมตร';
+  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius };
 }
 
 function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChange: (d: PlaceDraft) => void; autoFocus?: boolean }) {
   const regions = useRegions();
-  const set = (k: keyof PlaceDraft) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const set = (k: Exclude<keyof PlaceDraft, 'custom'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   return (
     <div className="grid2">
       <label className="field">
         ชื่อสถานที่
-        <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เดอะมอลล์บางกะปิ" autoFocus={autoFocus} />
+        <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง" autoFocus={autoFocus} />
       </label>
       <label className="field">
         จังหวัด
@@ -225,10 +238,34 @@ function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChan
       </label>
       <label className="field">
         <span>
-          พิกัด <span className="hint">ไม่บังคับ คัดลอกจาก Google Maps</span>
+          พิกัด <span className="hint">คัดลอกจาก Google Maps · ไม่ใส่ = ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอสถานที่นี้ตามตำแหน่ง</span>
         </span>
         <input value={value.position} onChange={set('position')} placeholder="13.766, 100.642" />
       </label>
+      <label className="field">
+        <span>
+          ระยะรอบพิกัด <span className="hint">ลูกค้าในระยะนี้นับว่าอยู่ที่นี่ · สถานที่ที่อยู่ติดกันควรตั้งให้แคบ</span>
+        </span>
+        <select
+          value={value.custom ? '' : value.radius}
+          onChange={(e) => onChange({ ...value, custom: !e.target.value, radius: e.target.value || value.radius })}
+        >
+          {radii.map(([m, label]) => (
+            <option key={m} value={m}>
+              {label} ({metres(m)})
+            </option>
+          ))}
+          <option value="">กำหนดเอง</option>
+        </select>
+      </label>
+      {value.custom && (
+        <label className="field">
+          <span>
+            ระยะ (เมตร) <span className="hint">50–5,000</span>
+          </span>
+          <input type="number" min={50} max={5000} step={10} value={value.radius} onChange={set('radius')} />
+        </label>
+      )}
     </div>
   );
 }

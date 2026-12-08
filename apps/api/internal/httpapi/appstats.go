@@ -56,7 +56,7 @@ func (s *Server) count(kind, campaign, source string) {
 // LIFF app says. Anything else is "not known".
 func claimSource(r *http.Request) string {
 	switch from := r.URL.Query().Get("from"); from {
-	case "banner", "shelf", "search", "link":
+	case "banner", "shelf", "search", "link", "near":
 		return from
 	}
 	return ""
@@ -122,5 +122,8 @@ func (s *Server) appOpen(w http.ResponseWriter, r *http.Request) {
 	if ok, err := s.Redis.SetNX(r.Context(), "ao:"+sess.UserID, "1", time.Minute).Result(); err == nil && ok {
 		s.count("open", noCampaign, "")
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	// Whether the menu has "near me": the app may start on a coupon, without
+	// reading the Homepage.
+	feed, err := s.loadHomeFeed(r.Context())
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "near": err == nil && feed.Near != nil})
 }

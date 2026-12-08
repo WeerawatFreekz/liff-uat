@@ -29,6 +29,7 @@ type placeRow struct {
 	Tags     []string `json:"tags"` // besides the name and the province
 	Lat      *float64 `json:"lat"`
 	Lng      *float64 `json:"lng"`
+	Radius   int      `json:"radius"` // metres around it that count as being there; 0 in a request = not given
 }
 
 type branchRow struct {
@@ -67,6 +68,9 @@ const (
 	maxPlaceTags = 15
 )
 
+const insertPlace = `INSERT INTO places (name, province, tags, lat, lng, radius_m)
+	VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6::int, 0), 1000)) RETURNING id::text, radius_m`
+
 func cleanPlace(p *placeRow) string {
 	p.Name = strings.Join(strings.Fields(p.Name), " ")
 	if n := utf8.RuneCountInString(p.Name); n == 0 || n > maxPlaceName {
@@ -93,6 +97,9 @@ func cleanPlace(p *placeRow) string {
 	if (p.Lat == nil) != (p.Lng == nil) || p.Lat != nil && (*p.Lat < -90 || *p.Lat > 90 || *p.Lng < -180 || *p.Lng > 180) {
 		return "พิกัดไม่ถูกต้อง"
 	}
+	if p.Radius != 0 && (p.Radius < 50 || p.Radius > 5000) {
+		return "ระยะของสถานที่ต้องอยู่ระหว่าง 50–5,000 เมตร"
+	}
 	return ""
 }
 
@@ -113,11 +120,11 @@ func (s *Server) adminBranches(w http.ResponseWriter, r *http.Request) {
 		Branches []branchRow `json:"branches"`
 		Tags     []tagPeople `json:"tags"`
 	}
-	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng FROM places ORDER BY name`)
+	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng, radius_m FROM places ORDER BY name`)
 	if err == nil {
 		out.Places, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeRow, error) {
 			var p placeRow
-			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng)
+			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius)
 			return p, err
 		})
 	}
@@ -156,11 +163,11 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	p.ID = r.PathValue("id")
 	var err error
 	if p.ID == "" {
-		err = s.DB.QueryRow(ctx, `INSERT INTO places (name, province, tags, lat, lng) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`,
-			p.Name, p.Province, p.Tags, p.Lat, p.Lng).Scan(&p.ID)
+		err = s.DB.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&p.ID, &p.Radius)
 	} else {
-		err = s.DB.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6 WHERE id = $1 RETURNING id::text`,
-			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng).Scan(&p.ID)
+		err = s.DB.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6,
+			radius_m = COALESCE(NULLIF($7::int, 0), radius_m) WHERE id = $1 RETURNING id::text, radius_m`,
+			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius).Scan(&p.ID, &p.Radius)
 		if err == nil {
 			err = s.placeMoved(ctx, p.ID)
 		}
@@ -173,6 +180,7 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.internal(w, "save place", err)
 	default:
+		s.home.forget()
 		s.auditAs(r, "place_save", p.ID, map[string]any{"name": p.Name})
 		writeJSON(w, http.StatusOK, p)
 	}

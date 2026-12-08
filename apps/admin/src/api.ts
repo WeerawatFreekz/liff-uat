@@ -173,6 +173,12 @@ export interface SeriesInfo {
   imageUrl: string;
   description: string;
 }
+// The "near me" campaign: its coupons come from the shops' branches.
+export interface NearCampaign extends SeriesInfo {
+  active: boolean;
+  coupons: { id: string; places: string[]; hidden: boolean }[]; // those with a place
+}
+export const NEAR = '@near'; // stands for it where a campaign's name is kept
 export interface HomeShelf extends HomeItem {
   kind: ShelfKind;
   maxItems: number;
@@ -366,6 +372,7 @@ export interface Place {
   tags: string[]; // besides the name and the province
   lat: number | null;
   lng: number | null;
+  radius: number; // metres around it that count as being there
 }
 export interface Branch {
   id: string;
@@ -495,6 +502,8 @@ export const api = {
   // was '' = a new campaign
   saveSeries: (was: string, body: SeriesInfo & { add: string[]; remove: string[] }) =>
     call<{ ok: boolean }>(was ? 'PUT' : 'POST', '/series', { ...body, was }),
+  near: () => call<NearCampaign>('GET', '/near'),
+  saveNear: (body: SeriesInfo & { active: boolean; hide: string[]; show: string[] }) => call<{ ok: boolean }>('PUT', '/near', body),
   deleteSeries: (name: string) => call<{ ok: boolean }>('DELETE', `/series?name=${encodeURIComponent(name)}`),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
@@ -512,8 +521,11 @@ export const api = {
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID ?? '';
 
-export function campaignLink(id: string): string {
-  if (LIFF_ID) return `https://miniapp.line.me/${LIFF_ID}?c=${id}`;
+function appLink(query: string): string {
+  if (LIFF_ID) return `https://miniapp.line.me/${LIFF_ID}?${query}`;
   // Local / no LIFF ID: open the LIFF site directly (admin.x -> liff.x).
-  return `${location.origin.replace('//admin', '//liff').replace(':5174', ':5173')}/?c=${id}`;
+  return `${location.origin.replace('//admin', '//liff').replace(':5174', ':5173')}/?${query}`;
 }
+export const campaignLink = (id: string) => appLink(`c=${id}`);
+/** Straight to a campaign's page, or to "near me": for a rich menu or a message. */
+export const seriesLink = (name: string) => appLink(name === NEAR ? 'near=1' : `s=${encodeURIComponent(name)}`);

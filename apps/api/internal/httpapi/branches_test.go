@@ -61,4 +61,9 @@ func TestCleanPlace(t *testing.T) {
 	if cleanPlace(&placeRow{Name: "x", Province: "ตาก", Lat: &x}) == "" {
 		t.Error("took half a position")
 	}
+	for r, ok := range map[int]bool{0: true, 50: true, 5000: true, 49: false, 5001: false, -1: false} {
+		if msg := cleanPlace(&placeRow{Name: "x", Province: "ตาก", Radius: r}); (msg == "") != ok {
+			t.Errorf("radius %d: %q", r, msg)
+		}
+	}
 }

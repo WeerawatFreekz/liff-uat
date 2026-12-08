@@ -23,7 +23,7 @@ import { Account, Users } from './Users';
 import { exportCoupons, ImportCoupons } from './Import';
 import { CampaignFilters, categoryName, fits, isFiltered, noFilters, type Filters } from './CampaignFilters';
 import { ShopCoupons } from './ShopCoupons';
-import { Campaigns } from './CouponGroups';
+import { Campaigns, copyLink } from './CouponGroups';
 import { ProvincesField } from './Places';
 import {
   BranchesField,
@@ -274,13 +274,7 @@ function CampaignList({
   }
 
   async function copy(c: Campaign) {
-    const link = campaignLink(c.id);
-    try {
-      await navigator.clipboard.writeText(link);
-      notify('คัดลอกลิงก์แล้ว');
-    } catch {
-      window.prompt('คัดลอกลิงก์นี้', link);
-    }
+    await copyLink(campaignLink(c.id), notify);
   }
 
   const shown = items && fits(items, filters);

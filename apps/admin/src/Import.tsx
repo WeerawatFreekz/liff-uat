@@ -28,7 +28,7 @@ export async function exportCoupons(list: Campaign[]) {
   save(`coupons-${thai(new Date().toISOString()).slice(0, 10)}.json`, {
     format: 'liff-coupons',
     version: 1,
-    places: places.filter((p) => at.has(p.id)).map(({ name, province, tags, lat, lng }) => ({ name, province, tags, lat, lng })),
+    places: places.filter((p) => at.has(p.id)).map(({ name, province, tags, lat, lng, radius }) => ({ name, province, tags, lat, lng, radius })),
     coupons: list.map((c) => ({
       shop: { slug: slug.get(c.workspaceId) ?? '', name: c.workspaceName },
       title: c.title,

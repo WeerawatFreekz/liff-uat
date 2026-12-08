@@ -101,11 +101,26 @@ func TestSeriesCards(t *testing.T) {
 		seriesInfo: map[string]seriesInfo{"b": {image: "own.png"}},
 	}
 	all := f.seriesCards(nil, 2)
-	if len(all) != 2 || all[0] != (homeSeries{"b", "own.png", 3}) || all[1] != (homeSeries{"a", "coupon.png", 2}) {
+	if len(all) != 2 || all[0] != (homeSeries{Name: "b", ImageURL: "own.png", Coupons: 3}) || all[1] != (homeSeries{Name: "a", ImageURL: "coupon.png", Coupons: 2}) {
 		t.Errorf("all: %+v", all)
 	}
 	picked := f.seriesCards([]string{"c", "gone", "a"}, 12)
 	if len(picked) != 2 || picked[0].Name != "c" || picked[1].Name != "a" {
 		t.Errorf("picked: %+v", picked)
+	}
+
+	// "Near me" comes first among all, where it is put among picked ones, and
+	// not at all while it is off (above).
+	f.Near = &nearInfo{Name: "ใกล้ฉัน", coupons: 4}
+	f.places = []nearPlace{{cards: []homeCard{{ImageURL: "near.png"}}}}
+	near := homeSeries{Name: "ใกล้ฉัน", ImageURL: "near.png", Coupons: 4, Near: true}
+	if all := f.seriesCards(nil, 2); len(all) != 2 || all[0] != near || all[1].Name != "b" {
+		t.Errorf("all with near: %+v", all)
+	}
+	if picked := f.seriesCards([]string{"c", nearKey}, 12); len(picked) != 2 || picked[1] != near {
+		t.Errorf("picked with near: %+v", picked)
+	}
+	if _, ok := cleanSeries(nearKey); ok {
+		t.Error("a campaign may not be called " + nearKey)
 	}
 }

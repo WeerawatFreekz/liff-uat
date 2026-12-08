@@ -1,6 +1,6 @@
 // Every shop's coupons added up by category or by campaign (series in the code).
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { api, categories, type Campaign, type SeriesInfo, type ShopCoupon } from './api';
+import { api, categories, NEAR, seriesLink, type Campaign, type NearCampaign, type SeriesInfo, type ShopCoupon } from './api';
 import { ImageField } from './ImageField';
 
 export type GroupBy = 'category' | 'series';
@@ -18,6 +18,15 @@ const nameOf = (by: GroupBy, key: string) =>
       ? (categories.find(([id]) => id === key)?.[1] ?? key)
       : key;
 export const inGroup = (c: ShopCoupon, by: GroupBy, key: string) => !key || keyOf(c, by) === key;
+
+export async function copyLink(link: string, notify: (msg: string) => void) {
+  try {
+    await navigator.clipboard.writeText(link);
+    notify('คัดลอกลิงก์แล้ว');
+  } catch {
+    window.prompt('คัดลอกลิงก์นี้', link);
+  }
+}
 
 export function useAllCoupons(onAuthError: (e: unknown) => boolean) {
   const [data, setData] = useState<{ soonDays: number; coupons: ShopCoupon[] } | null>(null);
@@ -68,6 +77,8 @@ export function CouponGroups({
   add,
   edit,
   empty,
+  near,
+  copy,
   expanded,
   setExpanded,
   claims,
@@ -78,6 +89,8 @@ export function CouponGroups({
   add?: (key: string) => void; // a new coupon in the group
   edit?: (key: string) => void; // the campaign itself
   empty?: string[]; // listed even without coupons
+  near?: NearCampaign; // listed first
+  copy?: (key: string) => void; // the campaign's link
   expanded?: string[]; // groups whose coupons are listed under them
   setExpanded?: (keys: string[]) => void; // without it groups do not expand
   claims?: (c: ShopCoupon) => void; // who took the coupon
@@ -86,7 +99,10 @@ export function CouponGroups({
   const { data, err } = useAllCoupons(onAuthError);
   if (err) return <p className="err">{err}</p>;
   if (!data) return <p className="muted">กำลังโหลด…</p>;
-  const rows = groups(data.coupons, by, empty).map((g) => {
+  const nearIds = new Set(near?.coupons.filter((c) => !c.hidden).map((c) => c.id));
+  const all = groups(data.coupons, by, empty);
+  if (near) all.unshift({ key: NEAR, name: near.name, coupons: data.coupons.filter((c) => nearIds.has(c.id)) });
+  const rows = all.map((g) => {
     const sum = (k: 'taken' | 'capacity' | 'used' | 'waiting' | 'soon') => g.coupons.reduce((a, c) => a + c[k], 0);
     return {
       ...g,
@@ -140,6 +156,7 @@ export function CouponGroups({
                           <strong className={setExpanded && 'no-expand'}>{g.name}</strong>
                         )}
                         <p className={`muted small ${setExpanded ? 'no-expand' : ''}`}>
+                          {g.key === NEAR && (near!.active ? 'ตามตำแหน่งลูกค้า · ' : 'ปิดอยู่ ลูกค้าไม่เห็น · ')}
                           {num(g.shops)} ร้าน
                           {setExpanded &&
                             g.coupons.length > 0 &&
@@ -165,12 +182,17 @@ export function CouponGroups({
                               แก้ไข
                             </button>
                           )}
-                          {add && g.key !== NONE && (
+                          {copy && g.key !== NONE && (
+                            <button className="btn ghost small" aria-label={`คัดลอกลิงก์ ${g.name}`} onClick={() => copy(g.key)}>
+                              คัดลอกลิงก์
+                            </button>
+                          )}
+                          {add && g.key !== NONE && g.key !== NEAR && (
                             <button className="btn ghost small" aria-label={`เพิ่มคูปองใน ${g.name}`} onClick={() => add(g.key)}>
                               + เพิ่มคูปอง
                             </button>
                           )}
-                          {g.coupons.length > 0 && (
+                          {g.coupons.length > 0 && g.key !== NEAR && (
                             <button className="btn ghost small" onClick={() => open(g.key)}>
                               ดูคูปอง
                             </button>
@@ -247,12 +269,17 @@ export function Campaigns({
 }) {
   const [editing, setEditing] = useState<string | null>(null); // '' = a new one
   const [infos, setInfos] = useState<SeriesInfo[] | null>(null);
+  const [near, setNear] = useState<NearCampaign | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
     if (editing !== null) return;
     let on = true;
-    api.series().then(
-      (list) => on && setInfos(list),
+    Promise.all([api.series(), api.near()]).then(
+      ([list, n]) => {
+        if (!on) return;
+        setInfos(list);
+        setNear(n);
+      },
       (e: Error) => on && !onAuthError(e) && setErr(e.message),
     );
     return () => {
@@ -274,17 +301,20 @@ export function Campaigns({
     setEditing(name);
     window.scrollTo(0, 0);
   };
+  const done = (msg: string) => {
+    notify(msg);
+    setInfos(null);
+    setEditing(null);
+    window.scrollTo(0, 0);
+  };
+  if (editing === NEAR && near)
+    return <NearEditor near={near} onDone={done} onCancel={() => setEditing(null)} notify={notify} onAuthError={onAuthError} />;
   if (editing !== null)
     return (
       <CampaignEditor
         was={editing}
         info={infos?.find((s) => s.name === editing)}
-        onDone={(msg) => {
-          notify(msg);
-          setInfos(null);
-          setEditing(null);
-          window.scrollTo(0, 0);
-        }}
+        onDone={done}
         onCancel={() => setEditing(null)}
         onAuthError={onAuthError}
       />
@@ -294,7 +324,7 @@ export function Campaigns({
       <div className="head">
         <div>
           <h1>แคมเปญ</h1>
-          <p className="muted small">แคมเปญรวมคูปองจากหลายร้าน กดชื่อแคมเปญเพื่อดูยอดรับของแต่ละคูปอง · นำขึ้นหน้าแรกของลูกค้าได้ที่เมนูหน้า Homepage</p>
+          <p className="muted small">แคมเปญรวมคูปองจากหลายร้าน กดชื่อแคมเปญเพื่อดูยอดรับของแต่ละคูปอง · นำขึ้นหน้าแรกของลูกค้าได้ที่เมนูหน้า Homepage หรือคัดลอกลิงก์ไปใส่ใน Rich menu และข้อความ LINE</p>
         </div>
         {infos && (
           <button className="btn" onClick={() => edit('')}>
@@ -304,7 +334,7 @@ export function Campaigns({
       </div>
       {err ? (
         <p className="err">{err}</p>
-      ) : !infos ? (
+      ) : !infos || !near ? (
         <p className="muted">กำลังโหลด…</p>
       ) : (
         <CouponGroups
@@ -313,6 +343,8 @@ export function Campaigns({
           add={add}
           edit={edit}
           empty={infos.map((s) => s.name)}
+          near={near}
+          copy={(key) => copyLink(seriesLink(key), notify)}
           expanded={expanded}
           setExpanded={setExpanded}
           claims={toClaims}
@@ -475,6 +507,161 @@ function CampaignEditor({
           )}
           <button className="btn" disabled={busy || !coupons}>
             {busy ? 'กำลังบันทึก…' : was ? 'บันทึก' : 'สร้างแคมเปญ'}
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
+/** "Near me": coupons come in by their shops' branches; some can be left out. */
+function NearEditor({
+  near,
+  onDone,
+  onCancel,
+  notify,
+  onAuthError,
+}: {
+  near: NearCampaign;
+  onDone: (msg: string) => void;
+  onCancel: () => void;
+  notify: (msg: string) => void;
+  onAuthError: (e: unknown) => boolean;
+}) {
+  const [active, setActive] = useState(near.active);
+  const [name, setName] = useState(near.name);
+  const [imageUrl, setImageUrl] = useState(near.imageUrl);
+  const [description, setDescription] = useState(near.description);
+  const [changed, setChanged] = useState<Record<string, boolean>>({}); // ticked or unticked here
+  const [coupons, setCoupons] = useState<Campaign[] | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let on = true;
+    api.campaigns().then(
+      (list) => on && setCoupons(list),
+      (e: Error) => on && !onAuthError(e) && setErr(e.message),
+    );
+    return () => {
+      on = false;
+    };
+  }, [onAuthError]);
+
+  const list = useMemo(() => {
+    const byId = new Map((coupons ?? []).map((c) => [c.id, c]));
+    return near.coupons
+      .flatMap((n) => {
+        const c = byId.get(n.id);
+        return c ? [{ ...n, c }] : [];
+      })
+      .sort((a, b) => a.c.workspaceName.localeCompare(b.c.workspaceName, 'th') || a.c.title.localeCompare(b.c.title, 'th'));
+  }, [coupons, near]);
+  const ticked = (n: { id: string; hidden: boolean }) => changed[n.id] ?? !n.hidden;
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = list.filter(({ c, places }) => {
+    const all = `${c.title} ${c.workspaceName} ${c.series} ${places.join(' ')}`.toLowerCase();
+    return words.every((w) => all.includes(w));
+  });
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return setErr('กรุณาใส่ชื่อแคมเปญ');
+    setBusy(true);
+    setErr('');
+    try {
+      await api.saveNear({
+        name: name.trim(),
+        imageUrl: imageUrl.trim(),
+        description,
+        active,
+        hide: list.filter((n) => !ticked(n) && !n.hidden).map((n) => n.id),
+        show: list.filter((n) => ticked(n) && n.hidden).map((n) => n.id),
+      });
+      onDone('บันทึกแคมเปญแล้ว');
+    } catch (x) {
+      if (!onAuthError(x)) setErr((x as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <div className="head">
+        <div>
+          <h1>แก้ไขคูปองใกล้ฉัน</h1>
+          <p className="muted small">ลูกค้าเปิดตำแหน่งแล้วเห็นคูปองของห้าง ย่าน หรือร้านที่อยู่ตอนนั้น ตั้งพิกัดและระยะของแต่ละที่ได้ที่เมนูร้านค้า / สาขา คนที่ไม่ยินยอมจะไม่เห็นเมนู แบนเนอร์ และการ์ดของแคมเปญนี้</p>
+        </div>
+        <button className="btn ghost" onClick={onCancel}>
+          ยกเลิก
+        </button>
+      </div>
+      <form className="card form" onSubmit={save}>
+        <label className="check-line">
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+          <span>
+            เปิดใช้งาน
+            <span className="hint">ปิดแล้ว ปุ่ม "ใกล้ฉัน" ในเมนูล่าง แบนเนอร์ และการ์ดที่มาที่นี่จะหายไปทุกคน</span>
+          </span>
+        </label>
+        <label className="field">
+          ชื่อแคมเปญ <span className="hint">ลูกค้าเห็นบนการ์ดและหัวหน้าจอ</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        </label>
+        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ" wide />
+        <label className="field">
+          รายละเอียด <span className="hint">แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
+          <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <div className="field">
+          ลิงก์เข้าหน้านี้โดยตรง <span className="hint">ใส่ใน Rich menu หรือข้อความ LINE</span>
+          <div className="row">
+            <input className="grow" aria-label="ลิงก์" readOnly value={seriesLink(NEAR)} onFocus={(e) => e.target.select()} />
+            <button type="button" className="btn ghost" onClick={() => copyLink(seriesLink(NEAR), notify)}>
+              คัดลอก
+            </button>
+          </div>
+        </div>
+        <fieldset className="codes">
+          <legend>คูปองที่แสดง ({num(list.filter(ticked).length)})</legend>
+          {!coupons ? (
+            <p className="muted small">กำลังโหลด…</p>
+          ) : (
+            <>
+              <input
+                type="search"
+                aria-label="ค้นหาคูปอง"
+                placeholder="ค้นหาชื่อคูปอง ร้าน หรือสถานที่"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+              />
+              <div className="tick-list">
+                {shown.map((n) => (
+                  <label key={n.id} className="check-line">
+                    <input type="checkbox" checked={ticked(n)} onChange={(e) => setChanged({ ...changed, [n.id]: e.target.checked })} />
+                    <span>
+                      {n.c.title}
+                      <span className="hint">
+                        {n.c.workspaceName} · {phaseName[n.c.phase]} · {n.places.join(', ')}
+                        {!n.c.showOnHome && ' · ปิดแสดงในหน้า Homepage ลูกค้าจะไม่เห็น'}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+                {shown.length === 0 && <p className="muted small">{list.length ? 'ไม่พบคูปองที่ค้นหา' : 'ยังไม่มีร้านที่มีทั้งสาขาและคูปอง'}</p>}
+              </div>
+              <p className="muted small">
+                คูปองเข้ามาเองตามสาขาของร้าน คูปองที่ไม่ได้เลือกสาขาถือว่าใช้ได้ทุกสาขา เอาติ๊กออกเพื่อไม่แสดง · ร้านที่ยังไม่มีสาขาจะไม่ขึ้น เพิ่มสาขาได้ในฟอร์มคูปอง ·
+                คูปองยังอยู่ในแคมเปญเดิมของมันด้วย
+              </p>
+            </>
+          )}
+        </fieldset>
+        {err && <p className="err">{err}</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn" disabled={busy || !coupons}>
+            {busy ? 'กำลังบันทึก…' : 'บันทึก'}
           </button>
         </div>
       </form>

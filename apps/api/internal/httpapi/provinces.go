@@ -60,9 +60,11 @@ func cleanProvinces(in []string) (out []string, ok bool) {
 
 const maxSeries = 60
 
+// cleanSeries: a campaign's name as it is kept. nearKey is not one, only
+// banners and shelves may name it.
 func cleanSeries(s string) (string, bool) {
 	s = strings.Join(strings.Fields(s), " ")
-	return s, utf8.RuneCountInString(s) <= maxSeries
+	return s, utf8.RuneCountInString(s) <= maxSeries && s != nearKey
 }
 
 const (

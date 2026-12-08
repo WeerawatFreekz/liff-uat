@@ -39,7 +39,7 @@ func TestThaiDay(t *testing.T) {
 }
 
 func TestClaimSource(t *testing.T) {
-	for in, want := range map[string]string{"banner": "banner", "link": "link", "": "", "x'; --": ""} {
+	for in, want := range map[string]string{"banner": "banner", "link": "link", "near": "near", "": "", "x'; --": ""} {
 		r := httptest.NewRequest("GET", "/", nil)
 		q := r.URL.Query()
 		q.Set("from", in)

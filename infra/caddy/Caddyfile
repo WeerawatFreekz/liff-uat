@@ -15,25 +15,26 @@
 	}
 }
 
+# {args[0]}: who may ask for the visitor's location.
 (security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(self), geolocation=(), microphone=()"
+		Permissions-Policy "camera=(self), geolocation={args[0]}, microphone=()"
 		-Server
 	}
 	encode zstd gzip
 }
 
 {$SITE_SCHEME:}{$API_DOMAIN} {
-	import security_headers
+	import security_headers ()
 	header X-Frame-Options "DENY"
 	reverse_proxy api:8080
 }
 
 {$SITE_SCHEME:}{$ADMIN_DOMAIN} {
-	import security_headers
+	import security_headers ()
 	header {
 		X-Frame-Options "DENY"
 		Content-Security-Policy "default-src 'self'; img-src 'self' data: {$IMG_SRC:https:}; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -50,7 +51,7 @@
 # img-src: LINE profile pictures (profile.line-scdn.net) and our picture domain.
 # Test the CSP in the LINE app before going live; loosen only what breaks.
 {$SITE_SCHEME:}{$LIFF_DOMAIN} {
-	import security_headers
+	import security_headers (self) # "near me"
 	# challenges.cloudflare.com: the Turnstile bot check (script + its iframe).
 	header Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data: https://*.line-scdn.net {$IMG_SRC:https:}; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.line.me https://*.line-scdn.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 	handle /v1/* {

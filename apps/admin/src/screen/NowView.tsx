@@ -23,6 +23,7 @@ export const sourceName: Record<Source, string> = {
   banner: 'แบนเนอร์หน้าแรก',
   shelf: 'ชั้นวางหน้าแรก',
   search: 'ค้นหา',
+  near: 'ใกล้ฉัน',
   link: 'ลิงก์ใน LINE',
   '': 'ไม่ทราบที่มา',
 };

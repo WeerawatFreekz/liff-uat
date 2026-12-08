@@ -155,6 +155,7 @@ func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		if rename {
 			for _, q := range []string{
+				`UPDATE series_info SET was = array_append(COALESCE((SELECT o.was FROM series_info o WHERE o.name = $1), '{}'), $1) WHERE name = $2`,
 				`DELETE FROM series_info WHERE name = $1 AND $2::text <> ''`,
 				`UPDATE home_banners SET series = $2 WHERE series = $1`,
 				`UPDATE home_shelves SET series = array_replace(series, $1, $2) WHERE $1 = ANY(series)`,

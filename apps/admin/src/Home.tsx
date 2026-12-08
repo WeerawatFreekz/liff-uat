@@ -1,7 +1,7 @@
 // Homepage management: banners and shelves shown in the LIFF app after the
 // phone check, with views (people per day) and taps.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, categories, type BannerTarget, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
+import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ImageField } from './ImageField';
 import { noImage, noImageOnError } from './noImage';
 
@@ -46,6 +46,8 @@ function shelfOf(s: HomeShelf) {
   }
 }
 
+const nearLabel = 'คูปองใกล้ฉัน (ตามตำแหน่งลูกค้า)';
+
 function bannerTo(b: HomeBanner, byId: Map<string, Campaign>) {
   switch (b.target) {
     case 'coupon':
@@ -53,7 +55,7 @@ function bannerTo(b: HomeBanner, byId: Map<string, Campaign>) {
     case 'coupons':
       return `→ คูปองที่เลือก ${b.campaignIds.length} ใบ`;
     case 'series':
-      return `→ แคมเปญ: ${b.series}`;
+      return `→ แคมเปญ: ${b.series === NEAR ? nearLabel : b.series}`;
     default:
       return 'รูปอย่างเดียว (ไม่มีลิงก์)';
   }
@@ -318,6 +320,8 @@ function seriesOptions(cs: Campaign[], names: string[]): Option[] {
     .sort((a, b) => Number(!a[1]) - Number(!b[1]) || a[0].localeCompare(b[0], 'th'))
     .map(([name, live]) => ({ id: name, label: `${name} (${live ? `${live} คูปอง` : 'ยังไม่มีคูปองเปิดอยู่'})` }));
 }
+// Where customers are sent to a campaign: "near me" is one too.
+const linkOptions = (cs: Campaign[], names: string[]): Option[] => [{ id: NEAR, label: nearLabel }, ...seriesOptions(cs, names)];
 const couponOptions = (cs: Campaign[]): Option[] => pickable(cs).map((c) => ({ id: c.id, label: `${c.title} — ${c.workspaceName}` }));
 
 interface Option {
@@ -563,10 +567,11 @@ function BannerForm({
             hint="เปิดหน้าแคมเปญ คูปองที่เพิ่มทีหลังขึ้นเอง · ไม่มีคูปองเปิดอยู่ แบนเนอร์จะหายเอง"
             value={series}
             onChange={setSeries}
-            options={seriesOptions(campaigns, names)}
+            options={linkOptions(campaigns, names)}
             gone={series}
           />
         )}
+        {target === 'series' && series === NEAR && <p className="muted small">ลูกค้าที่ไม่ยินยอมให้ใช้ตำแหน่งจะไม่เห็นแบนเนอร์นี้</p>}
         {when.fields}
         {err && <p className="err">{err}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -604,7 +609,7 @@ function ShelfForm({
   const when = useWhen(item);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const campaignNames = useMemo(() => seriesOptions(campaigns, names), [campaigns, names]);
+  const campaignNames = useMemo(() => linkOptions(campaigns, names), [campaigns, names]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -683,7 +688,7 @@ function ShelfForm({
             options={campaignNames}
             labelOf={(id) => campaignNames.find((o) => o.id === id)?.label ?? `${id} (ไม่มีคูปองแล้ว)`}
             add="+ เพิ่มแคมเปญ…"
-            empty="ไม่เลือก = แสดงทุกแคมเปญที่มีคูปองเปิดอยู่ แคมเปญที่มีคูปองมากขึ้นก่อน"
+            empty="ไม่เลือก = แสดงทุกแคมเปญที่มีคูปองเปิดอยู่ คูปองใกล้ฉันขึ้นก่อน แล้วเรียงตามจำนวนคูปอง"
             note="ตั้งรูปและรายละเอียดของแคมเปญได้ที่เมนูแคมเปญ"
           />
         ) : kind === 'series' ? (
@@ -692,7 +697,7 @@ function ShelfForm({
             hint="แสดงคูปองของแคมเปญนี้ คูปองที่เพิ่มทีหลังขึ้นเอง"
             value={one}
             onChange={setOne}
-            options={campaignNames}
+            options={campaignNames.filter((o) => o.id !== NEAR)}
             gone={one}
           />
         ) : kind === 'category' ? (

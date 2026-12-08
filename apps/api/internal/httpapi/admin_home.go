@@ -190,7 +190,7 @@ func (t *bannerTarget) check() string {
 		out.CampaignIDs = t.CampaignIDs
 	case "series":
 		name, ok := cleanSeries(t.Series)
-		if !ok {
+		if !ok && name != nearKey {
 			msg = badSeries
 		} else if name == "" {
 			msg = "กรุณาเลือกแคมเปญ"
@@ -287,7 +287,7 @@ func cleanSeriesList(in []string) ([]string, string) {
 	out := []string{}
 	for _, v := range in {
 		name, ok := cleanSeries(v)
-		if !ok {
+		if !ok && name != nearKey {
 			return nil, badSeries
 		}
 		if name != "" && !slices.Contains(out, name) {
@@ -329,7 +329,7 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && in.Series != nil {
 		in.Series, msg = cleanSeriesList(in.Series)
 	}
-	if msg == "" && in.Kind != nil && *in.Kind == "series" && len(in.Series) == 0 {
+	if msg == "" && in.Kind != nil && *in.Kind == "series" && (len(in.Series) == 0 || in.Series[0] == nearKey) {
 		msg = "กรุณาเลือกแคมเปญ"
 	}
 	if msg != "" {

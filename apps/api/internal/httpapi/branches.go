@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -298,6 +299,39 @@ func (s *Server) adminDeleteBranch(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.auditAs(r, "branch_delete", id, nil)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
+var shopSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
+
+// POST /v1/admin/workspaces {slug, name} — a new shop before its first coupon,
+// so that coupon can be made with the shop's branches.
+func (s *Server) adminCreateWorkspace(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Slug string `json:"slug"`
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	in.Name = strings.Join(strings.Fields(in.Name), " ")
+	if !shopSlugRe.MatchString(in.Slug) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "รหัสร้านใช้ a-z, 0-9 และ - (2–41 ตัว)")
+		return
+	}
+	if in.Name == "" {
+		in.Name = in.Slug
+	}
+	var id string
+	err := s.DB.QueryRow(r.Context(), `INSERT INTO workspaces (slug, name) VALUES ($1, $2) RETURNING id::text`, in.Slug, in.Name).Scan(&id)
+	switch {
+	case isUniqueViolation(err):
+		writeErr(w, http.StatusConflict, "exists", "มีร้านที่ใช้รหัสนี้แล้ว เลือกจากรายชื่อร้าน หรือใช้รหัสอื่น")
+	case err != nil:
+		s.internal(w, "create workspace", err)
+	default:
+		s.auditAs(r, "workspace_create", id, map[string]any{"slug": in.Slug})
+		writeJSON(w, http.StatusCreated, map[string]string{"id": id, "slug": in.Slug, "name": in.Name, "redeemCode": ""})
 	}
 }
 

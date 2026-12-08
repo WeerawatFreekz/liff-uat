@@ -82,6 +82,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/auth/me", s.requireAdmin(s.adminMe))
 	mux.HandleFunc("POST /v1/admin/auth/logout", s.requireAdmin(s.adminLogout))
 	mux.HandleFunc("GET /v1/admin/workspaces", s.requireAdmin(s.adminWorkspaces))
+	mux.HandleFunc("POST /v1/admin/workspaces", s.requireAdmin(s.adminCreateWorkspace))
 	mux.HandleFunc("GET /v1/admin/campaigns", s.requireAdmin(s.adminListCampaigns))
 	mux.HandleFunc("POST /v1/admin/campaigns", s.requireAdmin(s.adminCreateCampaign))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.requireAdmin(s.adminUpdateCampaign))

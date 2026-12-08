@@ -290,5 +290,6 @@ h3 { font-size: 0.95rem; margin: 0; }
 .branches { display: flex; flex-direction: column; gap: 10px; }
 .subform { display: flex; flex-direction: column; gap: 12px; background: var(--bg); border-radius: 10px; padding: 14px; }
 .subform .grid2 { align-items: end; }
+fieldset .subform { background: var(--surface); border: 1px solid var(--line); }
 .quota { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .quota input { width: 110px; text-align: right; }

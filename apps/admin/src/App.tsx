@@ -169,6 +169,7 @@ export function App() {
         {view.name === 'form' && (
           <CampaignForm
             campaign={view.campaign}
+            notify={notify}
             onDone={(msg) => {
               notify(msg);
               if (!view.campaign) setFilters(noFilters); // or the new one might be hidden
@@ -339,11 +340,13 @@ const NEW_WS = '__new__';
 
 function CampaignForm({
   campaign,
+  notify,
   onDone,
   onCancel,
   onAuthError,
 }: {
   campaign?: Campaign;
+  notify: (m: string) => void;
   onDone: (msg: string) => void;
   onCancel: () => void;
   onAuthError: (e: unknown) => boolean;
@@ -378,6 +381,7 @@ function CampaignForm({
   const [provinces, setProvinces] = useState(campaign?.provinces ?? []);
   const store = useBranches(onAuthError);
   const [branches, setBranches] = useState(() => initialPick(campaign));
+  const [addingBranch, setAddingBranch] = useState(false);
   const branchTotal = pickTotal(branches); // null = the seats are typed
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   // Imported codes decide the seats: one per code.
@@ -406,6 +410,22 @@ function CampaignForm({
     );
   }, []);
 
+  async function makeShop() {
+    const bad = badSlug();
+    if (bad) return bad;
+    try {
+      const shop = await api.createWorkspace(newSlug, newName.trim());
+      setWorkspaces((ws) => [...ws, shop]);
+      setWsChoice(shop.id);
+      notify(`บันทึกร้าน ${shop.name} แล้ว`);
+      return '';
+    } catch (e) {
+      onAuthError(e);
+      return (e as Error).message;
+    }
+  }
+  const badSlug = () => (/^[a-z0-9][a-z0-9-]{1,40}$/.test(newSlug) ? '' : 'รหัสร้านใช้ a-z, 0-9 และ - (2–41 ตัว)');
+
   const imageOk = useMemo(() => {
     if (!imageUrl) return true;
     try {
@@ -419,6 +439,7 @@ function CampaignForm({
     if (!title.trim()) return 'กรุณาใส่ชื่อแคมเปญ';
     if (tagList.length > 10) return 'แท็กใส่ได้ไม่เกิน 10 คำ';
     if (tagList.some((t) => t.length > 30)) return 'แท็กแต่ละคำยาวได้ไม่เกิน 30 ตัวอักษร';
+    if (addingBranch) return 'มีสาขาที่กรอกค้างอยู่ กด "บันทึกสาขา" หรือ "ยกเลิก" ก่อน';
     const branchErr = validatePick(branches, importSeats);
     if (branchErr) return branchErr;
     if (importSeats == null && branchTotal == null && (!(Number(capacity) > 0) || !Number.isInteger(Number(capacity))))
@@ -429,9 +450,7 @@ function CampaignForm({
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
     if (redeemDays && !(Number.isInteger(Number(redeemDays)) && Number(redeemDays) >= 1 && Number(redeemDays) <= 3650))
       return 'อายุคูปองต้องเป็นจำนวนวัน 1–3650 หรือเว้นว่าง';
-    if (!editing && wsChoice === NEW_WS && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(newSlug))
-      return 'รหัสร้านใช้ a-z, 0-9 และ - (2–41 ตัว)';
-    return '';
+    return !editing && wsChoice === NEW_WS ? badSlug() : '';
   }
 
   const tagList = useMemo(
@@ -524,6 +543,7 @@ function CampaignForm({
               onChange={(e) => {
                 setWsChoice(e.target.value);
                 setBranches(initialPick()); // another shop's branches
+                setAddingBranch(false);
               }}
             >
               {workspaces.map((w) => (
@@ -578,6 +598,14 @@ function CampaignForm({
           onChange={setBranches}
           started={locked}
           wasPerBranch={campaign?.byBranch ?? false}
+          makeShop={makeShop}
+          adding={addingBranch}
+          setAdding={(on) => {
+            setAddingBranch(on);
+            setErr(''); // it may have been about the unfinished branch
+          }}
+          notify={notify}
+          onAuthError={onAuthError}
         />
         {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
         <label className="field">

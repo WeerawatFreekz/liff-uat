@@ -1,6 +1,6 @@
 // Places, the shops' branches at them, choosing a coupon's branches and their
 // seats, and the report of customers by place.
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { api, type Branch, type BranchesData, type Campaign, type Place, type Workspace } from './api';
 import { downloadCSV } from './Codes';
 import { ProvinceOptions, useRegions } from './Places';
@@ -86,7 +86,7 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
       {store.err && <p className="err">{store.err}</p>}
       {err && <p className="err">{err}</p>}
       {editing === '' && <PlaceForm store={store} close={() => setEditing(null)} {...page} />}
-      {store.data && !places.length && editing !== '' && <p className="muted small">ยังไม่มีสถานที่ เพิ่มก่อน แล้วจึงเพิ่มสาขาของร้านได้</p>}
+      {store.data && !places.length && editing !== '' && <p className="muted small">ยังไม่มีสถานที่ เพิ่มที่นี่ หรือเพิ่มพร้อมสาขาของร้านก็ได้</p>}
       <ul className="lines">
         {places.map((p) =>
           editing === p.id ? (
@@ -130,62 +130,123 @@ export function parsePosition(s: string): { lat: number | null; lng: number | nu
   return { lat: +m[1], lng: +m[2] };
 }
 
-function PlaceForm({ place, store, close, ...page }: { place?: Place; store: BranchStore; close: () => void } & PageProps) {
+// A small form that can sit inside the campaign form, where a real <form>
+// may not: Enter saves this one, not the campaign.
+function SubForm({
+  label,
+  saveLabel,
+  busy,
+  err,
+  onSave,
+  onCancel,
+  children,
+}: {
+  label: string;
+  saveLabel: string;
+  busy: boolean;
+  err: string;
+  onSave: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="subform"
+      role="group"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+        e.preventDefault();
+        if (!busy && !e.nativeEvent.isComposing) onSave();
+      }}
+    >
+      {children}
+      {err && (
+        <p className="err" role="alert">
+          {err}
+        </p>
+      )}
+      <div className="row end">
+        <button type="button" className="btn ghost small" onClick={onCancel}>
+          ยกเลิก
+        </button>
+        <button type="button" className="btn small" disabled={busy} onClick={onSave}>
+          {busy ? 'กำลังบันทึก…' : saveLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface PlaceDraft {
+  name: string;
+  province: string;
+  tags: string;
+  position: string;
+}
+const placeDraft = (p?: Place): PlaceDraft => ({
+  name: p?.name ?? '',
+  province: p?.province ?? '',
+  tags: p?.tags.join(', ') ?? '',
+  position: p?.lat != null ? `${p.lat}, ${p.lng}` : '',
+});
+
+// What to save, or what is wrong.
+function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
+  const at = parsePosition(d.position);
+  if (!d.name.trim()) return 'กรุณาใส่ชื่อสถานที่';
+  if (!d.province) return 'กรุณาเลือกจังหวัด';
+  if (!at) return 'พิกัดต้องเป็นตัวเลขสองตัวคั่นด้วยจุลภาค เช่น 13.766, 100.642';
+  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at };
+}
+
+function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChange: (d: PlaceDraft) => void; autoFocus?: boolean }) {
   const regions = useRegions();
-  const [name, setName] = useState(place?.name ?? '');
-  const [province, setProvince] = useState(place?.province ?? '');
-  const [tags, setTags] = useState(place?.tags.join(', ') ?? '');
-  const [position, setPosition] = useState(place?.lat != null ? `${place.lat}, ${place.lng}` : '');
+  const set = (k: keyof PlaceDraft) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="grid2">
+      <label className="field">
+        ชื่อสถานที่
+        <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เดอะมอลล์บางกะปิ" autoFocus={autoFocus} />
+      </label>
+      <label className="field">
+        จังหวัด
+        <select value={value.province} onChange={set('province')}>
+          <option value="">เลือกจังหวัด</option>
+          {value.province && !regions.length && <option>{value.province}</option>}
+          <ProvinceOptions regions={regions} />
+        </select>
+      </label>
+      <label className="field">
+        <span>
+          tag อื่นๆ <span className="hint">เขต ย่าน หรือถนน คั่นด้วยจุลภาค</span>
+        </span>
+        <input value={value.tags} onChange={set('tags')} placeholder="บางกะปิ, รามคำแหง" />
+      </label>
+      <label className="field">
+        <span>
+          พิกัด <span className="hint">ไม่บังคับ คัดลอกจาก Google Maps</span>
+        </span>
+        <input value={value.position} onChange={set('position')} placeholder="13.766, 100.642" />
+      </label>
+    </div>
+  );
+}
+
+function PlaceForm({ place, store, close, ...page }: { place?: Place; store: BranchStore; close: () => void } & PageProps) {
+  const [draft, setDraft] = useState(() => placeDraft(place));
   const { busy, err, setErr, run } = useSave(store, page);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const at = parsePosition(position);
-    if (!name.trim()) return setErr('กรุณาใส่ชื่อสถานที่');
-    if (!province) return setErr('กรุณาเลือกจังหวัด');
-    if (!at) return setErr('พิกัดต้องเป็นตัวเลขสองตัวคั่นด้วยจุลภาค เช่น 13.766, 100.642');
-    const body = { name, province, tags: tags.split(',').map((t) => t.trim()).filter(Boolean), ...at };
+  async function save() {
+    const body = placeBody(draft);
+    if (typeof body === 'string') return setErr(body);
     if (await run(() => api.savePlace(place?.id ?? null, body), 'บันทึกสถานที่แล้ว')) close();
   }
 
   return (
-    <form className="subform" onSubmit={save}>
-      <div className="grid2">
-        <label className="field">
-          ชื่อสถานที่
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="เดอะมอลล์บางกะปิ" autoFocus />
-        </label>
-        <label className="field">
-          จังหวัด
-          <select value={province} onChange={(e) => setProvince(e.target.value)}>
-            <option value="">เลือกจังหวัด</option>
-            {place && !regions.length && <option>{place.province}</option>}
-            <ProvinceOptions regions={regions} />
-          </select>
-        </label>
-        <label className="field">
-          <span>
-            tag อื่นๆ <span className="hint">เขต ย่าน หรือถนน คั่นด้วยจุลภาค</span>
-          </span>
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="บางกะปิ, รามคำแหง" />
-        </label>
-        <label className="field">
-          <span>
-            พิกัด <span className="hint">ไม่บังคับ คัดลอกจาก Google Maps</span>
-          </span>
-          <input value={position} onChange={(e) => setPosition(e.target.value)} placeholder="13.766, 100.642" inputMode="text" />
-        </label>
-      </div>
-      {err && <p className="err">{err}</p>}
-      <div className="row end">
-        <button type="button" className="btn ghost small" onClick={close}>
-          ยกเลิก
-        </button>
-        <button className="btn small" disabled={busy}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึกสถานที่'}
-        </button>
-      </div>
-    </form>
+    <SubForm label={place ? `แก้ไข ${place.name}` : 'สถานที่ใหม่'} saveLabel="บันทึกสถานที่" busy={busy} err={err} onSave={save} onCancel={close}>
+      <PlaceFields value={draft} onChange={setDraft} autoFocus />
+    </SubForm>
   );
 }
 
@@ -204,18 +265,17 @@ export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store:
       <div className="head">
         <h3>สาขา{list.length > 0 && ` (${num(list.length)})`}</h3>
         {editing !== '' && (
-          <button className="btn ghost small" aria-label={`เพิ่มสาขาของ ${shop.name}`} disabled={!places.length} onClick={() => setEditing('')}>
+          <button className="btn ghost small" aria-label={`เพิ่มสาขาของ ${shop.name}`} onClick={() => setEditing('')}>
             + เพิ่มสาขา
           </button>
         )}
       </div>
-      {!places.length && <p className="muted small">เพิ่มสถานที่ก่อน จึงจะเพิ่มสาขาได้</p>}
       {err && <p className="err">{err}</p>}
       <ul className="lines">
         {list.map((b) =>
           editing === b.id ? (
             <li key={b.id}>
-              <BranchForm branch={b} shop={shop} places={places} store={store} close={() => setEditing(null)} {...page} />
+              <BranchForm branch={b} shop={shop} store={store} close={() => setEditing(null)} {...page} />
             </li>
           ) : (
             <li key={b.id} className="line">
@@ -239,34 +299,56 @@ export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store:
           ),
         )}
       </ul>
-      {editing === '' && <BranchForm shop={shop} places={places} store={store} close={() => setEditing(null)} {...page} />}
+      {editing === '' && <BranchForm shop={shop} store={store} close={() => setEditing(null)} {...page} />}
     </div>
   );
 }
 
+const NEW_PLACE = '__new__';
+
+// The place can be a new one, filled in right here.
 function BranchForm({
   branch,
   shop,
-  places,
   store,
   close,
+  onSaved,
   ...page
-}: { branch?: Branch; shop: Workspace; places: Place[]; store: BranchStore; close: () => void } & PageProps) {
+}: {
+  branch?: Branch;
+  shop: Pick<Workspace, 'id'>;
+  store: BranchStore;
+  close: () => void;
+  onSaved?: (b: Branch) => void;
+} & PageProps) {
+  const places = store.data?.places ?? [];
   const [name, setName] = useState(branch?.name ?? '');
-  const [placeId, setPlaceId] = useState(branch?.placeId ?? '');
+  const [placeId, setPlaceId] = useState(branch?.placeId ?? (places.length ? '' : NEW_PLACE));
+  const [draft, setDraft] = useState(() => placeDraft());
   const [code, setCode] = useState(branch?.redeemCode ?? '');
   const { busy, err, setErr, run } = useSave(store, page);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save() {
     if (!name.trim()) return setErr('กรุณาใส่ชื่อสาขา');
-    if (!placeId) return setErr('กรุณาเลือกสถานที่');
     if (code.length < 4 || /\s/.test(code)) return setErr('รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง');
-    if (await run(() => api.saveBranch(shop.id, branch?.id ?? null, { name, placeId, redeemCode: code }), 'บันทึกสาขาแล้ว')) close();
+    if (!placeId) return setErr('กรุณาเลือกสถานที่');
+    const place = placeId === NEW_PLACE ? placeBody(draft) : null;
+    if (typeof place === 'string') return setErr(place);
+    const done = await run(async () => {
+      let at = placeId;
+      if (place) {
+        at = (await api.savePlace(null, place)).id;
+        await store.reload();
+        setPlaceId(at); // if the branch is refused, the place is not made twice
+      }
+      const saved = await api.saveBranch(shop.id, branch?.id ?? null, { name, placeId: at, redeemCode: code });
+      onSaved?.(saved);
+    }, 'บันทึกสาขาแล้ว');
+    if (done) close();
   }
 
   return (
-    <form className="subform" onSubmit={save}>
+    <SubForm label={branch ? `แก้ไขสาขา ${branch.name}` : 'สาขาใหม่'} saveLabel="บันทึกสาขา" busy={busy} err={err} onSave={save} onCancel={close}>
       <div className="grid2">
         <label className="field">
           <span>
@@ -275,33 +357,26 @@ function BranchForm({
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="บางกะปิ" autoFocus />
         </label>
         <label className="field">
-          สถานที่
-          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
-            <option value="">เลือกสถานที่</option>
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
           <span>
-            รหัสยืนยันของสาขา <span className="hint">ห้ามซ้ำกับสาขาอื่นหรือรหัสกลางของร้าน</span>
+            รหัสยืนยันของสาขา <span className="hint">พนักงานใช้กรอก ห้ามซ้ำในร้าน</span>
           </span>
           <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={32} autoComplete="off" spellCheck={false} />
         </label>
       </div>
-      {err && <p className="err">{err}</p>}
-      <div className="row end">
-        <button type="button" className="btn ghost small" onClick={close}>
-          ยกเลิก
-        </button>
-        <button className="btn small" disabled={busy}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึกสาขา'}
-        </button>
-      </div>
-    </form>
+      <label className="field">
+        สถานที่
+        <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+          <option value="">เลือกสถานที่</option>
+          <option value={NEW_PLACE}>+ สถานที่ใหม่</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.province})
+            </option>
+          ))}
+        </select>
+      </label>
+      {placeId === NEW_PLACE && <PlaceFields value={draft} onChange={setDraft} />}
+    </SubForm>
   );
 }
 
@@ -344,6 +419,10 @@ export function BranchesField({
   onChange,
   started,
   wasPerBranch,
+  makeShop,
+  adding,
+  setAdding,
+  ...page
 }: {
   shopId: string; // '' = a shop not made yet
   store: BranchStore;
@@ -351,13 +430,22 @@ export function BranchesField({
   onChange: (p: BranchPick) => void;
   started: boolean; // someone has pressed: seats are fixed
   wasPerBranch: boolean;
-}) {
+  makeShop: () => Promise<string>; // saves the new shop, so it can have branches; answers what went wrong
+  adding: boolean; // a new branch is being filled in
+  setAdding: (on: boolean) => void;
+} & PageProps) {
   const radio = useId();
+  const [shopErr, setShopErr] = useState('');
   const list = store.data?.branches.filter((b) => b.workspaceId === shopId) ?? [];
   const place = (id: string) => store.data?.places.find((p) => p.id === id);
   const fixed = started && wasPerBranch;
   const total = pickTotal(value);
 
+  async function add() {
+    const bad = shopId ? '' : await makeShop();
+    setShopErr(bad);
+    if (!bad) setAdding(true);
+  }
   const toggle = (id: string) => {
     const quota = { ...value.quota };
     if (id in quota) delete quota[id];
@@ -371,7 +459,7 @@ export function BranchesField({
       {store.err && <p className="err">{store.err}</p>}
       {!store.data && !store.err && <p className="muted small">กำลังโหลด…</p>}
       {store.data && !list.length && (
-        <p className="muted small">ร้านนี้ยังไม่มีสาขา เพิ่มได้ที่เมนู "ร้านค้า / สาขา" ถ้าไม่มีสาขา คูปองใช้รหัสกลางของร้าน</p>
+        <p className="muted small">ร้านนี้ยังไม่มีสาขา ถ้าไม่เพิ่ม คูปองจะใช้รหัสกลางของร้าน</p>
       )}
       {list.length > 0 && (
         <>
@@ -432,6 +520,33 @@ export function BranchesField({
             </p>
           )}
         </>
+      )}
+      {store.data && !fixed && !adding && (
+        <div className="row">
+          <button type="button" className="btn ghost small" onClick={add}>
+            + เพิ่มสาขา / สถานที่
+          </button>
+          <span className="muted small">
+            {shopId ? 'บันทึกเป็นสาขาของร้านทันที ใช้กับคูปองใบอื่นได้ด้วย' : 'ระบบจะบันทึกร้านใหม่ให้ก่อน แล้วเพิ่มสาขาได้เลย'}
+          </span>
+        </div>
+      )}
+      {shopErr && !adding && (
+        <p className="err" role="alert">
+          {shopErr}
+        </p>
+      )}
+      {adding && shopId && (
+        <BranchForm
+          key={shopId}
+          shop={{ id: shopId }}
+          store={store}
+          close={() => setAdding(false)}
+          // Chosen for this coupon at once, unless people already hold it: it
+          // would then stop working where it does now.
+          onSaved={(b) => !started && onChange({ ...value, quota: { ...value.quota, [b.id]: '' } })}
+          {...page}
+        />
       )}
     </fieldset>
   );

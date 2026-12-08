@@ -414,6 +414,7 @@ export const api = {
     call<Campaign>('PATCH', `/workspaces/${c.workspaceId}/campaigns/${c.id}`, body),
   claims: (c: Pick<Campaign, 'id' | 'workspaceId'>, status: string) =>
     call<Claim[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/claims?status=${encodeURIComponent(status)}`),
+  createWorkspace: (slug: string, name: string) => call<Workspace>('POST', '/workspaces', { slug, name }),
   updateWorkspace: (id: string, body: { redeemCode: string }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
   setRedeemed: (workspaceId: string, claimId: string, used: boolean) =>
     call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),

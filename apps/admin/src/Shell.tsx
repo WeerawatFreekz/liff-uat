@@ -1,7 +1,7 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search' | 'texts' | 'customers' | 'system' | 'users' | 'account';
+export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'home' | 'search' | 'texts' | 'customers' | 'reports' | 'system' | 'users' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -13,6 +13,7 @@ const ICON: Record<Section | 'menu' | 'out', string> = {
   home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
   search: 'M10.5 4a6.5 6.5 0 1 0 .01 0ZM15.3 15.3 20.5 20.5',
   texts: 'M3 6h10M8 3v3M11 6c-1 4-4 7-8 8M5 9c1.5 3 4 4.5 6.5 5M12 21l4.5-11L21 21M13.7 17h5.6',
+  reports: 'M4 6h16v12H4zM4 7l8 6 8-6',
   customers: 'M10 4a3.5 3.5 0 1 0 .01 0ZM3.5 20a6.5 6.5 0 0 1 10-5.5M16.5 12.5a3 3 0 1 0 .01 0ZM18.8 16.8 21 19',
   system: 'M2.5 12h4.5l2.5-7 5 14 2.5-7h4.5',
   users: 'M9 4a3.5 3.5 0 1 0 .01 0ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6',
@@ -32,6 +33,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
     items: [
       ['overview', 'ภาพรวม'],
       ['screens', 'จอผู้บริหาร (TV)'],
+      ['reports', 'รายงานทางอีเมล'],
     ],
   },
   {

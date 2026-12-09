@@ -90,6 +90,10 @@ services:
       TYPHOON_API_KEY: ${TYPHOON_API_KEY:-}  # older name for LLM_API_KEY, still read
       TYPHOON_MODEL: ${TYPHOON_MODEL:-typhoon-v2.5-30b-a3b-instruct}
       TYPHOON_URL: ${TYPHOON_URL:-}
+      # Email reports (Admin, รายงานทางอีเมล) through resend.com; empty = off.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      REPORT_FROM: ${REPORT_FROM:-}
+      RESEND_URL: ${RESEND_URL:-}            # tests only; empty = https://api.resend.com
       OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
       AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-}
     extra_hosts:

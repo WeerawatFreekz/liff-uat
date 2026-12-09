@@ -18,6 +18,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
@@ -40,6 +41,7 @@ type Server struct {
 	Images       *images.Store    // image uploads; nil = off (admins paste image links)
 	Embed        *search.Embedder // search by meaning; nil = off
 	Interpreter  *search.Chain    // language models, in order, read long search texts; nil = off
+	Reports      *reports.Sender  // email reports
 
 	campaigns rowCache
 	home      homeCache
@@ -99,6 +101,14 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/customers/{id}/block", s.requireCare(s.adminCustomerBlock))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/delete", s.requireCare(s.adminCustomerDelete))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/claims/{claim}/restore", s.requireCare(s.adminCustomerRestore))
+	mux.HandleFunc("GET /v1/admin/reports", s.requireCare(s.adminReports))
+	mux.HandleFunc("GET /v1/admin/reports/options", s.requireCare(s.adminReportOptions))
+	mux.HandleFunc("POST /v1/admin/reports/preview", s.requireCare(s.adminReportPreview))
+	mux.HandleFunc("POST /v1/admin/reports", s.requireCare(s.adminReportCreate))
+	mux.HandleFunc("PUT /v1/admin/reports/{id}", s.requireCare(s.adminReportUpdate))
+	mux.HandleFunc("DELETE /v1/admin/reports/{id}", s.requireCare(s.adminReportDelete))
+	mux.HandleFunc("GET /v1/admin/reports/{id}/sends", s.requireCare(s.adminReportSends))
+	mux.HandleFunc("POST /v1/admin/reports/{id}/test", s.requireCare(s.adminReportTest))
 	mux.HandleFunc("GET /v1/admin/users", s.requireOwner(s.adminUsers))
 	mux.HandleFunc("POST /v1/admin/users", s.requireOwner(s.adminInviteUser))
 	mux.HandleFunc("PATCH /v1/admin/users/{id}", s.requireOwner(s.adminUpdateUser))

@@ -18,6 +18,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
@@ -58,6 +59,12 @@ func run(log *slog.Logger) error {
 		emb := &search.Embedder{URL: cfg.EmbedURL, Model: cfg.EmbedModel, Client: &http.Client{Timeout: 2 * time.Minute}}
 		go (&search.EmbedJob{DB: db, Embed: emb, Log: log}).Run(ctx)
 		log.Info("embedding campaigns", "model", cfg.EmbedModel)
+	}
+	// Email reports, when they are due.
+	mail := &reports.Resend{Key: cfg.ResendKey, From: cfg.ReportFrom, URL: cfg.ResendURL, Client: &http.Client{Timeout: 30 * time.Second}}
+	go (&reports.Job{Sender: &reports.Sender{DB: db, Mail: mail, AdminURL: cfg.AdminURL}, Log: log}).Run(ctx)
+	if !mail.Ready() {
+		log.Info("email reports off: RESEND_API_KEY not set")
 	}
 	// Old search statistics are deleted once a day.
 	go (&search.RetentionJob{DB: db, Log: log}).Run(ctx)

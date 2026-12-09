@@ -22,6 +22,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
@@ -172,6 +173,9 @@ func run(log *slog.Logger) error {
 		AdminIssuer: cfg.AdminIssuer,
 		Images:      imageStore(cfg),
 		Embed:       embedder(cfg),
+		Reports: &reports.Sender{DB: db, AdminURL: cfg.AdminURL, Mail: &reports.Resend{
+			Key: cfg.ResendKey, From: cfg.ReportFrom, URL: cfg.ResendURL, Client: &http.Client{Timeout: 30 * time.Second},
+		}},
 	}
 	if llm := interpreter(cfg); llm != nil {
 		api.Interpreter = llm

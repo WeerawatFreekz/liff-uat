@@ -649,6 +649,13 @@ export const api = {
       : call<CustomerDetail>('POST', `/customers/${id}/${action}`, { code, reason }),
   customerRestore: (id: string, claimId: string, code: string, reason: string) =>
     call<CustomerDetail>('POST', `/customers/${id}/claims/${claimId}/restore`, { code, reason }),
+  reports: () => call<{ reports: Report[]; mailReady: boolean }>('GET', '/reports'),
+  reportOptions: () => call<{ shops: ReportOption[]; campaigns: ReportOption[] }>('GET', '/reports/options'),
+  reportPreview: (r: ReportInput) => call<{ html: string; subject: string; period: string }>('POST', '/reports/preview', r),
+  reportSave: (id: string | null, r: ReportInput) => call<Report>(id ? 'PUT' : 'POST', id ? `/reports/${id}` : '/reports', r),
+  reportDelete: (id: string) => call<{ ok: boolean }>('DELETE', `/reports/${id}`),
+  reportSends: (id: string) => call<{ sends: ReportSend[] }>('GET', `/reports/${id}/sends`),
+  reportTest: (id: string) => call<{ to: string }>('POST', `/reports/${id}/test`, {}),
   redeemEvents: (workspaceId: string, claimId: string) =>
     call<RedeemEvent[]>('GET', `/workspaces/${workspaceId}/claims/${claimId}/events`),
   home: () => call<{ banners: HomeBanner[]; shelves: HomeShelf[] }>('GET', '/home'),
@@ -692,3 +699,56 @@ function appLink(query: string): string {
 export const campaignLink = (id: string) => appLink(`c=${id}`);
 /** Straight to a campaign's page, or to "near me": for a rich menu or a message. */
 export const seriesLink = (name: string) => appLink(name === NEAR ? 'near=1' : `s=${encodeURIComponent(name)}`);
+
+// Admin, รายงานทางอีเมล (admin_reports.go, internal/reports).
+export type ReportGroupBy = '' | 'shop' | 'campaign' | 'category' | 'source' | 'day' | 'branch' | 'province';
+export type ReportMetric = 'views' | 'claims' | 'used' | 'rate';
+export type ReportEvery = 'day' | 'week' | 'month';
+export interface ReportSpec {
+  shops: string[];
+  campaigns: string[];
+  categories: string[];
+  sources: string[];
+  groupBy: ReportGroupBy;
+  metrics: ReportMetric[];
+  top: number;
+  compare: boolean;
+  opens: boolean;
+  searches: boolean;
+  watch: boolean;
+}
+export interface ReportInput {
+  name: string;
+  spec: ReportSpec;
+  every: ReportEvery;
+  weekday: number; // 1 = Monday
+  monthday: number;
+  hour: number; // Thai time
+  recipients: string[];
+  enabled: boolean;
+}
+export interface ReportSend {
+  at: string;
+  from: string;
+  to: string;
+  recipients: string[];
+  test: boolean;
+  ok: boolean;
+  error: string;
+}
+export interface Report extends ReportInput {
+  id: string;
+  nextAt: string | null;
+  createdBy: string;
+  updatedBy: string;
+  updatedAt: string;
+  last?: ReportSend | null;
+}
+export interface ReportOption {
+  id: string;
+  name: string;
+  shop?: string;
+  shopId?: string;
+  category?: string;
+  ended?: boolean;
+}

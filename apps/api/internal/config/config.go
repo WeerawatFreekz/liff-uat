@@ -57,6 +57,11 @@ type Config struct {
 	// LLM_3_*. Each needs its URL and model.
 	LLMMore []LLM
 
+	// Email reports through the Resend API; off when RESEND_API_KEY is empty.
+	// ReportFrom: the sender, on a domain verified at Resend,
+	// e.g. "รายงาน <reports@example.com>".
+	ResendKey, ResendURL, ReportFrom string
+
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
 
@@ -96,6 +101,9 @@ func Load() (Config, error) {
 		LLMModel:          getenv("LLM_MODEL", getenv("TYPHOON_MODEL", "typhoon-v2.5-30b-a3b-instruct")),
 		LLMEffort:         os.Getenv("LLM_REASONING_EFFORT"),
 		LLMMore:           moreLLMs(),
+		ResendKey:         os.Getenv("RESEND_API_KEY"),
+		ResendURL:         strings.TrimRight(getenv("RESEND_URL", "https://api.resend.com"), "/"),
+		ReportFrom:        os.Getenv("REPORT_FROM"),
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, id := range strings.Split(os.Getenv("LINE_CHANNEL_IDS"), ",") {
@@ -120,6 +128,9 @@ func Load() (Config, error) {
 	// Test shortcuts must never reach production.
 	if c.Env == "production" && (c.AuthDevBypass || c.OTPFixedCode != "") {
 		return c, fmt.Errorf("AUTH_DEV_BYPASS and OTP_FIXED_CODE are not allowed when APP_ENV=production")
+	}
+	if c.ResendKey != "" && c.ReportFrom == "" {
+		return c, fmt.Errorf("RESEND_API_KEY is set: also set REPORT_FROM, an address on a domain verified at Resend")
 	}
 	if (c.TurnstileSecret == "") != (c.TurnstileSiteKey == "") {
 		return c, fmt.Errorf("set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY, or neither")

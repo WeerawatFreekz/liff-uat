@@ -443,3 +443,20 @@ p.ok { color: var(--ok); }
 /* Customer care: what we know about the customer. */
 .care-facts { margin: 0; }
 .care-facts dd { margin: 2px 0 0; }
+
+/* รายงานทางอีเมล: the form beside the email as it will look */
+.report-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.report-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.report-form h2, .report-preview h2 { margin: 0; font-size: 1rem; }
+.report-preview { position: sticky; top: 16px; min-width: 0; }
+.report-frame { width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--line); border-radius: 10px; background: #f1f5f9; }
+.pick-list { list-style: none; margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 9px; max-height: 260px; overflow: auto; }
+.pick-list li { padding: 0; }
+.pick-list button { width: 100%; text-align: left; font: inherit; font-weight: 400; background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; color: var(--ink); }
+.pick-list button:hover, .pick-list button:focus-visible { background: var(--brand-soft); }
+.pick-list li.muted { padding: 8px 10px; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 0.88rem; }
+@media (max-width: 1100px) {
+  .report-edit { grid-template-columns: minmax(0, 1fr); }
+  .report-preview { position: static; }
+}

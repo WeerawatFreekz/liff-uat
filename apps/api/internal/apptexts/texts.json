@@ -298,7 +298,7 @@
       {"th": "สิทธิ์นี้หมดอายุแล้ว", "en": "This coupon has expired.", "zh": "此优惠券已过期。"},
       {"th": "ไม่พบคูปองนี้", "en": "Coupon not found.", "zh": "未找到此优惠券。"},
       {"th": "กรุณายืนยันเบอร์โทรศัพท์ก่อนรับสิทธิ์", "en": "Please verify your phone number first.", "zh": "领取前请先验证手机号码。"},
-      {"th": "หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ", "en": "Getting coupons is paused for now. Please try again later. Coupons you already have still work.", "zh": "暂停领取优惠券，请稍后再试。已领取的优惠券仍可正常使用。"},
+      {"th": "หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ", "en": "Getting coupons is paused for now. Please try again later. Coupons you already have still work.", "zh": "暂停领取优惠券，请稍后再试。已领取的优惠券仍可正常使用。", "note": "คำอธิบายในหน้าคูปอง ตอนระบบหยุดรับทุกคูปอง"},
       {"th": "คูปองนี้ปิดรับแล้ว", "en": "This coupon has closed.", "zh": "此优惠券已结束。"},
       {"th": "ยังไม่ถึงเวลาเปิดรับสิทธิ์", "en": "This coupon isn’t open yet.", "zh": "尚未到领取时间。"},
       {"th": "กรุณาเลือกสาขา", "en": "Please choose a branch.", "zh": "请选择分店。"}

@@ -1,12 +1,15 @@
 // Is each part of the platform working, and the switch that stops every new
 // claim. Looking is for everyone; the switch is for owners, with their code.
 import { useCallback, useEffect, useState } from 'react';
-import { api, type ClaimsPause, type SystemPart, type SystemStatus } from './api';
+import { api, type AppText, type ClaimsPause, type SystemPart, type SystemStatus } from './api';
+import { TextRow } from './AppTexts';
 import { Confirm } from './Users';
 
 const fmt = (iso: string) => new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('th-TH');
 const REFRESH = 15_000;
+// What customers read while claims are paused, by our Thai (texts.json).
+const PAUSE_TEXTS = ['หยุดรับชั่วคราว', 'หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ'];
 
 const STATE: Record<SystemPart['state'], { pill: string; label: string; order: number }> = {
   down: { pill: 'coupon-used', label: 'มีปัญหา', order: 0 },
@@ -70,7 +73,7 @@ export function System({
           {status && ` ข้อมูลด้านล่างเป็นของเวลา ${clock(status.at)}`}
         </p>
       )}
-      {pause && <PauseCard pause={pause} owner={owner} setPause={setPause} notify={notify} />}
+      {pause && <PauseCard pause={pause} owner={owner} setPause={setPause} notify={notify} onAuthError={onAuthError} />}
       {status ? (
         <section className="card form">
           <div className="line">
@@ -102,11 +105,13 @@ function PauseCard({
   owner,
   setPause,
   notify,
+  onAuthError,
 }: {
   pause: ClaimsPause;
   owner: boolean;
   setPause: (p: ClaimsPause) => void;
   notify: (m: string) => void;
+  onAuthError: (e: unknown) => boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
@@ -164,6 +169,46 @@ function PauseCard({
           </button>
         </div>
       )}
+      <PauseTexts notify={notify} onAuthError={onAuthError} />
     </section>
+  );
+}
+
+function PauseTexts(page: { notify: (m: string) => void; onAuthError: (e: unknown) => boolean }) {
+  const { onAuthError } = page;
+  const [texts, setTexts] = useState<AppText[] | null>(null);
+  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState('');
+  const load = useCallback(
+    () =>
+      api.texts().then(
+        (all) => {
+          setTexts(all.filter((t) => PAUSE_TEXTS.includes(t.thai)));
+          setErr('');
+        },
+        (e: Error) => {
+          if (!onAuthError(e)) setErr(e.message);
+        },
+      ),
+    [onAuthError],
+  );
+  return (
+    <details onToggle={(e) => e.currentTarget.open && !texts && load()}>
+      <summary>ข้อความที่ลูกค้าเห็นตอนหยุดรับ (แก้ได้ 3 ภาษา)</summary>
+      {err && (
+        <p className="err" role="alert">
+          โหลดข้อความไม่ได้: {err}
+        </p>
+      )}
+      {texts ? (
+        <ul className="lines">
+          {texts.map((t) => (
+            <TextRow key={t.thai} text={t} editing={editing === t.thai} setEditing={(on) => setEditing(on ? t.thai : '')} reload={load} {...page} />
+          ))}
+        </ul>
+      ) : (
+        !err && <p className="muted small">กำลังโหลด…</p>
+      )}
+    </details>
   );
 }

@@ -216,7 +216,6 @@ function TextList({ texts, reload, ...page }: { texts: AppText[]; reload: () => 
   const [max, setMax] = useState(PAGE);
   const [editing, setEditing] = useState('');
   const sections = useMemo(() => [...new Set(texts.map((t) => t.section))], [texts]);
-  const isChanged = (t: AppText) => Object.keys(t.changed).length > 0;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = texts.filter((t) => {
     if ((section && t.section !== section) || (only && !isChanged(t))) return false;
@@ -259,38 +258,7 @@ function TextList({ texts, reload, ...page }: { texts: AppText[]; reload: () => 
       {!shown.length && <p className="muted small">ไม่พบข้อความ</p>}
       <ul className="lines">
         {shown.slice(0, max).map((t) => (
-          <li key={t.thai} className="text-row">
-            <div className="line">
-              <div className="grow">
-                <b>{t.changed.th ?? t.thai}</b> {isChanged(t) && <span className="pill open">แก้แล้ว</span>}
-                <p className="muted small">{[t.section, t.note].filter(Boolean).join(' · ')}</p>
-                {editing !== t.thai && (
-                  <dl>
-                    {t.changed.th && <TextLine id="th" label="ไทยเดิม" text={t.thai} />}
-                    {LANGS.filter(([id]) => id !== 'th').map(([id, label]) => (
-                      <TextLine key={id} id={id} label={label} text={t.changed[id] ?? t.ours[id]} />
-                    ))}
-                  </dl>
-                )}
-              </div>
-              {editing !== t.thai && (
-                <button className="btn ghost small" aria-label={`แก้ไข ${t.thai}`} onClick={() => setEditing(t.thai)}>
-                  แก้ไข
-                </button>
-              )}
-            </div>
-            {editing === t.thai && (
-              <EditText
-                text={t}
-                close={() => setEditing('')}
-                onSaved={() => {
-                  setEditing('');
-                  reload();
-                }}
-                {...page}
-              />
-            )}
-          </li>
+          <TextRow key={t.thai} text={t} editing={editing === t.thai} setEditing={(on) => setEditing(on ? t.thai : '')} reload={reload} {...page} />
         ))}
       </ul>
       {shown.length > max && (
@@ -299,6 +267,52 @@ function TextList({ texts, reload, ...page }: { texts: AppText[]; reload: () => 
         </button>
       )}
     </section>
+  );
+}
+
+const isChanged = (t: AppText) => Object.keys(t.changed).length > 0;
+
+// One text in its three languages, changed in place. Also on สถานะระบบ.
+export function TextRow({
+  text: t,
+  editing,
+  setEditing,
+  reload,
+  ...page
+}: { text: AppText; editing: boolean; setEditing: (on: boolean) => void; reload: () => void } & PageProps) {
+  return (
+    <li className="text-row">
+      <div className="line">
+        <div className="grow">
+          <b>{t.changed.th ?? t.thai}</b> {isChanged(t) && <span className="pill open">แก้แล้ว</span>}
+          <p className="muted small">{[t.section, t.note].filter(Boolean).join(' · ')}</p>
+          {!editing && (
+            <dl>
+              {t.changed.th && <TextLine id="th" label="ไทยเดิม" text={t.thai} />}
+              {LANGS.filter(([id]) => id !== 'th').map(([id, label]) => (
+                <TextLine key={id} id={id} label={label} text={t.changed[id] ?? t.ours[id]} />
+              ))}
+            </dl>
+          )}
+        </div>
+        {!editing && (
+          <button className="btn ghost small" aria-label={`แก้ไข ${t.thai}`} onClick={() => setEditing(true)}>
+            แก้ไข
+          </button>
+        )}
+      </div>
+      {editing && (
+        <EditText
+          text={t}
+          close={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            reload();
+          }}
+          {...page}
+        />
+      )}
+    </li>
   );
 }
 

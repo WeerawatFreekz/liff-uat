@@ -171,6 +171,7 @@
       {"th": "ราว {distance}", "en": "about {distance}", "zh": "约 {distance}"},
       {"th": "ห่างจากคุณ {distance}", "en": "{distance} from you", "zh": "距您 {distance}"},
       {"th": "{n} คูปอง", "en": "{n} [coupon|coupons]", "zh": "{n} 张优惠券"},
+      {"th": "{n} แคมเปญ", "en": "{n} [campaign|campaigns]", "zh": "{n} 个活动"},
       {"th": "{n} คูปองที่ใช้ได้ที่นี่", "en": "{n} [coupon|coupons] you can use here", "zh": "此处可用 {n} 张优惠券"},
       {"th": "กำลังหาตำแหน่งของคุณ…", "en": "Finding your location…", "zh": "正在获取您的位置…"},
       {"th": "กำลังหาตำแหน่ง…", "en": "Finding your location…", "zh": "正在获取位置…"},

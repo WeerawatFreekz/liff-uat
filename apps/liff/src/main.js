@@ -1756,6 +1756,17 @@ async function listView(list) {
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(r.now) - Date.now();
+  if (r.series) {
+    const groups = nearShown() ? r.series : r.series.filter((g) => !g.near);
+    const shelf = { id: list.shelf };
+    render(
+      topbar(back),
+      h('div', null, h('h1', null, t(r.title)), h('p', { class: 'muted small' }, t('{n} แคมเปญ', { n: fmtNum(groups.length) }))),
+      h('div', { class: 'series-grid' }, groups.map((g) => seriesCard(g, shelf))),
+      bottomNav(null),
+    );
+    return;
+  }
   render(
     topbar(back),
     safeImage(r.imageUrl) ? h('div', { class: 'list-cover' }, framed(r.imageUrl, 'wide', { decoding: 'async' })) : null,
@@ -1804,7 +1815,7 @@ async function homeView() {
         'div',
         { class: 'shelf-head' },
         h('h2', null, t(s.title)), // the usual titles are in our own texts too
-        s.more
+        s.kind !== 'category_cards' // every shelf of coupons or campaigns: their own page
           ? h(
               'button',
               {

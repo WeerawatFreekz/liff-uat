@@ -117,7 +117,8 @@ type homeFeed struct {
 	seriesInfo  map[string]seriesInfo
 	seriesNow   map[string]string // earlier name -> name
 	bannerItems map[string][]homeCard
-	shelfItems  map[string][]homeCard // shelf id: its coupons, up to listMax
+	shelfItems  map[string][]homeCard   // shelf id: its coupons, up to listMax
+	shelfSeries map[string][]homeSeries // series_cards shelf id: its campaigns, up to listMax
 	places      []nearPlace
 }
 
@@ -405,7 +406,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		s.Log.Warn("popularity", "err", err) // only "For you" uses it, as a tie-breaker
 	}
 	trend := s.trending(ctx, now)
-	feed.shelfItems = map[string][]homeCard{}
+	feed.shelfItems, feed.shelfSeries = map[string][]homeCard{}, map[string][]homeSeries{}
 	// show: the first items of a shelf, the rest behind "ดูทั้งหมด".
 	show := func(d *shelfDef, all []homeCard) {
 		all = all[:min(len(all), listMax)]
@@ -431,7 +432,9 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			feed.Shelves = append(feed.Shelves, d.homeShelf)
 			continue
 		case "series_cards":
-			if d.Series = feed.seriesCards(d.names, d.max); len(d.Series) > 0 {
+			if all := feed.seriesCards(d.names, listMax); len(all) > 0 {
+				feed.shelfSeries[d.ID] = all
+				d.Series, d.More = all[:min(len(all), d.max)], len(all) > d.max
 				feed.Shelves = append(feed.Shelves, d.homeShelf)
 			}
 			continue
@@ -543,12 +546,13 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Title       string     `json:"title"`
-		Description string     `json:"description"`
-		ImageURL    string     `json:"imageUrl"`
-		Items       []homeCard `json:"items"`
-		Ranked      bool       `json:"ranked,omitempty"` // "Most popular": numbered
-		Now         time.Time  `json:"now"`
+		Title       string       `json:"title"`
+		Description string       `json:"description"`
+		ImageURL    string       `json:"imageUrl"`
+		Items       []homeCard   `json:"items"`
+		Ranked      bool         `json:"ranked,omitempty"` // "Most popular": numbered
+		Series      []homeSeries `json:"series,omitempty"` // a shelf of campaign cards: its campaigns instead of items
+		Now         time.Time    `json:"now"`
 	}{Now: time.Now()}
 	lang := langOf(r)
 	var items []homeCard
@@ -572,6 +576,8 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				items = s.forYou(ctx, feed, sess.UserID, claimed, "")
+			} else if list := feed.shelfSeries[id]; list != nil {
+				out.Series = homeShelf{Series: list}.in(lang).Series
 			} else {
 				items = feed.shelfItems[id]
 			}
@@ -590,6 +596,11 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		items = feed.series[out.Title]
 		in := feed.seriesInfo[out.Title]
 		out.Title, out.ImageURL, out.Description = in.i18n.title(lang, out.Title), in.i18n.image(lang, in.image), in.i18n.description(lang, in.description)
+	}
+	if len(out.Series) > 0 {
+		out.Items = []homeCard{}
+		writeJSON(w, http.StatusOK, out)
+		return
 	}
 	if len(items) == 0 {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่มีคูปองเปิดอยู่แล้ว")

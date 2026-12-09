@@ -316,11 +316,14 @@ type newCampaign struct {
 	// When given, they decide the provinces, and their seats the capacity.
 	Branches []branchChoice `json:"branches"`
 	codeSettings
+	useSettings
 
 	// Set by check: the code settings with their defaults.
 	mode, prefix, shared, display string
 	length                        int
 	perBranch                     bool
+	// Set by cleanUse; nil = shown at the shop.
+	useMode, useURL *string
 }
 
 // check fills in defaults; it returns a message for the user.
@@ -416,10 +419,12 @@ func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id st
 	err = tx.QueryRow(ctx, `
 		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-		                       series, provinces, i18n)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}')) RETURNING id::text`,
+		                       series, provinces, i18n, use_mode, use_url)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}'),
+		        COALESCE($22, 'qr'), COALESCE($23, '')) RETURNING id::text`,
 		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.RedeemDays,
 		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
+		c.useMode, c.useURL,
 	).Scan(&id)
 	if err != nil {
 		return "", err
@@ -456,6 +461,15 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		in.WorkspaceName = in.WorkspaceSlug
 	}
 	ctx := r.Context()
+	var msg string
+	var err error
+	if in.useMode, in.useURL, msg, err = s.cleanUse(ctx, in.useSettings, "qr", ""); err != nil {
+		s.internal(w, "link domains", err)
+		return
+	} else if msg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
 	var wsID, id string
 	if err := s.DB.QueryRow(ctx, `
 		INSERT INTO workspaces (slug, name) VALUES ($1, $2)
@@ -464,7 +478,7 @@ func (s *Server) adminCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "upsert workspace", err)
 		return
 	}
-	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) (err error) {
+	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) (err error) {
 		if id, err = in.insert(ctx, tx, wsID); err != nil {
 			return err
 		}

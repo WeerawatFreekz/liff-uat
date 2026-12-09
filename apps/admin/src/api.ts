@@ -68,6 +68,19 @@ export interface Campaign {
   provinces: string[]; // where it can be used; empty = everywhere
   byBranch: boolean; // seats per branch
   branches: CampaignBranch[]; // where it can be used; empty = not tied to branches
+  useMode: UseMode;
+  useUrl: string; // link | app: https, on an allowed domain; {code} becomes the customer's code
+}
+
+// How the customer uses the coupon: shown at the shop (staff confirm), on the
+// shop's website, or in the shop's app (an https Universal Link / App Link).
+export type UseMode = 'qr' | 'link' | 'app';
+
+export interface LinkDomain {
+  domain: string;
+  addedBy: string;
+  addedAt: string;
+  coupons: number; // coupons linking there now
 }
 
 export interface CampaignBranch {
@@ -160,7 +173,7 @@ async function request<T>(method: string, path: string, body?: unknown, read?: (
 const call = request;
 
 export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest' | 'popular' | 'for_you'
-  | 'series_cards' | 'series' | 'category_cards' | 'category';
+  | 'series_cards' | 'series' | 'category_cards' | 'category' | 'wallet';
 export type BannerTarget = 'none' | 'coupon' | 'coupons' | 'series';
 
 // Same ids as campaignCategories in the API.
@@ -557,6 +570,8 @@ export const api = {
     call<{ tags: string[] }>('POST', `/workspaces/${ws}/campaigns/${id}/words`, { word, remove }),
   system: () => call<SystemStatus>('GET', '/system'),
   claimsPause: () => call<ClaimsPause>('GET', '/system/claims'),
+  linkDomains: () => call<LinkDomain[]>('GET', '/link-domains'),
+  setLinkDomains: (domains: string[]) => call<LinkDomain[]>('PUT', '/link-domains', { domains }),
   setClaimsPause: (paused: boolean, reason: string, code: string) => call<ClaimsPause>('PUT', '/system/claims', { paused, reason, code }),
   users: () => call<AdminUser[]>('GET', '/users'),
   inviteUser: (email: string, role: AdminRole, code: string) => call<SetupLink>('POST', '/users', { email, role, code }),

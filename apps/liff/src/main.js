@@ -1139,8 +1139,12 @@ async function couponView(it) {
   }
 
   // At the shop the code comes first, on the first screen; the text to read
-  // is under it.
-  const open = h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
+  // is under it. Website and app coupons: a button there, and the customer
+  // stamps it used themselves.
+  const online = it.useMode !== 'qr' && !!it.useUrl;
+  const open = online
+    ? [h('button', { class: 'btn big', type: 'button', onclick: () => openUse(it) }, useLabel(it)), selfUsedButton(it)]
+    : h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
   const details = h(
     'section',
     { class: 'card stack' },
@@ -1149,16 +1153,27 @@ async function couponView(it) {
     usableIn(it.places),
     claimed,
   );
-  const card = it.code ? codeCard(it.code, it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
+  // Online, the code is typed or pasted, never scanned: text only, and the
+  // buttons straight under it.
+  const card = it.code ? codeCard(it.code, online ? 'text' : it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
   card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) }))));
-  const alive = render(
-    topbar(back),
-    framed(img, 'hero low'),
-    card,
-    details,
-    h('p', { class: 'notice' }, t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
-    open,
-  );
+  const alive = online
+    ? render(
+        topbar(back),
+        framed(img, 'hero low'),
+        card,
+        h('p', { class: 'notice' }, t('ใช้รหัสนี้ที่เว็บไซต์หรือแอปของร้าน ใช้เสร็จแล้วกด “ฉันใช้แล้ว”')),
+        ...open,
+        details,
+      )
+    : render(
+        topbar(back),
+        framed(img, 'hero low'),
+        card,
+        details,
+        h('p', { class: 'notice' }, t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
+        open,
+      );
   // Not in the list of coupons (it can be long). Kept for coming back here;
   // without it the coupon still works.
   if (it.description == null) {
@@ -1169,6 +1184,52 @@ async function couponView(it) {
     }
   }
   if (alive() && it.description) details.append(longText(it.description, 'muted', true));
+}
+
+// What the coupon's button does: at the shop (QR), on the shop's website, or
+// in its app. Set per coupon in the console.
+const useLabel = (it) =>
+  it.useMode === 'link' && it.useUrl ? t('เปิดเว็บไซต์ร้าน') : it.useMode === 'app' && it.useUrl ? t('เปิดแอปของร้าน') : t('แสดงที่ร้าน');
+
+// Opens the shop's website or app. The code is copied first, to paste there.
+// An app link is an https Universal Link / App Link: LINE opens the app with
+// external: true (LINE 15.20+), else the page in the browser.
+function openUse(it) {
+  if (it.code) copyText(it.code);
+  if (LIFF_ID && liff.isInClient()) liff.openWindow({ url: it.useUrl, external: it.useMode === 'app' });
+  else window.open(it.useUrl, '_blank', 'noopener');
+}
+
+// The coupon's button in the wallet: its page, and the shop's website or app.
+function useCoupon(it) {
+  couponView(it);
+  if (it.useMode !== 'qr' && it.useUrl) openUse(it);
+}
+
+// "ฉันใช้แล้ว": tapped twice (the second to confirm), since it cannot be undone.
+function selfUsedButton(it) {
+  const b = h('button', { class: 'btn secondary', type: 'button' }, t('ฉันใช้แล้ว'));
+  const err = h('p', { class: 'err', 'aria-live': 'polite' });
+  let armed = false;
+  b.onclick = async () => {
+    if (!armed) {
+      armed = true;
+      b.textContent = t('แตะอีกครั้งเพื่อยืนยันว่าใช้แล้ว');
+      later(4000, () => {
+        armed = false;
+        b.textContent = t('ฉันใช้แล้ว');
+      });
+      return;
+    }
+    b.disabled = true;
+    try {
+      couponView(await api(`/me/claims/${encodeURIComponent(it.campaignId)}/used`, { method: 'POST' }));
+    } catch (x) {
+      b.disabled = false;
+      err.textContent = x.thai ?? x.message;
+    }
+  };
+  return h('div', { class: 'stack' }, b, err);
 }
 
 // Staff confirm on its own screen: one code, which also says where (the server
@@ -1451,7 +1512,43 @@ function shelfButton(b, shelf) {
   );
 }
 
+// The person's coupons that can still be used, ending soonest first: the
+// first as a pass with its button, the others in a row each under it.
+function walletShelf(s) {
+  const until = (it) => t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) });
+  const [front, ...rest] = s.wallet;
+  const tap = (fn) => () => {
+    shelfTap(s);
+    fn();
+  };
+  return h(
+    'div',
+    { class: 'wallet-stack' },
+    h(
+      'div',
+      { class: `pass${rest.length ? ' stacked' : ''}` },
+      h(
+        'button',
+        { class: 'pass-open', type: 'button', onclick: tap(() => couponView(front)) },
+        h('span', { class: 'pass-shop' }, front.shopName),
+        h('span', { class: 'pass-title' }, front.title),
+        h('span', { class: 'pass-until' }, until(front)),
+      ),
+      h('button', { class: 'btn pass-cta', type: 'button', onclick: tap(() => useCoupon(front)) }, useLabel(front)),
+    ),
+    rest.map((it) =>
+      h(
+        'button',
+        { class: 'pass-mini', type: 'button', onclick: tap(() => useCoupon(it)) },
+        h('span', { class: 'pass-mini-text' }, h('span', { class: 'pass-mini-title' }, it.title), h('span', { class: 'muted small' }, `${it.shopName} · ${until(it)}`)),
+        h('span', { class: 'pass-mini-cta' }, useLabel(it)),
+      ),
+    ),
+  );
+}
+
 function shelfBody(s) {
+  if (s.kind === 'wallet') return walletShelf(s);
   if (s.kind === 'category_cards')
     return h('div', { class: 'categories' }, s.buttons ? s.buttons.map((b) => shelfButton(b, s)) : s.categories.map((c) => categoryCard(c, s)));
   if (s.kind === 'series_cards') return h('div', { class: 'shelf-track' }, s.series.map((g) => seriesCard(g, s)));
@@ -1823,7 +1920,8 @@ async function homeView() {
                 type: 'button',
                 onclick: () => {
                   shelfTap(s);
-                  listView({ shelf: s.id, source: 'shelf' });
+                  if (s.kind === 'wallet') walletView();
+                  else listView({ shelf: s.id, source: 'shelf' });
                 },
               },
               t('ดูทั้งหมด'),

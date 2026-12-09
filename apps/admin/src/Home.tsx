@@ -30,6 +30,7 @@ export const shelfKindLabel: Record<ShelfKind, string> = {
   series: 'แคมเปญ: คูปองของแคมเปญเดียว',
   category_cards: 'หมวดหมู่: ให้ลูกค้าเลือกหมวด',
   category: 'หมวดหมู่: คูปองของหมวดเดียว',
+  wallet: 'กระเป๋าคูปอง: คูปองที่ลูกค้ารับไว้แล้ว',
 };
 const categoryName = (id: string) => categories.find(([c]) => c === id)?.[1] ?? id;
 
@@ -266,7 +267,10 @@ export function HomeAdmin({
                       {shelfOf(s)}
                       {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ใบ`} · ลำดับที่ {i + 1}
                     </div>
-                    <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน</div>
+                    <div className="muted small">
+                      {schedule(s)} ·{' '}
+                      {s.kind === 'wallet' ? 'ลูกค้าที่ยังไม่มีคูปองที่ใช้ได้จะไม่เห็นแถวนี้' : 'Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน'}
+                    </div>
                     <div className="small">
                       ผู้ชม {num(s.views30)} · คนกดดู {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
                     </div>
@@ -758,6 +762,11 @@ function ShelfForm({
             options={categories.filter(([id]) => id).map(([id, label]) => ({ id, label }))}
             gone={category}
           />
+        ) : kind === 'wallet' ? (
+          <p className="muted small">
+            แต่ละคนเห็นคูปองที่ตัวเองรับไว้และยังใช้ได้ ใบที่ใกล้หมดอายุขึ้นก่อน คนที่ยังไม่มีคูปองจะไม่เห็นแถวนี้ ·
+            ปุ่มบนการ์ดทำตาม "วิธีใช้คูปอง" ของแต่ละใบ: แสดง QR ที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน
+          </p>
         ) : kind === 'category_cards' ? (
           <ShelfButtons value={buttons} onChange={setButtons} series={campaignNames} coupons={couponOptions(campaigns)} />
         ) : (

@@ -82,6 +82,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 	mux.HandleFunc("GET /v1/me/claims/{campaignId}/details", s.requireUser(s.claimDetails))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
+	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.selfUseClaim))
 
 	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)
 	mux.HandleFunc("POST /v1/admin/auth/mfa", s.adminMFA)
@@ -127,6 +128,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/system", s.requireAdmin(s.adminSystem))
 	mux.HandleFunc("GET /v1/admin/system/claims", s.requireAdmin(s.adminPause))
 	mux.HandleFunc("PUT /v1/admin/system/claims", s.requireOwner(s.adminSetPause))
+	mux.HandleFunc("GET /v1/admin/link-domains", s.requireAdmin(s.adminLinkDomains))
+	mux.HandleFunc("PUT /v1/admin/link-domains", s.requireOwner(s.adminSetLinkDomains))
 	mux.HandleFunc("GET /v1/admin/search", s.requireAdmin(s.adminSearch))
 	mux.HandleFunc("GET /v1/admin/search/wanted", s.requireAdmin(s.adminWanted))
 	mux.HandleFunc("POST /v1/admin/search/synonyms", s.requireAdmin(s.adminSaveSynonyms))

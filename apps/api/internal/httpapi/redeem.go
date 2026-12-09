@@ -54,6 +54,10 @@ type myClaim struct {
 	Places []string `json:"places"`
 	// Claimed for one branch: the queue number counts every branch, so it is not shown.
 	ByBranch bool `json:"byBranch"`
+	// How it is used: qr (at the shop) | link (website) | app (the shop's app).
+	// UseURL has the customer's code in it; see use_link.go.
+	UseMode string `json:"useMode"`
+	UseURL  string `json:"useUrl,omitempty"`
 }
 
 const myClaimSelect = `
@@ -62,7 +66,8 @@ const myClaimSelect = `
 	        WHERE b.id = cl.branch_id OR cl.branch_id IS NULL
 	          AND b.id IN (SELECT cb.branch_id FROM campaign_branches cb WHERE cb.campaign_id = c.id)),
 	       c.provinces,
-	       cl.branch_id IS NOT NULL
+	       cl.branch_id IS NOT NULL,
+	       c.use_mode, c.use_url
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -73,7 +78,7 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	var branches []campaignBranch
 	*m = myClaim{}
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL); err != nil {
 		return err
 	}
 	if title := tr.title(lang, m.Title); title != m.Title {
@@ -118,6 +123,7 @@ func (s *Server) myClaims(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "my claims", err)
 		return
 	}
+	s.fillUse(ctx, out)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -256,7 +262,9 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "reload coupon", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, m)
+	ms := []myClaim{m}
+	s.fillUse(ctx, ms)
+	writeJSON(w, http.StatusOK, ms[0])
 }
 
 // ---------------------------------------------------------------------------

@@ -88,8 +88,9 @@ type homeShelf struct {
 	Series     []homeSeries   `json:"series,omitempty"`     // series_cards
 	Categories []homeCategory `json:"categories,omitempty"` // category_cards, for apps opened before buttons
 	Buttons    []homeButton   `json:"buttons,omitempty"`    // category_cards
+	Wallet     []myClaim      `json:"wallet,omitempty"`     // wallet: the person's usable coupons, ending soonest first
 
-	max      int          // for_you: filled per person up to this many
+	max      int          // for_you, wallet: filled per person up to this many
 	names    []string     // series_cards, series: which campaigns
 	category string       // category
 	buttons  []homeButton // category_cards as set in the console; nil = one per category
@@ -427,7 +428,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 				show(&d, items)
 			}
 			continue
-		case "for_you": // filled per person in homeFeed
+		case "for_you", "wallet": // filled per person in homeFeed
 			d.homeShelf.max = d.max
 			feed.Shelves = append(feed.Shelves, d.homeShelf)
 			continue
@@ -640,6 +641,22 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 				continue // nothing looked at yet: no shelf
 			}
 			sh.Items, sh.More = items[:min(len(items), sh.max)], len(items) > sh.max
+			out.Shelves = append(out.Shelves, sh)
+			continue
+		}
+		if sh.Kind == "wallet" {
+			if len(claimed) == 0 {
+				continue // nothing won yet: no shelf
+			}
+			list, err := s.walletCoupons(ctx, sess.UserID, sh.max+1, lang)
+			if err != nil {
+				s.Log.Warn("wallet shelf", "err", err) // the rest of the page still works
+				continue
+			}
+			if len(list) == 0 {
+				continue
+			}
+			sh.Wallet, sh.More = list[:min(len(list), sh.max)], len(list) > sh.max
 			out.Shelves = append(out.Shelves, sh)
 			continue
 		}

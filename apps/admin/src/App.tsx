@@ -12,6 +12,7 @@ import {
   type I18n,
   type Me,
   type RedeemEvent,
+  type UseMode,
   type Workspace,
   categories,
 } from './api';
@@ -44,6 +45,7 @@ import {
 import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
+import { UseFields, validateUse } from './UseFields';
 import { noImage, noImageOnError } from './noImage';
 import { NEW_SHOP as NEW_WS, ShopPicker } from './ShopPicker';
 import { Checklist, CouponPreview, fmtLocal, FormSection, howLong, SaveBar, type Check } from './FormParts';
@@ -472,6 +474,15 @@ function CampaignForm({
   const [addingBranch, setAddingBranch] = useState(false);
   const branchTotal = pickTotal(branches); // null = the seats are typed
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
+  const [useMode, setUseMode] = useState<UseMode>(campaign?.useMode ?? 'qr');
+  const [useUrl, setUseUrl] = useState(campaign?.useUrl ?? '');
+  const [linkDomains, setLinkDomains] = useState<string[] | null>(null);
+  useEffect(() => {
+    api.linkDomains().then(
+      (ds) => setLinkDomains(ds.map((d) => d.domain)),
+      () => setLinkDomains([]), // the API checks again when saving
+    );
+  }, []);
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
   const seats = importSeats ?? branchTotal ?? Number(capacity);
@@ -538,6 +549,8 @@ function CampaignForm({
     const codeErr = locked ? '' : validateCodes(codes, seats, campaign);
     if (codeErr) return codeErr;
     if (!imageOk) return 'ลิงก์รูปต้องขึ้นต้นด้วย https://';
+    const useErr = validateUse(useMode, useUrl, linkDomains);
+    if (useErr) return useErr;
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
     if (redeemDays && !(Number.isInteger(Number(redeemDays)) && Number(redeemDays) >= 1 && Number(redeemDays) <= 3650))
       return 'อายุคูปองต้องเป็นจำนวนวัน 1–3650 หรือเว้นว่าง';
@@ -576,6 +589,8 @@ function CampaignForm({
         if (!chosen.length && [...provinces].sort().join() !== [...campaign.provinces].sort().join()) body.provinces = provinces;
         if (!locked && claimMode !== campaign.claimMode) body.claimMode = claimMode;
         if (tagList.join(',') !== (campaign.tags ?? []).join(',')) body.tags = tagList;
+        const link = useMode === 'qr' ? '' : useUrl.trim();
+        if (useMode !== campaign.useMode || link !== campaign.useUrl) Object.assign(body, { useMode, useUrl: link });
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -601,6 +616,8 @@ function CampaignForm({
           branches: pickBody(branches),
           claimMode,
           tags: tagList,
+          useMode,
+          useUrl: useMode === 'qr' ? '' : useUrl.trim(),
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างคูปองแล้ว');
@@ -625,6 +642,7 @@ function CampaignForm({
     { label: imageUrl && !imageOk ? 'รูป: ลิงก์ต้องขึ้นต้นด้วย https://' : 'รูป', done: !!imageUrl && imageOk, to: 'sec-what', must: !!imageUrl && !imageOk },
     { label: 'รายละเอียด / เงื่อนไข', done: !!description.trim(), to: 'sec-what' },
     { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
+    ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
     { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-lang' },
   ];
@@ -791,6 +809,10 @@ function CampaignForm({
               ))}
             </div>
             <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
+          </FormSection>
+
+          <FormSection id="sec-use" title="วิธีใช้คูปอง" text="ลูกค้ากดปุ่มบนคูปองในกระเป๋าแล้วไปที่ไหน: แสดงที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน">
+            <UseFields mode={useMode} url={useUrl} setMode={setUseMode} setUrl={setUseUrl} domains={linkDomains} />
           </FormSection>
 
           <FormSection id="sec-find" title="ให้ลูกค้าเจอ" text="หมวด แคมเปญ และคำค้นหาที่พาลูกค้ามาที่คูปองนี้">
@@ -1102,7 +1124,11 @@ function Claims({
                           {history.events?.map((e, i) => (
                             <div key={i} className="small">
                               {fmt(e.createdAt)} · <b>{e.action === 'used' ? 'ใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้'}</b> ·{' '}
-                              {e.actor === 'customer' ? 'พนักงานกดบนมือถือลูกค้า' : `Admin ${e.actor}`}
+                              {e.actor === 'customer'
+                                ? 'พนักงานกดบนมือถือลูกค้า'
+                                : e.actor === 'customer-self'
+                                  ? 'ลูกค้ากด "ฉันใช้แล้ว" (ใช้ผ่านเว็บ/แอป)'
+                                  : `Admin ${e.actor}`}
                               {e.ip && <span className="muted"> · IP {e.ip}</span>}
                             </div>
                           ))}

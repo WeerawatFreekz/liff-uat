@@ -70,6 +70,8 @@ type adminCampaign struct {
 	ByBranch bool             `json:"byBranch"` // seats per branch
 	Branches []campaignBranch `json:"branches"`
 	I18n     translations     `json:"i18n"`
+	UseMode  string           `json:"useMode"` // qr | link | app (use_link.go)
+	UseURL   string           `json:"useUrl"`
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -108,7 +110,7 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, ` + boostCols + `, ` + campaignBranchesSQL
+	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, use_mode, use_url, ` + boostCols + `, ` + campaignBranchesSQL
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var level int
@@ -116,7 +118,7 @@ func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var by string
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n,
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL,
 		&level, &until, &by, &c.Branches)
 	c.Boost = boostOf(level, until, by)
 	return err
@@ -206,6 +208,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		// All of them; [] = not tied to branches.
 		Branches *[]branchChoice `json:"branches"`
 		codeSettings
+		useSettings
 	}
 	if !readJSONMax(w, r, &in, maxCodesBody) {
 		return
@@ -324,6 +327,12 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		if perBranch && mode != "import" {
 			in.Capacity = &branchTotal
 		}
+		useMode, useURL, msg, err := s.cleanUse(ctx, in.useSettings, before.UseMode, before.UseURL)
+		if err != nil {
+			return err
+		} else if msg != "" {
+			return badInput{msg}
+		}
 
 		if err := scanAdminCampaign(tx.QueryRow(ctx, `
 			UPDATE campaigns SET
@@ -346,12 +355,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  tags         = COALESCE($19, tags),
 			  series       = COALESCE($20, series),
 			  provinces    = COALESCE($21, provinces),
-			  i18n         = COALESCE($22::jsonb, i18n)
+			  i18n         = COALESCE($22::jsonb, i18n),
+			  use_mode     = COALESCE($23, use_mode),
+			  use_url      = COALESCE($24, use_url)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
 			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
-			in.Series, provinces, in.I18n), &c); err != nil {
+			in.Series, provinces, in.I18n, useMode, useURL), &c); err != nil {
 			return err
 		}
 
@@ -415,6 +426,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ClaimMode != nil {
 		extra = append(extra, "claimMode")
+	}
+	if in.UseMode != nil || in.UseURL != nil {
+		extra = append(extra, "use")
 	}
 	if in.Tags != nil {
 		extra = append(extra, "tags")

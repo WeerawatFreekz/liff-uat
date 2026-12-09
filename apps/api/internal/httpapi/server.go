@@ -110,6 +110,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/home/shelves", s.requireAdmin(s.adminSaveShelf))
 	mux.HandleFunc("PATCH /v1/admin/home/shelves/{id}", s.requireAdmin(s.adminSaveShelf))
 	mux.HandleFunc("DELETE /v1/admin/home/{kind}/{id}", s.requireAdmin(s.adminDeleteHomeItem))
+	mux.HandleFunc("PUT /v1/admin/home/{kind}/order", s.requireAdmin(s.adminOrderHome))
 	mux.HandleFunc("GET /v1/admin/home/stats/{id}", s.requireAdmin(s.adminHomeStats))
 	mux.HandleFunc("GET /v1/admin/near", s.requireAdmin(s.adminNear))
 	mux.HandleFunc("PUT /v1/admin/near", s.requireAdmin(s.adminSaveNear))

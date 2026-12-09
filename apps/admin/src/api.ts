@@ -603,6 +603,7 @@ export const api = {
   saveNear: (body: SeriesInfo & { active: boolean; hide: string[]; show: string[] }) => call<{ ok: boolean }>('PUT', '/near', body),
   deleteSeries: (name: string) => call<{ ok: boolean }>('DELETE', `/series?name=${encodeURIComponent(name)}`),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
+  homeOrder: (kind: 'banners' | 'shelves', ids: string[]) => call<{ ok: boolean }>('PUT', `/home/${kind}/order`, { ids }),
   uploadImage: (data: string) => call<{ url: string; width: number; height: number }>('POST', '/images', { data }),
   search: () => call<SearchAdminData>('GET', '/search'),
   saveSynonyms: (id: string | null, words: string[], kind: SynonymKind) =>

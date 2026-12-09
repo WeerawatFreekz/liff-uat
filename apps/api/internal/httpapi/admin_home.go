@@ -240,7 +240,7 @@ func (s *Server) adminSaveBanner(w http.ResponseWriter, r *http.Request) {
 		if create {
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO home_banners (title, image_url, starts_at, ends_at, sort, active, i18n)
-				VALUES ($1, $2, $3, $4, COALESCE($5, 0), COALESCE($6, true), COALESCE($7::jsonb, '{}')) RETURNING id::text`,
+				VALUES ($1, $2, $3, $4, COALESCE($5, (SELECT max(sort) + 10 FROM home_banners), 0), COALESCE($6, true), COALESCE($7::jsonb, '{}')) RETURNING id::text`,
 				in.Title, in.ImageURL, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.I18n).Scan(&id); err != nil {
 				return err
 			}
@@ -359,7 +359,7 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 		if create {
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category, i18n, buttons)
-				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, 0), COALESCE($7, true),
+				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, (SELECT max(sort) + 10 FROM home_shelves), 0), COALESCE($7, true),
 				        COALESCE($8::text[], '{}'), COALESCE($9, ''), COALESCE($10::jsonb, '{}'), $11::jsonb)
 				RETURNING id::text`,
 				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category, in.I18n, jsonOrNull(buttons)).Scan(&id); err != nil {
@@ -429,6 +429,66 @@ func (s *Server) adminDeleteHomeItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.home.forget()
 	s.auditAs(r, "home_"+r.PathValue("kind")+"_delete", id, nil)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// PUT /v1/admin/home/{kind}/order (kind: banners | shelves) with every id of
+// that kind, top first. A list that is not exactly the current one is refused,
+// so an admin working from an old page cannot drop or reorder what someone
+// else just added.
+func (s *Server) adminOrderHome(w http.ResponseWriter, r *http.Request) {
+	table := map[string]string{"banners": "home_banners", "shelves": "home_shelves"}[r.PathValue("kind")]
+	if table == "" {
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบรายการนี้")
+		return
+	}
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.IDs == nil {
+		in.IDs = []string{}
+	}
+	for _, id := range in.IDs {
+		if !uuidRe.MatchString(id) {
+			writeErr(w, http.StatusBadRequest, "bad_request", "รายการไม่ถูกต้อง")
+			return
+		}
+	}
+	ctx := r.Context()
+	stale := false
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var same bool
+		if err := tx.QueryRow(ctx, `
+			WITH cur AS (SELECT id FROM `+table+` FOR UPDATE)
+			SELECT (SELECT count(*) FROM cur) = cardinality($1::uuid[])
+			   AND (SELECT count(DISTINCT x) FROM unnest($1::uuid[]) x) = cardinality($1::uuid[])
+			   AND NOT EXISTS (SELECT 1 FROM unnest($1::uuid[]) x WHERE x NOT IN (SELECT id FROM cur))`,
+			in.IDs).Scan(&same); err != nil {
+			return err
+		}
+		if !same {
+			stale = true
+			return nil
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE `+table+` t SET sort = o.n * 10
+			FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, n)
+			WHERE t.id = o.id`, in.IDs)
+		return err
+	})
+	if err != nil {
+		s.internal(w, "order home items", err)
+		return
+	}
+	if stale {
+		writeErr(w, http.StatusConflict, "changed", "รายการเพิ่งถูกเปลี่ยน โหลดหน้าใหม่แล้วลองอีกครั้ง")
+		return
+	}
+	s.home.forget()
+	s.auditAs(r, "home_"+r.PathValue("kind")+"_order", "", map[string]any{"ids": in.IDs})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

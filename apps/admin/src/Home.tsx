@@ -115,6 +115,18 @@ export function HomeAdmin({
     }
   }
 
+  // Swaps a banner or shelf with its neighbour and saves the whole order.
+  async function move(kind: 'banners' | 'shelves', ids: string[], i: number, by: -1 | 1) {
+    const next = [...ids];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    try {
+      await api.homeOrder(kind, next);
+      load();
+    } catch (e) {
+      if (!onAuthError(e)) setErr((e as Error).message);
+    }
+  }
+
   async function toggle(kind: 'banner' | 'shelf', id: string, active: boolean) {
     try {
       await (kind === 'banner' ? api.homeBanner(id, { active }) : api.homeShelf(id, { active }));
@@ -197,6 +209,22 @@ export function HomeAdmin({
                     </div>
                   </div>
                   <div className="actions">
+                    <button
+                      className="btn ghost small"
+                      disabled={i === 0}
+                      aria-label={`เลื่อน "${b.title}" ขึ้น`}
+                      onClick={() => move('banners', data.banners.map((x) => x.id), i, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      className="btn ghost small"
+                      disabled={i === data.banners.length - 1}
+                      aria-label={`เลื่อน "${b.title}" ลง`}
+                      onClick={() => move('banners', data.banners.map((x) => x.id), i, 1)}
+                    >
+                      ↓
+                    </button>
                     <button className="btn ghost small" onClick={() => toggle('banner', b.id, !b.active)}>
                       {b.active ? 'ปิด' : 'เปิด'}
                     </button>
@@ -244,6 +272,22 @@ export function HomeAdmin({
                     </div>
                   </div>
                   <div className="actions">
+                    <button
+                      className="btn ghost small"
+                      disabled={i === 0}
+                      aria-label={`เลื่อน "${s.title}" ขึ้น`}
+                      onClick={() => move('shelves', data.shelves.map((x) => x.id), i, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      className="btn ghost small"
+                      disabled={i === data.shelves.length - 1}
+                      aria-label={`เลื่อน "${s.title}" ลง`}
+                      onClick={() => move('shelves', data.shelves.map((x) => x.id), i, 1)}
+                    >
+                      ↓
+                    </button>
                     <button className="btn ghost small" onClick={() => toggle('shelf', s.id, !s.active)}>
                       {s.active ? 'ปิด' : 'เปิด'}
                     </button>
@@ -267,19 +311,17 @@ export function HomeAdmin({
   );
 }
 
-// Fields shared by both forms: when it shows, its order, on/off.
-function useWhen(item?: { startsAt: string | null; endsAt: string | null; sort: number; active: boolean }) {
+// Fields shared by both forms: when it shows, on/off. The order is set with
+// the arrows in the list; a new item goes last.
+function useWhen(item?: { startsAt: string | null; endsAt: string | null; active: boolean }) {
   const [startsAt, setStartsAt] = useState(toLocalInput(item?.startsAt ?? null));
   const [endsAt, setEndsAt] = useState(toLocalInput(item?.endsAt ?? null));
-  const [sort, setSort] = useState(String(item?.sort ?? 0));
   const [active, setActive] = useState(item?.active ?? true);
   const error = () => {
-    if (!Number.isInteger(Number(sort))) return 'ลำดับต้องเป็นตัวเลข';
     if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) return 'เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม';
     return '';
   };
   const body = () => ({
-    sort: Number(sort),
     active,
     ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : { noStart: true }),
     ...(endsAt ? { endsAt: new Date(endsAt).toISOString() } : { noEnd: true }),
@@ -294,10 +336,6 @@ function useWhen(item?: { startsAt: string | null; endsAt: string | null; sort: 
         <label className="field">
           หยุดแสดง <span className="hint">เว้นว่าง = ไม่มีกำหนด</span>
           <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-        </label>
-        <label className="field">
-          ค่าลำดับ <span className="hint">เลขน้อยขึ้นก่อน ติดลบได้ เลขเท่ากันเรียงตามที่สร้างก่อน</span>
-          <input type="number" step={1} value={sort} onChange={(e) => setSort(e.target.value)} />
         </label>
         <label className="field check-field">
           <span>

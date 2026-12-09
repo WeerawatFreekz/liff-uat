@@ -1560,7 +1560,7 @@ function walletShelf(s) {
       h('button', { class: 'btn wcard-cta', type: 'button', onclick: tap(() => useCoupon(it)) }, useLabel(it)),
     );
   });
-  const place = () =>
+  let place = () =>
     order.forEach((i, pos) => {
       const c = cards[i];
       const y = pos === 0 ? 0 : WALLET.card + WALLET.gap + (pos - 1) * WALLET.strip;
@@ -1581,8 +1581,65 @@ function walletShelf(s) {
   }
   const height = WALLET.card + (n > 1 ? WALLET.gap + (n - 1) * WALLET.strip : 0);
   const wallet = h('div', { class: 'wallet', style: `height:${height}px` }, cards);
+  const dots = n > 1 ? h('div', { class: 'wallet-dots', 'aria-hidden': 'true' }, cards.map(() => h('span'))) : null;
+  const mark = () => dots && [...dots.children].forEach((d, i) => d.classList.toggle('on', i === order[0]));
+  const placed = place;
+  place = () => {
+    placed();
+    mark();
+  };
+
+  // Swipe the front card: left for the next coupon, right for the one before.
+  // It follows the finger; a short or mostly up-and-down move leaves it, so
+  // the page still scrolls (touch-action: pan-y in style.css).
+  let x0 = null;
+  let y0 = 0;
+  let dx = 0;
+  let dragging = false;
+  let moved = false;
+  wallet.addEventListener('pointerdown', (e) => {
+    if (n < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    [x0, y0, dx, dragging, moved] = [e.clientX, e.clientY, 0, false, false];
+  });
+  wallet.addEventListener('pointermove', (e) => {
+    if (x0 == null) return;
+    const mx = e.clientX - x0;
+    const my = e.clientY - y0;
+    if (!dragging) {
+      if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) x0 = null; // scrolling the page
+      if (x0 == null || Math.abs(mx) < 10) return;
+      dragging = moved = true;
+      wallet.setPointerCapture(e.pointerId);
+      cards[order[0]].style.transition = 'none';
+    }
+    dx = mx;
+    cards[order[0]].style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+  });
+  const release = () => {
+    if (x0 == null) return;
+    x0 = null;
+    if (!dragging) return;
+    dragging = false;
+    cards[order[0]].style.transition = '';
+    if (dx < -60) order = [...order.slice(1), order[0]];
+    else if (dx > 60) order = [order[n - 1], ...order.slice(0, n - 1)];
+    place();
+  };
+  wallet.addEventListener('pointerup', release);
+  wallet.addEventListener('pointercancel', release);
+  // A swipe is not a tap on what it started on.
+  wallet.addEventListener(
+    'click',
+    (e) => {
+      if (!moved) return;
+      moved = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
   place();
-  return wallet;
+  return h('div', { class: 'wallet-wrap' }, wallet, dots);
 }
 
 function shelfBody(s) {

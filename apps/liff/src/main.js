@@ -1512,39 +1512,65 @@ function shelfButton(b, shelf) {
   );
 }
 
-// The person's coupons that can still be used, ending soonest first: the
-// first as a pass with its button, the others in a row each under it.
+// Days left, as people say it, by the Thai calendar day.
+function daysLeft(iso) {
+  const day = (ms) => Math.floor((ms + 7 * 3600e3) / 86400e3);
+  const n = day(Date.parse(iso)) - day(Date.now() + (state.clockOffset || 0));
+  return n <= 0 ? t('หมดวันนี้') : n === 1 ? t('หมดพรุ่งนี้') : t('เหลือ {n} วัน', { n });
+}
+
+// The person's coupons that can still be used, ending soonest first, as cards
+// in a wallet: swiped one after another, the ones beside the front card sunk
+// back a little. Each card: when it ends on top, the picture left, what it is
+// right, and its button (QR at the shop, the shop's website or app).
 function walletShelf(s) {
-  const until = (it) => t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) });
-  const [front, ...rest] = s.wallet;
   const tap = (fn) => () => {
     shelfTap(s);
     fn();
   };
-  return h(
-    'div',
-    { class: 'wallet-stack' },
-    h(
-      'div',
-      { class: `pass${rest.length ? ' stacked' : ''}` },
+  const n = s.wallet.length;
+  const cards = s.wallet.map((it, i) => {
+    const soon = Date.parse(it.expiresAt) - Date.now() - (state.clockOffset || 0) < 2 * 86400e3;
+    return h(
+      'article',
+      { class: 'wcard', 'aria-label': `${i + 1}/${n} ${it.title}` },
+      h(
+        'div',
+        { class: 'wcard-top' },
+        h('span', { class: `wcard-days${soon ? ' soon' : ''}` }, daysLeft(it.expiresAt)),
+        h('span', { class: 'wcard-until' }, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) })),
+      ),
       h(
         'button',
-        { class: 'pass-open', type: 'button', onclick: tap(() => couponView(front)) },
-        h('span', { class: 'pass-shop' }, front.shopName),
-        h('span', { class: 'pass-title' }, front.title),
-        h('span', { class: 'pass-until' }, until(front)),
+        { class: 'wcard-body', type: 'button', onclick: tap(() => couponView(it)) },
+        pic(it.imageUrl, { class: 'wcard-img', loading: 'lazy', decoding: 'async' }),
+        h('span', { class: 'wcard-text' }, h('span', { class: 'wcard-shop' }, it.shopName), h('span', { class: 'wcard-title' }, it.title)),
       ),
-      h('button', { class: 'btn pass-cta', type: 'button', onclick: tap(() => useCoupon(front)) }, useLabel(front)),
-    ),
-    rest.map((it) =>
-      h(
-        'button',
-        { class: 'pass-mini', type: 'button', onclick: tap(() => useCoupon(it)) },
-        h('span', { class: 'pass-mini-text' }, h('span', { class: 'pass-mini-title' }, it.title), h('span', { class: 'muted small' }, `${it.shopName} · ${until(it)}`)),
-        h('span', { class: 'pass-mini-cta' }, useLabel(it)),
-      ),
-    ),
-  );
+      h('button', { class: 'btn wcard-cta', type: 'button', onclick: tap(() => useCoupon(it)) }, useLabel(it)),
+    );
+  });
+  const deck = h('div', { class: 'wallet-deck', role: 'region', 'aria-label': t(s.title), tabindex: 0 }, cards);
+  const dots = n > 1 ? h('div', { class: 'wallet-dots', 'aria-hidden': 'true' }, cards.map(() => h('span'))) : null;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const mid = deck.scrollLeft + deck.clientWidth / 2;
+    let front = 0;
+    let best = Infinity;
+    cards.forEach((c, i) => {
+      const r = (c.offsetLeft + c.offsetWidth / 2 - mid) / c.offsetWidth;
+      if (Math.abs(r) < best) [best, front] = [Math.abs(r), i];
+      if (still) return;
+      const a = Math.min(Math.abs(r), 1);
+      c.style.transform = `scale(${1 - a * 0.08}) translateY(${a * 10}px)`;
+      c.style.opacity = String(1 - a * 0.3);
+    });
+    if (dots) [...dots.children].forEach((d, i) => d.classList.toggle('on', i === front));
+  };
+  deck.addEventListener('scroll', () => (frame ||= requestAnimationFrame(paint)), { passive: true });
+  requestAnimationFrame(paint);
+  return h('div', { class: 'wallet' }, deck, dots);
 }
 
 function shelfBody(s) {

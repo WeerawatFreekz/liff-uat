@@ -3,6 +3,7 @@ package httpapi
 // Admin: Homepage banners and shelves, and their view / tap statistics.
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -52,6 +53,7 @@ type adminShelf struct {
 	CampaignIDs []string     `json:"campaignIds"` // manual shelves, in order
 	Series      []string     `json:"series"`      // series_cards (none = all), series (one)
 	Category    string       `json:"category"`
+	Buttons     []homeButton `json:"buttons"` // category_cards; null = one per category
 	I18n        translations `json:"i18n"`
 	Views30     int          `json:"views30"`
 	Clicks30    int          `json:"clicks30"`
@@ -81,14 +83,14 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		rows, err = s.DB.Query(ctx, `SELECT x.id::text, x.title, x.kind, x.max_items, x.starts_at, x.ends_at, x.sort, x.active,
 			ARRAY(SELECT i.campaign_id::text FROM home_shelf_items i WHERE i.shelf_id = x.id ORDER BY i.sort),
-			x.series, x.category, x.i18n,`+stats30+`
+			x.series, x.category, x.buttons, x.i18n,`+stats30+`
 			FROM home_shelves x ORDER BY x.sort, x.created_at`)
 	}
 	if err == nil {
 		out.Shelves, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminShelf, error) {
 			var sh adminShelf
 			return sh, r.Scan(&sh.ID, &sh.Title, &sh.Kind, &sh.MaxItems, &sh.StartsAt, &sh.EndsAt, &sh.Sort, &sh.Active,
-				&sh.CampaignIDs, &sh.Series, &sh.Category, &sh.I18n, &sh.Views30, &sh.Clicks30)
+				&sh.CampaignIDs, &sh.Series, &sh.Category, &sh.Buttons, &sh.I18n, &sh.Views30, &sh.Clicks30)
 		})
 	}
 	if err != nil {
@@ -310,11 +312,12 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	create := id == ""
 	var in struct {
 		homeItemInput
-		Kind        *string  `json:"kind"`
-		MaxItems    *int     `json:"maxItems"`
-		CampaignIDs []string `json:"campaignIds"` // manual: replaces the list (nil = unchanged)
-		Series      []string `json:"series"`      // series_cards, series (nil = unchanged)
-		Category    *string  `json:"category"`
+		Kind        *string         `json:"kind"`
+		MaxItems    *int            `json:"maxItems"`
+		CampaignIDs []string        `json:"campaignIds"` // manual: replaces the list (nil = unchanged)
+		Series      []string        `json:"series"`      // series_cards, series (nil = unchanged)
+		Category    *string         `json:"category"`
+		Buttons     json.RawMessage `json:"buttons"` // category_cards: absent = unchanged, null = one per category
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -342,6 +345,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && in.Kind != nil && *in.Kind == "series" && (len(in.Series) == 0 || in.Series[0] == nearKey) {
 		msg = "กรุณาเลือกแคมเปญ"
 	}
+	var setButtons bool
+	var buttons []homeButton
+	if msg == "" {
+		setButtons, buttons, msg = s.cleanButtons(in.Buttons)
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
@@ -350,11 +358,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if create {
 			if err := tx.QueryRow(ctx, `
-				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category, i18n)
+				INSERT INTO home_shelves (title, kind, max_items, starts_at, ends_at, sort, active, series, category, i18n, buttons)
 				VALUES ($1, COALESCE($2, 'manual'), COALESCE($3, 12), $4, $5, COALESCE($6, 0), COALESCE($7, true),
-				        COALESCE($8::text[], '{}'), COALESCE($9, ''), COALESCE($10::jsonb, '{}'))
+				        COALESCE($8::text[], '{}'), COALESCE($9, ''), COALESCE($10::jsonb, '{}'), $11::jsonb)
 				RETURNING id::text`,
-				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category, in.I18n).Scan(&id); err != nil {
+				in.Title, in.Kind, in.MaxItems, in.StartsAt, in.EndsAt, in.Sort, in.Active, in.Series, in.Category, in.I18n, jsonOrNull(buttons)).Scan(&id); err != nil {
 				return err
 			}
 		} else {
@@ -369,10 +377,11 @@ func (s *Server) adminSaveShelf(w http.ResponseWriter, r *http.Request) {
 				  active    = COALESCE($10, active),
 				  series    = COALESCE($11::text[], series),
 				  category  = COALESCE($12, category),
-				  i18n      = COALESCE($13::jsonb, i18n)
+				  i18n      = COALESCE($13::jsonb, i18n),
+				  buttons   = CASE WHEN $14 THEN $15::jsonb ELSE buttons END
 				WHERE id = $1`,
 				id, in.Title, in.Kind, in.MaxItems, in.NoStart, in.StartsAt, in.NoEnd, in.EndsAt, in.Sort, in.Active,
-				in.Series, in.Category, in.I18n)
+				in.Series, in.Category, in.I18n, setButtons, jsonOrNull(buttons))
 			if err != nil {
 				return err
 			}

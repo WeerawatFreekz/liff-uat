@@ -85,11 +85,13 @@ type homeShelf struct {
 	Items []homeCard `json:"items"` // never null
 	// Instead of items, on the shelves that lead to a list of coupons:
 	Series     []homeSeries   `json:"series,omitempty"`     // series_cards
-	Categories []homeCategory `json:"categories,omitempty"` // category_cards
+	Categories []homeCategory `json:"categories,omitempty"` // category_cards, for apps opened before buttons
+	Buttons    []homeButton   `json:"buttons,omitempty"`    // category_cards
 
-	max      int      // for_you: filled per person up to this many
-	names    []string // series_cards, series: which campaigns
-	category string   // category
+	max      int          // for_you: filled per person up to this many
+	names    []string     // series_cards, series: which campaigns
+	category string       // category
+	buttons  []homeButton // category_cards as set in the console; nil = one per category
 	i18n     translations
 }
 
@@ -360,7 +362,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		max int
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT id::text, title, kind, max_items, series, category, i18n FROM home_shelves
+		SELECT id::text, title, kind, max_items, series, category, i18n, buttons FROM home_shelves
 		WHERE active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())
 		ORDER BY sort, created_at LIMIT 20`)
 	if err != nil {
@@ -368,7 +370,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	defs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (shelfDef, error) {
 		var d shelfDef
-		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max, &d.names, &d.category, &d.i18n)
+		return d, r.Scan(&d.ID, &d.Title, &d.Kind, &d.max, &d.names, &d.category, &d.i18n, &d.buttons)
 	})
 	if err != nil {
 		return nil, err
@@ -423,7 +425,10 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			if d.Categories, err = s.liveCategories(ctx); err != nil {
 				return nil, fmt.Errorf("categories: %w", err)
 			}
-			if len(d.Categories) > 0 {
+			if d.Buttons, err = s.liveButtons(ctx, feed, d.buttons, d.Categories); err != nil {
+				return nil, fmt.Errorf("buttons: %w", err)
+			}
+			if len(d.Buttons) > 0 {
 				feed.Shelves = append(feed.Shelves, d.homeShelf)
 			}
 			continue
@@ -484,6 +489,7 @@ func forPerson(cards []homeCard, claimed map[string]bool, lang string) []homeCar
 // in: the shelf in a language, apart from its items. A copy, like its cards.
 func (sh homeShelf) in(lang string) homeShelf {
 	sh.Title = sh.i18n.title(lang, sh.Title)
+	sh.Buttons = buttonsIn(sh.Buttons, lang)
 	if sh.Series != nil {
 		list := make([]homeSeries, len(sh.Series))
 		for i, g := range sh.Series {

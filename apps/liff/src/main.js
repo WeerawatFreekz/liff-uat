@@ -10,7 +10,7 @@ import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import './style.css';
 import noImage from './no-image.svg';
-import { icon } from './icons.js';
+import { icon, ICON_NAMES } from './icons.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID;
@@ -1414,24 +1414,46 @@ const seriesCard = (g, shelf) =>
   );
 
 // A category: opens the search page with it chosen.
-const categoryCard = (c, shelf) =>
-  h(
+const categoryCard = (c, shelf) => shelfButton({ icon: c.id, target: 'category', value: c.id, label: '' }, shelf);
+
+// A button of the "choose a category" shelf, as set in the console: a
+// category, a campaign, a coupon or a search.
+function shelfButton(b, shelf) {
+  const go = {
+    category: () => {
+      state.search = { q: '', category: b.value };
+      searchView();
+    },
+    series: () => (b.value === NEAR ? nearView() : listView({ series: b.value, source: 'shelf' })),
+    coupon: () => openCampaign(b.value, 'shelf'),
+    search: () => {
+      state.search = { q: b.value, category: '' };
+      searchView();
+    },
+  }[b.target];
+  if (!go) return null; // from a newer console than this app
+  const cat = b.target === 'category' && searchCategories.find(([id]) => id === b.value);
+  const label = b.label || (cat ? t(cat[1]) : '');
+  const img = b.image && safeImage(b.image);
+  const known = b.icon && ICON_NAMES.includes(b.icon);
+  return h(
     'button',
     {
       class: 'category',
       type: 'button',
       onclick: () => {
         shelfTap(shelf);
-        state.search = { q: '', category: c.id };
-        searchView();
+        go();
       },
     },
-    h('span', { class: 'category-icon' }, icon(c.id)),
-    h('span', null, t(searchCategories.find(([id]) => id === c.id)[1])),
+    h('span', { class: `category-icon${img ? ' has-image' : ''}` }, img ? h('img', { src: img, alt: '', loading: 'lazy', decoding: 'async' }) : icon(known ? b.icon : 'other')),
+    h('span', null, label),
   );
+}
 
 function shelfBody(s) {
-  if (s.kind === 'category_cards') return h('div', { class: 'categories' }, s.categories.map((c) => categoryCard(c, s)));
+  if (s.kind === 'category_cards')
+    return h('div', { class: 'categories' }, s.buttons ? s.buttons.map((b) => shelfButton(b, s)) : s.categories.map((c) => categoryCard(c, s)));
   if (s.kind === 'series_cards') return h('div', { class: 'shelf-track' }, s.series.map((g) => seriesCard(g, s)));
   return h(
     'div',
@@ -1764,7 +1786,8 @@ async function homeView() {
   if (!nearShown()) {
     feed.banners = feed.banners.filter((b) => b.target !== 'series' || b.series !== NEAR);
     for (const s of feed.shelves) if (s.kind === 'series_cards') s.series = s.series.filter((g) => !g.near);
-    feed.shelves = feed.shelves.filter((s) => s.kind !== 'series_cards' || s.series.length);
+    for (const s of feed.shelves) if (s.buttons) s.buttons = s.buttons.filter((b) => b.target !== 'series' || b.value !== NEAR);
+    feed.shelves = feed.shelves.filter((s) => (s.kind !== 'series_cards' || s.series.length) && (!s.buttons || s.buttons.length));
   }
 
   const shelves = feed.shelves.map((s) => {

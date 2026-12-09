@@ -11,6 +11,8 @@ RUN npm ci
 COPY apps/${APP}/ ./
 # The customers' app is built with the API's list of texts.
 COPY apps/api/internal/apptexts/texts.json /src/apps/api/internal/apptexts/
+# The console draws the customers' app's icons (Homepage buttons).
+COPY apps/liff/src/icons.json /src/apps/liff/src/
 RUN npm run build
 
 # Unprivileged nginx: runs as non-root on port 8080.

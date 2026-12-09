@@ -199,6 +199,16 @@ export interface HomeShelf extends HomeItem {
   campaignIds: string[];
   series: string[]; // series_cards (none = all), series (one)
   category: string;
+  buttons: HomeButton[] | null; // category_cards; null = one per category
+}
+export type HomeButtonTarget = 'category' | 'series' | 'coupon' | 'search';
+export interface HomeButton {
+  label: string; // '' = the category's name
+  i18n?: I18n;
+  icon: string; // one of the app's hand-drawn icons
+  image: string; // a picture instead of the icon
+  target: HomeButtonTarget;
+  value: string; // category, campaign name, coupon id or words
 }
 export interface HomeStat {
   day: string; // YYYY-MM-DD, Thai time

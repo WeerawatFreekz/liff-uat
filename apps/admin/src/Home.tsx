@@ -1,7 +1,8 @@
 // Homepage management: banners and shelves shown in the LIFF app after the
 // phone check, with views (people per day) and taps.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeShelf, type HomeStat, type ShelfKind } from './api';
+import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeButton, type HomeShelf, type HomeStat, type ShelfKind } from './api';
+import { ShelfButtons } from './ShelfButtons';
 import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
 import { noImage, noImageOnError } from './noImage';
@@ -610,6 +611,7 @@ function ShelfForm({
   const [cards, setCards] = useState<string[]>(item?.kind === 'series_cards' ? item.series : []);
   const [one, setOne] = useState(item?.kind === 'series' ? (item.series[0] ?? '') : '');
   const [category, setCategory] = useState(item?.category ?? '');
+  const [buttons, setButtons] = useState<HomeButton[] | null>(item?.buttons ?? null);
   const when = useWhen(item);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -641,6 +643,7 @@ function ShelfForm({
         ...(kind === 'manual' ? { campaignIds: picked } : {}),
         ...(kind === 'series_cards' ? { series: cards } : kind === 'series' ? { series: [one] } : {}),
         ...(kind === 'category' ? { category } : {}),
+        ...(kind === 'category_cards' ? { buttons } : {}),
         ...when.body(),
       };
       await api.homeShelf(item ? item.id : null, body);
@@ -716,7 +719,7 @@ function ShelfForm({
             gone={category}
           />
         ) : kind === 'category_cards' ? (
-          <p className="muted small">แสดงปุ่มของทุกหมวดที่มีคูปองให้รับ ลูกค้าแตะหมวดแล้วเห็นคูปองทั้งหมดของหมวดนั้น</p>
+          <ShelfButtons value={buttons} onChange={setButtons} series={campaignNames} coupons={couponOptions(campaigns)} />
         ) : (
           <p className="muted small">
             ระบบเลือกคูปองให้เอง จากคูปองที่เปิด "แสดงในหน้า Homepage" ไว้

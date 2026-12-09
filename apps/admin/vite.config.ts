@@ -19,6 +19,8 @@ export default defineConfig({
   build: { rollupOptions: { input: ['index.html', 'screen.html'] } },
   server: {
     port: 5174,
+    // The customers' app's icons are drawn here too (../liff/src/icons.json).
+    fs: { allow: ['.', '../liff/src/icons.json'] },
     proxy: {
       '/v1': {
         target: apiTarget,

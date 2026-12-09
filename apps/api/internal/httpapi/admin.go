@@ -52,19 +52,20 @@ type adminCampaign struct {
 	RedeemDays    *int      `json:"redeemDays"` // coupon valid this many days after it was won; null = until the campaign closes
 	Redeemed      int       `json:"redeemed"`   // coupons stamped used
 
-	CodeMode      string   `json:"codeMode"`    // random | shared | import
-	CodePrefix    string   `json:"codePrefix"`  // random
-	CodeLength    int      `json:"codeLength"`  // random: characters after the prefix
-	SharedCode    string   `json:"sharedCode"`  // shared
-	CodeDisplay   string   `json:"codeDisplay"` // all | qr | barcode | text
-	CodesTotal    int      `json:"codesTotal"`  // codes in the pool
-	CodesAssigned int      `json:"codesAssigned"`
-	ShowOnHome    bool     `json:"showOnHome"` // listed on the LIFF Homepage shelves
-	Category      string   `json:"category"`   // one of campaignCategories; "" = not set
-	ClaimMode     string   `json:"claimMode"`  // queue | instant
-	Tags          []string `json:"tags"`       // extra words the campaign is found by in search
-	Series        string   `json:"series"`     // the promotion it belongs to; "" = none
-	Provinces     []string `json:"provinces"`  // where it can be used; empty = everywhere
+	CodeMode      string     `json:"codeMode"`    // random | shared | import
+	CodePrefix    string     `json:"codePrefix"`  // random
+	CodeLength    int        `json:"codeLength"`  // random: characters after the prefix
+	SharedCode    string     `json:"sharedCode"`  // shared
+	CodeDisplay   string     `json:"codeDisplay"` // all | qr | barcode | text
+	CodesTotal    int        `json:"codesTotal"`  // codes in the pool
+	CodesAssigned int        `json:"codesAssigned"`
+	ShowOnHome    bool       `json:"showOnHome"` // listed on the LIFF Homepage shelves
+	Boost         *boostInfo `json:"boost"`      // its level on the Homepage now; null = normal
+	Category      string     `json:"category"`   // one of campaignCategories; "" = not set
+	ClaimMode     string     `json:"claimMode"`  // queue | instant
+	Tags          []string   `json:"tags"`       // extra words the campaign is found by in search
+	Series        string     `json:"series"`     // the promotion it belongs to; "" = none
+	Provinces     []string   `json:"provinces"`  // where it can be used; empty = everywhere
 
 	ByBranch bool             `json:"byBranch"` // seats per branch
 	Branches []campaignBranch `json:"branches"`
@@ -107,12 +108,18 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, ima
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, ` + campaignBranchesSQL
+	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, ` + boostCols + `, ` + campaignBranchesSQL
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
-	return row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
+	var level int
+	var until *time.Time
+	var by string
+	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.Branches)
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n,
+		&level, &until, &by, &c.Branches)
+	c.Boost = boostOf(level, until, by)
+	return err
 }
 
 // fillLive adds queue size from Redis and the phase shown in the list.

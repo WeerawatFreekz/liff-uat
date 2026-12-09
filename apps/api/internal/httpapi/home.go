@@ -82,7 +82,8 @@ type homeShelf struct {
 	ID    string     `json:"id"`
 	Title string     `json:"title"`
 	Kind  string     `json:"kind"`
-	Items []homeCard `json:"items"` // never null
+	Items []homeCard `json:"items"`          // never null
+	More  bool       `json:"more,omitempty"` // more behind "ดูทั้งหมด" (homeList ?shelf=)
 	// Instead of items, on the shelves that lead to a list of coupons:
 	Series     []homeSeries   `json:"series,omitempty"`     // series_cards
 	Categories []homeCategory `json:"categories,omitempty"` // category_cards, for apps opened before buttons
@@ -98,6 +99,7 @@ type homeShelf struct {
 type seriesInfo struct {
 	image, description string
 	i18n               translations
+	boost              int // its level now: 2 pinned, 1 recommended
 }
 
 type homeFeed struct {
@@ -115,6 +117,7 @@ type homeFeed struct {
 	seriesInfo  map[string]seriesInfo
 	seriesNow   map[string]string // earlier name -> name
 	bannerItems map[string][]homeCard
+	shelfItems  map[string][]homeCard // shelf id: its coupons, up to listMax
 	places      []nearPlace
 }
 
@@ -148,14 +151,20 @@ const cardSelect = `
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
 const cardLive = ` c.status = 'open' AND c.closes_at > now()`
 
+// The coupon's level while it lasts (migration 0028): pinned 2, recommended 1.
+// Shelves the system fills put higher levels first and keep their own order
+// within a level; those the admin orders (manual, banner) and "Most popular"
+// do not use it.
+const boostDesc = ` (CASE WHEN c.boost_until > now() THEN c.boost ELSE 0 END) DESC`
+
 var shelfQueries = map[string]string{
 	"open_now": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.opens_at <= now()
-		AND c.granted_count < c.capacity ORDER BY c.closes_at LIMIT $1`,
+		AND c.granted_count < c.capacity ORDER BY` + boostDesc + `, c.closes_at LIMIT $1`,
 	"upcoming": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.opens_at > now()
-		ORDER BY c.opens_at LIMIT $1`,
+		ORDER BY` + boostDesc + `, c.opens_at LIMIT $1`,
 	"ending_soon": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.opens_at <= now()
-		AND c.granted_count < c.capacity AND c.closes_at < now() + interval '3 days' ORDER BY c.closes_at LIMIT $1`,
-	"newest": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home ORDER BY c.created_at DESC LIMIT $1`,
+		AND c.granted_count < c.capacity AND c.closes_at < now() + interval '3 days' ORDER BY` + boostDesc + `, c.closes_at LIMIT $1`,
+	"newest": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home ORDER BY` + boostDesc + `, c.created_at DESC LIMIT $1`,
 	// Picked by the admin: shown even if the campaign is off the automatic shelves.
 	"manual": cardSelect + ` JOIN home_shelf_items i ON i.campaign_id = c.id AND i.shelf_id = $2
 		WHERE` + cardLive + ` ORDER BY i.sort, c.opens_at LIMIT $1`,
@@ -163,10 +172,10 @@ var shelfQueries = map[string]string{
 	"banner": cardSelect + ` JOIN home_banner_items i ON i.campaign_id = c.id AND i.banner_id = $2
 		WHERE` + cardLive + ` ORDER BY i.sort, c.opens_at LIMIT $1`,
 	"category": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
-		AND c.category = $2 ORDER BY c.opens_at > now(), c.closes_at LIMIT $1`,
+		AND c.category = $2 ORDER BY c.opens_at > now(),` + boostDesc + `, c.closes_at LIMIT $1`,
 	// Every campaign's coupons: those that can be claimed now first, full ones last.
 	"all_series": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.series <> ''
-		ORDER BY c.granted_count >= c.capacity, c.opens_at > now(), c.closes_at LIMIT $1`,
+		ORDER BY c.granted_count >= c.capacity, c.opens_at > now(),` + boostDesc + `, c.closes_at LIMIT $1`,
 	// Of shops with branches, so in places: for "near me".
 	"placed": cardSelect + ` WHERE` + cardLive + ` AND c.show_on_home AND c.granted_count < c.capacity
 		AND EXISTS (SELECT 1 FROM branches b WHERE b.workspace_id = c.workspace_id)
@@ -190,8 +199,8 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 	}
 }
 
-// popularCards: open campaigns by claims of the last 3 days, then by seats
-// already taken.
+// popularCards: open campaigns by what people did with them (trending), then
+// by seats already taken.
 func popularCards(live []homeCard, pop map[string]float64, limit int) []homeCard {
 	var out []homeCard
 	for _, c := range live {
@@ -210,13 +219,17 @@ func popularCards(live []homeCard, pop map[string]float64, limit int) []homeCard
 }
 
 // seriesCards: a card per campaign that has coupons to show. names: these,
-// in this order; none = all, "near me" and then the ones with most coupons first.
+// in this order; none = all, "near me" first, then by level (pinned,
+// recommended) and within a level the ones with most coupons first.
 func (f *homeFeed) seriesCards(names []string, limit int) []homeSeries {
 	if len(names) == 0 {
 		for name := range f.series {
 			names = append(names, name)
 		}
 		sort.Slice(names, func(i, j int) bool {
+			if a, b := f.seriesInfo[names[i]].boost, f.seriesInfo[names[j]].boost; a != b {
+				return a > b
+			}
 			a, b := len(f.series[names[i]]), len(f.series[names[j]])
 			return a > b || a == b && names[i] < names[j]
 		})
@@ -265,7 +278,8 @@ func (s *Server) loadSeries(ctx context.Context, f *homeFeed) error {
 	for _, c := range all {
 		f.series[c.series] = append(f.series[c.series], c)
 	}
-	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description, i18n, was FROM series_info`)
+	rows, err := s.DB.Query(ctx, `SELECT name, image_url, description, i18n, was,
+		CASE WHEN boost_until > now() THEN boost ELSE 0 END FROM series_info`)
 	if err != nil {
 		return err
 	}
@@ -274,8 +288,9 @@ func (s *Server) loadSeries(ctx context.Context, f *homeFeed) error {
 	var was []string
 	var image, description string
 	var tr []byte
-	_, err = pgx.ForEachRow(rows, []any{&name, &image, &description, &tr, &was}, func() error {
-		in := seriesInfo{image: image, description: description}
+	var boost int
+	_, err = pgx.ForEachRow(rows, []any{&name, &image, &description, &tr, &was, &boost}, func() error {
+		in := seriesInfo{image: image, description: description, boost: boost}
 		if err := json.Unmarshal(tr, &in.i18n); err != nil { // a new map per row
 			return err
 		}
@@ -387,7 +402,16 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	pop, err := recs.Popularity(ctx, s.Redis, now)
 	if err != nil {
-		s.Log.Warn("popularity", "err", err) // the shelf still shows, by seats taken
+		s.Log.Warn("popularity", "err", err) // only "For you" uses it, as a tie-breaker
+	}
+	trend := s.trending(ctx, now)
+	feed.shelfItems = map[string][]homeCard{}
+	// show: the first items of a shelf, the rest behind "ดูทั้งหมด".
+	show := func(d *shelfDef, all []homeCard) {
+		all = all[:min(len(all), listMax)]
+		feed.shelfItems[d.ID] = all
+		d.Items, d.More = all[:min(len(all), d.max)], len(all) > d.max
+		feed.Shelves = append(feed.Shelves, d.homeShelf)
 	}
 	feed.cards = make(map[string]homeCard, len(live))
 	for _, c := range live {
@@ -398,9 +422,8 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	for _, d := range defs {
 		switch d.Kind {
 		case "popular":
-			if items := popularCards(live, pop, d.max); len(items) > 0 {
-				d.Items = items
-				feed.Shelves = append(feed.Shelves, d.homeShelf)
+			if items := popularCards(live, trend, listMax); len(items) > 0 {
+				show(&d, items)
 			}
 			continue
 		case "for_you": // filled per person in homeFeed
@@ -417,8 +440,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 				continue
 			}
 			if items := feed.series[d.names[0]]; len(items) > 0 {
-				d.Items = items[:min(len(items), d.max)]
-				feed.Shelves = append(feed.Shelves, d.homeShelf)
+				show(&d, items)
 			}
 			continue
 		case "category_cards":
@@ -436,7 +458,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		if _, ok := shelfQueries[d.Kind]; !ok {
 			continue
 		}
-		args := []any{d.max}
+		args := []any{max(d.max, listMax)}
 		switch d.Kind {
 		case "manual":
 			args = append(args, d.ID)
@@ -448,8 +470,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			return nil, fmt.Errorf("shelf %s: %w", d.ID, err)
 		}
 		if len(items) > 0 { // an empty shelf is not shown
-			d.Items = items
-			feed.Shelves = append(feed.Shelves, d.homeShelf)
+			show(&d, items)
 		}
 	}
 	s.home.feed, s.home.at = feed, now
@@ -526,6 +547,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		Description string     `json:"description"`
 		ImageURL    string     `json:"imageUrl"`
 		Items       []homeCard `json:"items"`
+		Ranked      bool       `json:"ranked,omitempty"` // "Most popular": numbered
 		Now         time.Time  `json:"now"`
 	}{Now: time.Now()}
 	lang := langOf(r)
@@ -535,6 +557,23 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		for _, b := range bannersIn(feed.Banners, lang) {
 			if b.ID == id {
 				out.Title, out.ImageURL = b.Title, b.ImageURL
+			}
+		}
+	} else if id := r.URL.Query().Get("shelf"); id != "" {
+		for _, sh := range feed.Shelves {
+			if sh.ID != id {
+				continue
+			}
+			out.Title, out.Ranked = sh.in(lang).Title, sh.Kind == "popular"
+			if sh.Kind == "for_you" {
+				claimed, err := s.userClaims(ctx, sess.UserID)
+				if err != nil {
+					s.internal(w, "home claims", err)
+					return
+				}
+				items = s.forYou(ctx, feed, sess.UserID, claimed, "")
+			} else {
+				items = feed.shelfItems[id]
 			}
 		}
 	} else if id := r.URL.Query().Get("place"); id != "" {
@@ -585,17 +624,11 @@ func (s *Server) homeFeed(w http.ResponseWriter, r *http.Request) {
 	for _, sh := range shared.Shelves {
 		sh = sh.in(lang)
 		if sh.Kind == "for_you" {
-			ids, err := recs.ForYou(ctx, s.Redis, sess.UserID, shared.cands, claimed, sh.max)
-			if err != nil {
-				s.Log.Warn("for you", "err", err)
-			}
-			if len(ids) == 0 {
+			items := s.forYou(ctx, shared, sess.UserID, claimed, lang)
+			if len(items) == 0 {
 				continue // nothing looked at yet: no shelf
 			}
-			sh.Items = make([]homeCard, 0, len(ids))
-			for _, id := range ids {
-				sh.Items = append(sh.Items, shared.cards[id].in(lang))
-			}
+			sh.Items, sh.More = items[:min(len(items), sh.max)], len(items) > sh.max
 			out.Shelves = append(out.Shelves, sh)
 			continue
 		}
@@ -723,4 +756,17 @@ func (s *Server) homeEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// forYou: the person's "For you" coupons, up to listMax, best first.
+func (s *Server) forYou(ctx context.Context, f *homeFeed, userID string, claimed map[string]bool, lang string) []homeCard {
+	ids, err := recs.ForYou(ctx, s.Redis, userID, f.cands, claimed, listMax)
+	if err != nil {
+		s.Log.Warn("for you", "err", err)
+	}
+	out := make([]homeCard, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, f.cards[id].in(lang))
+	}
+	return out
 }

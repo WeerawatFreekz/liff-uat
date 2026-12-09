@@ -4,6 +4,7 @@ import { api, categories, NEAR, seriesLink, type Campaign, type NearCampaign, ty
 import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
 import { CampaignPreview, Checklist, FormSection, SaveBar, type Check } from './FormParts';
+import { BoostPanel } from './Boost';
 import { noImage, noImageOnError } from './noImage';
 
 export type GroupBy = 'category' | 'series';
@@ -537,6 +538,14 @@ function CampaignEditor({
                   )}
                 </div>
               </>
+            )}
+          </FormSection>
+
+          <FormSection id="sec-rank" title="ลำดับในหน้าแรก" text="ดันแคมเปญนี้ขึ้นก่อนแคมเปญอื่นในแถวการ์ดแคมเปญ ช่วงเวลาหนึ่ง">
+            {was ? (
+              <BoostPanel kind="series" id={was} onAuthError={onAuthError} />
+            ) : (
+              <p className="muted small">ตั้งได้หลังสร้างแคมเปญแล้ว</p>
             )}
           </FormSection>
 

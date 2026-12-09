@@ -114,6 +114,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/near", s.requireAdmin(s.adminNear))
 	mux.HandleFunc("PUT /v1/admin/near", s.requireAdmin(s.adminSaveNear))
 	mux.HandleFunc("GET /v1/admin/series", s.requireAdmin(s.adminSeries))
+	mux.HandleFunc("GET /v1/admin/boosts", s.requireAdmin(s.adminBoosts))
+	mux.HandleFunc("PUT /v1/admin/boosts", s.requireAdmin(s.adminSetBoost))
 	mux.HandleFunc("POST /v1/admin/series", s.requireAdmin(s.adminSaveSeries))
 	mux.HandleFunc("PUT /v1/admin/series", s.requireAdmin(s.adminSaveSeries))
 	mux.HandleFunc("DELETE /v1/admin/series", s.requireAdmin(s.adminDeleteSeries))

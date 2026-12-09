@@ -8,7 +8,9 @@
 //     ("people who looked at this also looked at"); built by the worker
 //     from rv:stream (Covisit), top 200 kept, 90 days
 //   - pop:{day}   people who pressed "รับสิทธิ์" per campaign that day (Thai
-//     time), counted by the worker per batch (CountClaims), 4 days
+//     time), counted by the worker per batch (CountClaims), 8 days
+//   - popv:{day}  people who opened the campaign page that day, each once
+//     (vd:{day}:{user} remembers whom), 8 days
 //
 // Only internal user ids are stored; nothing here leaves the platform.
 package recs
@@ -30,6 +32,7 @@ const (
 	streamCap  = 100_000
 	keepCo     = 200
 	popDays    = 3
+	keepDays   = 8 // pop: and popv: days kept, for Viewers and the 7 days of "Most popular"
 )
 
 // Thailand has no daylight saving.
@@ -38,6 +41,17 @@ var thaiTime = time.FixedZone("ICT", 7*3600)
 func viewsKey(userID string) string  { return "uv:" + userID }
 func coKey(campaignID string) string { return "co:" + campaignID }
 func popKey(t time.Time) string      { return "pop:" + t.In(thaiTime).Format("2006-01-02") }
+func dayOf(t time.Time) string       { return t.In(thaiTime).Format("2006-01-02") }
+
+// A person's first look at a campaign today adds one to its viewers.
+var viewDayScript = redis.NewScript(`
+if redis.call('SADD', KEYS[1], ARGV[1]) == 1 then
+  redis.call('EXPIRE', KEYS[1], 90000)
+  redis.call('ZINCRBY', KEYS[2], 1, ARGV[1])
+  redis.call('EXPIRE', KEYS[2], tonumber(ARGV[2]))
+end
+return 0
+`)
 
 // Moves the campaign to the front of the person's list. Returns 1 when it
 // was not in the list before (a new view worth counting), 0 otherwise.
@@ -53,6 +67,11 @@ return 0
 
 // RecordView notes that the person opened the campaign page.
 func RecordView(ctx context.Context, r *redis.Client, userID, campaignID string) error {
+	day := dayOf(time.Now())
+	if err := viewDayScript.Run(ctx, r, []string{"vd:" + day + ":" + userID, "popv:" + day},
+		campaignID, keepDays*24*3600).Err(); err != nil && !errors.Is(err, redis.Nil) {
+		return err
+	}
 	fresh, err := recordScript.Run(ctx, r, []string{viewsKey(userID)},
 		campaignID, keepViews, int(keepFor.Seconds())).Int()
 	if err != nil || fresh == 0 {
@@ -74,7 +93,7 @@ func CountClaims(ctx context.Context, r *redis.Client, campaignID string, n int,
 	key := popKey(now)
 	pipe := r.Pipeline()
 	pipe.ZIncrBy(ctx, key, float64(n), campaignID)
-	pipe.Expire(ctx, key, (popDays+1)*24*time.Hour)
+	pipe.Expire(ctx, key, keepDays*24*time.Hour)
 	_, err := pipe.Exec(ctx)
 	return err
 }
@@ -94,6 +113,27 @@ func Popularity(ctx context.Context, r *redis.Client, now time.Time) (map[string
 	for d, c := range cmds {
 		for _, z := range c.Val() {
 			out[z.Member.(string)] += z.Score * weights[d]
+		}
+	}
+	return out, nil
+}
+
+// Viewers: people who opened each campaign page, per day: [0] today, [1]
+// yesterday and so on, days in all.
+func Viewers(ctx context.Context, r *redis.Client, now time.Time, days int) ([]map[string]float64, error) {
+	pipe := r.Pipeline()
+	cmds := make([]*redis.ZSliceCmd, days)
+	for d := range days {
+		cmds[d] = pipe.ZRangeWithScores(ctx, "popv:"+dayOf(now.AddDate(0, 0, -d)), 0, -1)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	out := make([]map[string]float64, days)
+	for d, c := range cmds {
+		out[d] = map[string]float64{}
+		for _, z := range c.Val() {
+			out[d][z.Member.(string)] = z.Score
 		}
 	}
 	return out, nil

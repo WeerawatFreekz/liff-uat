@@ -20,9 +20,24 @@ export interface Workspace {
   i18n: I18n;
 }
 
+// A level on the Homepage while it lasts (Boost.tsx); null = normal.
+export interface Boost {
+  level: 1 | 2; // 1 recommended, 2 pinned
+  until: string;
+  by: string;
+}
+export type BoostKind = 'coupon' | 'series';
+export interface Boosted extends Boost {
+  kind: BoostKind;
+  id: string; // coupon id or the campaign's name
+  title: string;
+  shop?: string;
+  workspaceId?: string;
+}
 export interface Campaign {
   id: string;
   workspaceId: string;
+  boost: Boost | null;
   workspaceName: string;
   title: string;
   description: string;
@@ -186,6 +201,7 @@ export interface SeriesInfo {
   imageUrl: string;
   description: string;
   i18n: I18n;
+  boost?: Boost | null; // from the list only
 }
 // The "near me" campaign: its coupons come from the shops' branches.
 export interface NearCampaign extends SeriesInfo {
@@ -577,6 +593,9 @@ export const api = {
   homeShelf: (id: string | null, body: Record<string, unknown>) =>
     call<{ id: string }>(id ? 'PATCH' : 'POST', id ? `/home/shelves/${id}` : '/home/shelves', body),
   series: () => call<SeriesInfo[]>('GET', '/series'),
+  boosts: () => call<{ items: Boosted[]; maxPinned: number; maxDays: number }>('GET', '/boosts'),
+  setBoost: (body: { kind: BoostKind; id: string; workspaceId?: string; level: number; until: string | null }) =>
+    call<{ ok: boolean }>('PUT', '/boosts', body),
   // was '' = a new campaign
   saveSeries: (was: string, body: SeriesInfo & { add: string[]; remove: string[] }) =>
     call<{ ok: boolean }>(was ? 'PUT' : 'POST', '/series', { ...body, was }),

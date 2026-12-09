@@ -1731,7 +1731,9 @@ async function listView(list) {
   state.again = () => listView(list);
   const back = list.place ? { label: t('‹ ใกล้ฉัน'), fn: () => nearView() } : { label: t('‹ หน้าแรก'), fn: homeView };
   const alive = render(topbar(back), spinner(), bottomNav(null));
-  const params = new URLSearchParams(list.banner ? { banner: list.banner } : list.place ? { place: list.place } : { series: list.series });
+  const params = new URLSearchParams(
+    list.banner ? { banner: list.banner } : list.place ? { place: list.place } : list.shelf ? { shelf: list.shelf } : { series: list.series },
+  );
   let r;
   try {
     r = await api(`/home/list?${params}`);
@@ -1760,11 +1762,15 @@ async function listView(list) {
     h(
       'div',
       null,
-      h('h1', null, r.title),
+      h('h1', null, list.shelf ? t(r.title) : r.title),
       h('p', { class: 'muted small' }, t('{n} คูปอง', { n: fmtNum(r.items.length) })),
     ),
     r.description ? longText(r.description, '') : null,
-    h('div', { class: 'result-grid' }, r.items.map((c) => homeCard(c, () => openFrom(c, list), 0, list.place ? whereOf({ name: r.title, km: list.km }) : ''))),
+    h(
+      'div',
+      { class: 'result-grid' },
+      r.items.map((c, i) => homeCard(c, () => openFrom(c, list), r.ranked && i < 10 ? i + 1 : 0, list.place ? whereOf({ name: r.title, km: list.km }) : '')),
+    ),
     bottomNav(null),
   );
 }
@@ -1794,7 +1800,25 @@ async function homeView() {
     const el = h(
       'section',
       { class: 'shelf' },
-      h('h2', null, t(s.title)), // the usual titles are in our own texts too
+      h(
+        'div',
+        { class: 'shelf-head' },
+        h('h2', null, t(s.title)), // the usual titles are in our own texts too
+        s.more
+          ? h(
+              'button',
+              {
+                class: 'link see-all',
+                type: 'button',
+                onclick: () => {
+                  shelfTap(s);
+                  listView({ shelf: s.id, source: 'shelf' });
+                },
+              },
+              t('ดูทั้งหมด'),
+            )
+          : null,
+      ),
       shelfBody(s),
     );
     watchSeen(el, 'shelf', s.id);

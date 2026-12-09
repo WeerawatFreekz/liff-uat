@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -18,17 +19,26 @@ type adminSeriesInfo struct {
 	Name        string       `json:"name"`
 	ImageURL    string       `json:"imageUrl"`
 	Description string       `json:"description"`
-	I18n        translations `json:"i18n"` // in a request: nil = unchanged
+	I18n        translations `json:"i18n"`  // in a request: nil = unchanged
+	Boost       *boostInfo   `json:"boost"` // its level on the Homepage now (GET only; set with /boosts)
 }
 
 // GET /v1/admin/series
 func (s *Server) adminSeries(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description, i18n FROM series_info ORDER BY name`)
+	rows, err := s.DB.Query(r.Context(), `SELECT name, image_url, description, i18n, `+boostCols+` FROM series_info ORDER BY name`)
 	if err != nil {
 		s.internal(w, "series", err)
 		return
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[adminSeriesInfo])
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminSeriesInfo, error) {
+		var i adminSeriesInfo
+		var level int
+		var until *time.Time
+		var by string
+		err := r.Scan(&i.Name, &i.ImageURL, &i.Description, &i.I18n, &level, &until, &by)
+		i.Boost = boostOf(level, until, by)
+		return i, err
+	})
 	if err != nil {
 		s.internal(w, "series", err)
 		return
@@ -160,7 +170,10 @@ func (s *Server) adminSaveSeries(w http.ResponseWriter, r *http.Request) {
 		if rename {
 			for _, q := range []string{
 				`UPDATE series_info SET was = array_append(COALESCE((SELECT o.was FROM series_info o WHERE o.name = $1), '{}'), $1),
-					i18n = COALESCE((SELECT o.i18n FROM series_info o WHERE o.name = $1), '{}') WHERE name = $2`,
+					i18n = COALESCE((SELECT o.i18n FROM series_info o WHERE o.name = $1), '{}'),
+					boost = COALESCE((SELECT o.boost FROM series_info o WHERE o.name = $1), 0),
+					boost_until = (SELECT o.boost_until FROM series_info o WHERE o.name = $1),
+					boost_by = COALESCE((SELECT o.boost_by FROM series_info o WHERE o.name = $1), '') WHERE name = $2`,
 				`DELETE FROM series_info WHERE name = $1 AND $2::text <> ''`,
 				`UPDATE home_banners SET series = $2 WHERE series = $1`,
 				`UPDATE home_shelves SET series = array_replace(series, $1, $2) WHERE $1 = ANY(series)`,

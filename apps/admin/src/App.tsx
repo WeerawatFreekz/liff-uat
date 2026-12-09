@@ -47,6 +47,7 @@ import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } f
 import { noImage, noImageOnError } from './noImage';
 import { NEW_SHOP as NEW_WS, ShopPicker } from './ShopPicker';
 import { Checklist, CouponPreview, fmtLocal, FormSection, howLong, SaveBar, type Check } from './FormParts';
+import { BoostPanel, BoostPill } from './Boost';
 
 type View =
   | { name: Section; tab?: 'all' } // tab: of the shops' coupons
@@ -362,6 +363,7 @@ function CampaignList({
               <div className="grow">
                 <div className="row">
                   <span className={`pill ${c.phase}`}>{phaseLabel[c.phase]}</span>
+                  {c.boost && <BoostPill level={c.boost.level} until={c.boost.until} />}
                   <span className="title">{c.title}</span>
                 </div>
                 <p className="muted small">
@@ -824,6 +826,14 @@ function CampaignForm({
                 <span className="hint">ขึ้นใน Shelf อัตโนมัติ เช่น เปิดรับอยู่ หรือ เร็ว ๆ นี้ · ปิดไว้ถ้าแจกผ่านลิงก์อย่างเดียว</span>
               </span>
             </label>
+          </FormSection>
+
+          <FormSection id="sec-rank" title="ลำดับในหน้าแรก" text="ดันคูปองนี้ขึ้นก่อนใบอื่นในแถวที่ระบบเรียงให้ ช่วงเวลาหนึ่ง">
+            {editing && campaign.status === 'open' && campaign.phase !== 'closed' ? (
+              <BoostPanel kind="coupon" id={campaign.id} workspaceId={campaign.workspaceId} onAuthError={onAuthError} />
+            ) : (
+              <p className="muted small">ตั้งได้หลังเผยแพร่คูปองแล้ว และยังไม่ปิด</p>
+            )}
           </FormSection>
 
           <section className="card form fsec" id="sec-lang">

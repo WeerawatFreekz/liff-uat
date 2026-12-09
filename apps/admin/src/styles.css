@@ -426,3 +426,16 @@ textarea.json { min-height: 220px; max-height: 60vh; font: 0.85rem/1.5 ui-monosp
 .icon-grid button { height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font-size: 1.3rem; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .icon-grid button.on { border-color: var(--brand); background: var(--brand-soft); }
 .icon-grid button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Ranking: levels on the Homepage (Boost.tsx) */
+.pill.boost { background: var(--info-soft); color: var(--info); }
+.pill.boost.pinned { background: var(--brand-soft); color: var(--brand-deep, var(--brand)); }
+.boost-panel { display: flex; flex-direction: column; gap: 12px; }
+.boost-panel .seg { align-self: flex-start; margin: 6px 0; }
+.boost-panel .row input[type='datetime-local'] { width: auto; }
+.seats { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.seats.full { border-color: var(--warn); background: var(--warn-soft); }
+.boost-list li { gap: 8px; align-items: center; flex-wrap: wrap; }
+.boost-overview { margin-bottom: 16px; }
+.boost-overview h2 { font-size: 1rem; margin: 0 0 4px; }
+p.ok { color: var(--ok); }

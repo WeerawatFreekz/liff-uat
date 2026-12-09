@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeButton, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ShelfButtons } from './ShelfButtons';
+import { BoostOverview } from './Boost';
 import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
 import { noImage, noImageOnError } from './noImage';
@@ -168,6 +169,7 @@ export function HomeAdmin({
         ต้องลงผ่าน LY Ads
       </p>
       {err && <p className="err">{err}</p>}
+      <BoostOverview onAuthError={onAuthError} />
       {!data ? (
         <p className="muted">กำลังโหลด…</p>
       ) : (
@@ -682,7 +684,7 @@ function ShelfForm({
           </label>
           {kind !== 'category_cards' && (
             <label className="field">
-              แสดงสูงสุด (ใบ)
+              แสดงสูงสุด (ใบ) <span className="hint">ที่เหลืออยู่หลังปุ่ม "ดูทั้งหมด" (รวมไม่เกิน 50)</span>
               <input type="number" min={1} max={50} step={1} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
             </label>
           )}
@@ -723,7 +725,9 @@ function ShelfForm({
         ) : (
           <p className="muted small">
             ระบบเลือกคูปองให้เอง จากคูปองที่เปิด "แสดงในหน้า Homepage" ไว้
-            {kind === 'popular' && ' · เรียงตามจำนวนคนที่กดรับสิทธิ์ (วันนี้นับมากสุด) แสดงอันดับ #1–#10 บนการ์ด'}
+            {kind === 'popular'
+              ? ' · เรียงตามคะแนน 7 วันล่าสุด: คนดู ×1 กดรับสิทธิ์ ×3 ใช้จริงที่ร้าน ×5 (วันใหม่นับมากกว่า) แสดงอันดับ #1–#10 บนการ์ด · ดันขึ้นด้วยระดับไม่ได้'
+              : kind !== 'for_you' && ' · คูปองที่ตั้งระดับ "ปักหมุด" หรือ "แนะนำ" ขึ้นก่อน ที่เหลือเรียงตามแบบของแถว'}
             {kind === 'for_you' &&
               ' · แต่ละคนเห็นไม่เหมือนกัน: คูปองที่คนดูคู่กัน หมวดหมู่เดียวกัน หรือร้านที่เคยดู ไม่แสดงที่รับไปแล้ว · คนที่ยังไม่เคยเปิดดูคูปองจะไม่เห็นแถวนี้'}
           </p>

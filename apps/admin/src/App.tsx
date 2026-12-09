@@ -396,7 +396,7 @@ function CampaignList({
                 <button className="btn ghost small" onClick={() => go({ name: 'form', campaign: c })}>
                   แก้ไข
                 </button>
-                {c.status === 'open' && (
+                {c.status === 'open' && c.phase !== 'closed' && (
                   <button className="btn danger small" onClick={() => setStatus(c, 'closed', `ปิดรับสิทธิ์ "${c.title}" ?`)}>
                     ปิด
                   </button>

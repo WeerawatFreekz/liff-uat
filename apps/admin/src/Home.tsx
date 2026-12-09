@@ -159,12 +159,12 @@ export function HomeAdmin({
       <div className="head">
         <div>
           <h1>หน้า Homepage</h1>
-          <p className="muted small">แสดงใน LINE หลังลูกค้ายืนยันเบอร์แล้ว · สถิติ 30 วันล่าสุด (ผู้ชม = คนต่อวัน)</p>
+          <p className="muted small">แสดงใน LINE หลังลูกค้ายืนยันเบอร์แล้ว · สถิติ 30 วันล่าสุด (ผู้ชมและคนแตะ นับคนเดิมครั้งเดียวต่อวัน)</p>
         </div>
       </div>
       <p className="notice">
-        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะคูปองและแคมเปญในระบบนี้ ไม่ลิงก์ออกเว็บอื่น — LINE กำหนดว่าโฆษณาบุคคลที่สามใน MINI App
-        ต้องผ่าน LY Ads (ดู docs/line-mini-app-policy.md ข้อ 6)
+        แบนเนอร์และ Shelf ลิงก์ได้เฉพาะคูปองและแคมเปญในระบบนี้ ไม่ลิงก์ออกเว็บอื่น เพราะ LINE กำหนดว่าโฆษณาของบุคคลที่สามใน MINI App
+        ต้องลงผ่าน LY Ads
       </p>
       {err && <p className="err">{err}</p>}
       {!data ? (
@@ -180,17 +180,17 @@ export function HomeAdmin({
             </div>
             {data.banners.length === 0 && <p className="muted card">ยังไม่มีแบนเนอร์</p>}
             <div className="list">
-              {data.banners.map((b) => (
+              {data.banners.map((b, i) => (
                 <div key={b.id} className={`item banner-item${live(b) ? '' : ' dim'}`}>
                   <img className="thumb wide" src={b.imageUrl || noImage} alt="" onError={noImageOnError} />
                   <div className="grow">
                     <div className="title">{b.title}</div>
                     <div className="muted small">
-                      {bannerTo(b, byId)} · ลำดับ {b.sort}
+                      {bannerTo(b, byId)} · ลำดับที่ {i + 1}
                     </div>
                     <div className="muted small">{schedule(b)}</div>
                     <div className="small">
-                      ผู้ชม {num(b.views30)} · แตะ {num(b.clicks30)} · CTR {ctr(b.views30, b.clicks30)}
+                      ผู้ชม {num(b.views30)} · คนแตะ {num(b.clicks30)} · CTR {ctr(b.views30, b.clicks30)}
                     </div>
                   </div>
                   <div className="actions">
@@ -226,18 +226,18 @@ export function HomeAdmin({
               </p>
             )}
             <div className="list">
-              {data.shelves.map((s) => (
+              {data.shelves.map((s, i) => (
                 <div key={s.id} className={`item no-thumb${live(s) ? '' : ' dim'}`}>
                   <div className="grow">
                     <div className="title">{s.title}</div>
                     <div className="muted small">
                       {shelfKindLabel[s.kind]}
                       {shelfOf(s)}
-                      {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ใบ`} · ลำดับ {s.sort}
+                      {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ใบ`} · ลำดับที่ {i + 1}
                     </div>
                     <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน</div>
                     <div className="small">
-                      ผู้ชม {num(s.views30)} · แตะ {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
+                      ผู้ชม {num(s.views30)} · คนแตะ {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
                     </div>
                   </div>
                   <div className="actions">
@@ -293,7 +293,7 @@ function useWhen(item?: { startsAt: string | null; endsAt: string | null; sort: 
           <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
         </label>
         <label className="field">
-          ลำดับ <span className="hint">น้อยขึ้นก่อน</span>
+          ค่าลำดับ <span className="hint">เลขน้อยขึ้นก่อน ติดลบได้ เลขเท่ากันเรียงตามที่สร้างก่อน</span>
           <input type="number" step={1} value={sort} onChange={(e) => setSort(e.target.value)} />
         </label>
         <label className="field check-field">
@@ -769,7 +769,7 @@ function Stats({
       <div className="head">
         <div>
           <h1>สถิติ: {title}</h1>
-          <p className="muted small">ผู้ชม = จำนวนคนที่เห็นต่อวัน (คนเดิมนับครั้งเดียวต่อวัน) · แตะ = จำนวนครั้ง</p>
+          <p className="muted small">ผู้ชม = จำนวนคนที่เห็นต่อวัน · คนแตะ = จำนวนคนที่แตะต่อวัน · คนเดิมนับครั้งเดียวต่อวัน · ข้อมูลก่อน 10 ธ.ค. 2569 นับการแตะทุกครั้ง CTR ช่วงนั้นจึงเกิน 100% ได้</p>
         </div>
         <button className="btn ghost" onClick={back}>
           ‹ กลับ
@@ -788,7 +788,7 @@ function Stats({
           <div className="v">{num(views)}</div>
         </div>
         <div className="stat">
-          <div className="muted small">แตะรวม</div>
+          <div className="muted small">คนแตะรวม</div>
           <div className="v">{num(clicks)}</div>
         </div>
         <div className="stat">
@@ -809,7 +809,7 @@ function Stats({
                 <th>วันที่</th>
                 <th>ผู้ชม</th>
                 <th />
-                <th>แตะ</th>
+                <th>คนแตะ</th>
                 <th>CTR</th>
               </tr>
             </thead>

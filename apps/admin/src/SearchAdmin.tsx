@@ -271,10 +271,13 @@ export function SearchAdmin({
             )}
             <div className="list">
               {data.synonyms.map((g) => (
-                <div key={g.id} className="item">
+                <div key={g.id} className="item no-thumb">
                   <div className="grow">
                     {g.words.join(' · ')}
                     {g.kind === 'related' && <span className="muted small"> · เกี่ยวข้อง</span>}
+                    {data.synonyms.some((o) => o.id !== g.id && (o.kind ?? 'same') === (g.kind ?? 'same') && o.words.some((w) => g.words.includes(w))) && (
+                      <span className="pill draft">มีคำซ้ำกับกลุ่มอื่น ควรรวมเป็นกลุ่มเดียว</span>
+                    )}
                   </div>
                   <div className="actions">
                     <button className="btn ghost small" onClick={() => setEditing({ id: g.id, text: g.words.join(', '), kind: g.kind ?? 'same' })}>
@@ -367,7 +370,7 @@ export function SearchAdmin({
             )}
             <div className="list">
               {data.brands.map((b) => (
-                <div key={b.id} className="item">
+                <div key={b.id} className="item no-thumb">
                   <div className="grow">
                     <strong>{b.name}</strong>
                     {b.aliases.length > 0 && <span> · {b.aliases.join(' · ')}</span>}

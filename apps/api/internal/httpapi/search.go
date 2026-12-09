@@ -830,8 +830,18 @@ func (s *Server) adminSaveSynonyms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var other []string
+	err := s.DB.QueryRow(ctx, `SELECT words FROM search_synonyms WHERE kind = $1 AND words && $2 AND id::text <> $3 LIMIT 1`,
+		in.Kind, words, r.PathValue("id")).Scan(&other)
+	if err == nil {
+		writeErr(w, http.StatusConflict, "exists", "มีกลุ่มคำที่ใช้คำเดียวกันอยู่แล้ว: "+strings.Join(other, ", ")+" ให้เพิ่มคำในกลุ่มนั้นแทน")
+		return
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		s.internal(w, "save synonyms", err)
+		return
+	}
 	var g synonymGroup
-	var err error
 	if id := r.PathValue("id"); id != "" {
 		err = s.DB.QueryRow(ctx, `UPDATE search_synonyms SET words = $2, kind = $3 WHERE id = $1 RETURNING id::text, words, kind`,
 			id, words, in.Kind).Scan(&g.ID, &g.Words, &g.Kind)

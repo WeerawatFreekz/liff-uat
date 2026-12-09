@@ -652,7 +652,8 @@ func (h homeRef) valid() bool {
 }
 
 // POST /v1/home/events {views: [{kind, id}], click: {kind, id}}
-// Views count each person once a day per item (reach, for the shop's report).
+// Views and taps count each person once a day per item (reach, for the shop's
+// report), so the share who tapped of those who saw stays a share.
 func (s *Server) homeEvents(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
@@ -695,12 +696,18 @@ func (s *Server) homeEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	clicked := false
+	if in.Click != nil {
+		key := fmt.Sprintf("hc:%s:%s:%s:%s", day, in.Click.Kind, in.Click.ID, sess.UserID)
+		clicked, _ = s.Redis.SetNX(ctx, key, "1", 26*time.Hour).Result()
+	}
+
 	batch := &pgx.Batch{}
 	for _, v := range seen {
 		batch.Queue(`INSERT INTO home_stats (day, kind, item_id, views) VALUES ($1, $2, $3, 1)
 			ON CONFLICT (day, kind, item_id) DO UPDATE SET views = home_stats.views + 1`, day, v.Kind, v.ID)
 	}
-	if in.Click != nil {
+	if clicked {
 		batch.Queue(`INSERT INTO home_stats (day, kind, item_id, clicks) VALUES ($1, $2, $3, 1)
 			ON CONFLICT (day, kind, item_id) DO UPDATE SET clicks = home_stats.clicks + 1`, day, in.Click.Kind, in.Click.ID)
 	}

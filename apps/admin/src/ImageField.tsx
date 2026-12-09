@@ -77,7 +77,7 @@ export function ImageField({
     }
   }
 
-  const showPreview = /^https:\/\/\S+$/.test(value);
+  const showPreview = /^(https:\/\/\S+|data:image\/[\w+.-]+;base64,)/.test(value);
   return (
     <div className="field">
       <span>

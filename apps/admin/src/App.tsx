@@ -45,6 +45,8 @@ import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { noImage, noImageOnError } from './noImage';
+import { NEW_SHOP as NEW_WS, ShopPicker } from './ShopPicker';
+import { Checklist, CouponPreview, fmtLocal, FormSection, howLong, SaveBar, type Check } from './FormParts';
 
 type View =
   | { name: Section; tab?: 'all' } // tab: of the shops' coupons
@@ -418,7 +420,6 @@ function CampaignList({
   );
 }
 
-const NEW_WS = '__new__';
 
 function CampaignForm({
   campaign,
@@ -472,7 +473,8 @@ function CampaignForm({
   // Imported codes decide the seats: one per code.
   const importSeats = codes.mode === 'import' ? (codes.imported?.codes.length ?? (campaign?.codeMode === 'import' ? campaign.codesTotal : 0)) : null;
   const seats = importSeats ?? branchTotal ?? Number(capacity);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''); // from the server
+  const [tried, setTried] = useState(false); // saving was tried: what is missing shows in red
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -481,7 +483,7 @@ function CampaignForm({
       .workspaces()
       .then((ws) => {
         setWorkspaces(ws);
-        setWsChoice(ws[0]?.id ?? NEW_WS);
+        setWsChoice(ws.length ? '' : NEW_WS); // chosen on purpose, never by default
       })
       .catch((e) => {
         if (!onAuthError(e)) setErr((e as Error).message);
@@ -521,6 +523,8 @@ function CampaignForm({
   }, [imageUrl]);
 
   function validate(): string {
+    if (!editing && !wsChoice) return 'กรุณาเลือกร้าน หรือเพิ่มร้านใหม่';
+    if (!editing && wsChoice === NEW_WS && !newName.trim()) return 'กรุณาใส่ชื่อร้าน';
     if (!title.trim()) return 'กรุณาใส่ชื่อคูปอง';
     if (tagList.length > 10) return 'แท็กใส่ได้ไม่เกิน 10 คำ';
     if (tagList.some((t) => t.length > 30)) return 'แท็กแต่ละคำยาวได้ไม่เกิน 30 ตัวอักษร';
@@ -545,7 +549,8 @@ function CampaignForm({
 
   async function save(status?: 'draft' | 'open') {
     const v = validate();
-    setErr(v);
+    setTried(true);
+    setErr('');
     if (v) return;
     setBusy(true);
     try {
@@ -605,186 +610,242 @@ function CampaignForm({
     }
   }
 
+  const problem = validate();
+  const shopName = editing
+    ? campaign.workspaceName || campaign.workspaceId
+    : wsChoice === NEW_WS
+      ? newName.trim()
+      : (workspaces.find((w) => w.id === wsChoice)?.name ?? '');
+  const timesOk = !!opensAt && !!closesAt && new Date(closesAt) > new Date(opensAt);
+  const checks: Check[] = [
+    ...(editing ? [] : [{ label: 'ร้าน', done: !!shopName, to: 'sec-what', must: true }]),
+    { label: 'ชื่อคูปอง', done: !!title.trim(), to: 'sec-what', must: true },
+    { label: imageUrl && !imageOk ? 'รูป: ลิงก์ต้องขึ้นต้นด้วย https://' : 'รูป', done: !!imageUrl && imageOk, to: 'sec-what', must: !!imageUrl && !imageOk },
+    { label: 'รายละเอียด / เงื่อนไข', done: !!description.trim(), to: 'sec-what' },
+    { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
+    { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
+    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-lang' },
+  ];
+  const closeAfter = (days: number) => {
+    const d = new Date(opensAt);
+    if (Number.isNaN(d.getTime())) return;
+    setClosesAt(toLocalInput(new Date(d.getTime() + days * 86400_000).toISOString()));
+  };
+
   return (
-    <main className="page narrow">
+    <main className="page form-page">
       <div className="head">
-        <h1>{editing ? 'แก้ไขคูปอง' : 'สร้างคูปอง'}</h1>
+        <div>
+          <h1>{editing ? 'แก้ไขคูปอง' : 'สร้างคูปอง'}</h1>
+          {editing && <p className="muted small">{campaign.title}</p>}
+        </div>
         <button className="btn ghost" onClick={onCancel}>
           ยกเลิก
         </button>
       </div>
-      <form
-        className="card form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(editing ? undefined : 'open');
-        }}
-      >
-        {editing ? (
-          <p className="muted small">ร้าน: {campaign.workspaceName || campaign.workspaceId}</p>
-        ) : (
-          <label className="field">
-            ร้าน
-            <select
-              value={wsChoice}
-              onChange={(e) => {
-                setWsChoice(e.target.value);
-                setBranches(initialPick()); // another shop's branches
-                setAddingBranch(false);
-              }}
-            >
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.slug})
-                </option>
-              ))}
-              <option value={NEW_WS}>+ ร้านใหม่</option>
-            </select>
-          </label>
-        )}
-        {!editing && wsChoice === NEW_WS && (
-          <div className="grid2">
-            <label className="field">
-              รหัสร้าน <span className="hint">ภาษาอังกฤษตัวเล็ก เช่น cafe-siam</span>
-              <input value={newSlug} onChange={(e) => setNewSlug(e.target.value.toLowerCase())} />
-            </label>
-            <label className="field">
-              ชื่อร้าน
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} />
-            </label>
-          </div>
-        )}
-
-        <label className="field">
-          ชื่อคูปอง
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-        </label>
-        <label className="field">
-          หมวดหมู่ <span className="hint">ใช้หาคูปองที่เกี่ยวข้องในแถว "แนะนำสำหรับคุณ"</span>
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {categories.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          แคมเปญ <span className="hint">ไม่บังคับ เช่น ปีใหม่ 2570 คูปองที่ใส่ชื่อเดียวกันอยู่ในแคมเปญเดียวกัน เลือกชื่อเดิมหรือพิมพ์ชื่อใหม่</span>
-          <input value={series} onChange={(e) => setSeries(e.target.value)} maxLength={60} list="series-names" />
-          <datalist id="series-names">
-            {allSeries.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-        </label>
-        <BranchesField
-          shopId={campaign?.workspaceId ?? (wsChoice === NEW_WS ? '' : wsChoice)}
-          store={store}
-          value={branches}
-          onChange={setBranches}
-          started={locked}
-          wasPerBranch={campaign?.byBranch ?? false}
-          makeShop={makeShop}
-          adding={addingBranch}
-          setAdding={(on) => {
-            setAddingBranch(on);
-            setErr(''); // it may have been about the unfinished branch
+      <div className="form-layout">
+        <form
+          className="form-main"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(editing ? undefined : 'open');
           }}
-          notify={notify}
-          onAuthError={onAuthError}
-        />
-        {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
-        <label className="field">
-          แท็กสำหรับค้นหา{' '}
-          <span className="hint">คั่นด้วยจุลภาค สูงสุด 10 คำ เช่น นวดเท้า, ออฟฟิศ, สยาม · ลูกค้าค้นคำเหล่านี้แล้วเจอคูปองนี้</span>
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="นวดเท้า, ผ่อนคลาย" />
-        </label>
-        <label className="field">
-          รายละเอียด / เงื่อนไข{' '}
-          <span className="hint">
-            ข้อความยาวจะย่อไว้ ลูกค้ากดอ่านทั้งหมดได้ · ใส่เรื่องสำคัญไว้ต้นๆ · {num(description.length)} / 30,000 ตัวอักษร
-          </span>
-          {/* no maxLength: it would cut a pasted text without a word */}
-          <textarea rows={6} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 (เช่น 1080×1080) รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
-        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" text={6} image="square" />
-
-        {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
-        <div className="grid2">
-          <label className="field">
-            จำนวนสิทธิ์{' '}
-            {importSeats != null ? (
-              <span className="hint">= จำนวนรหัสที่นำเข้า</span>
+        >
+          <FormSection id="sec-what" title="คูปองนี้คืออะไร" text="ร้าน ชื่อ รูป และเงื่อนไขที่ลูกค้าอ่านก่อนกดรับ">
+            {editing ? (
+              <div className="field">
+                ร้าน
+                <div className="shop-chosen">
+                  <span className="grow">
+                    <b>{shopName}</b>
+                  </span>
+                  <span className="muted small">ร้านของคูปองที่สร้างแล้วเปลี่ยนไม่ได้</span>
+                </div>
+              </div>
             ) : (
-              branchTotal != null && <span className="hint">= รวมทุกสาขา</span>
+              <ShopPicker
+                shops={workspaces}
+                value={wsChoice}
+                onChange={(id) => {
+                  setWsChoice(id);
+                  setBranches(initialPick()); // another shop's branches
+                  setAddingBranch(false);
+                  setErr('');
+                }}
+                newSlug={newSlug}
+                setNewSlug={setNewSlug}
+                newName={newName}
+                setNewName={setNewName}
+              />
             )}
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={importSeats ?? branchTotal ?? capacity}
-              onChange={(e) => setCapacity(e.target.value)}
-              disabled={locked || importSeats != null || branchTotal != null}
-            />
-          </label>
-          <label className="field">
-            วิธีรับสิทธิ์{' '}
-            <span className="hint">
-              {claimMode === 'queue'
-                ? 'ได้เลขคิว แล้วระบบแจกตามลำดับ · เหมาะกับคนกดพร้อมกันเยอะ'
-                : 'กดแล้วได้คูปองทันที · เหมาะกับคูปองที่คนไม่แย่งกัน'}
-            </span>
-            <select value={claimMode} onChange={(e) => setClaimMode(e.target.value as ClaimMode)} disabled={locked}>
-              <option value="queue">เข้าคิว (Queue)</option>
-              <option value="instant">รับทันที (ไม่ใช้คิว)</option>
-            </select>
-          </label>
-          <label className="field">
-            เปิดรับ <span className="hint">เวลาไทย</span>
-            <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={locked} />
-          </label>
-          <label className="field">
-            ปิดรับ <span className="hint">เวลาไทย</span>
-            <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
-          </label>
-          <label className="field">
-            อายุคูปองหลังได้สิทธิ์ (วัน) <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
-            <input
-              type="number"
-              min={1}
-              max={3650}
-              step={1}
-              value={redeemDays}
-              onChange={(e) => setRedeemDays(e.target.value)}
-              placeholder="เช่น 30"
-            />
-          </label>
-        </div>
+            <label className="field">
+              ชื่อคูปอง <span className="hint">บอกสิ่งที่ลูกค้าได้ เช่น ลด 50 บาท เมนูเย็นทุกแก้ว · {num(title.length)} / 120</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+            </label>
+            <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 เช่น 1080×1080 · รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
+            <label className="field">
+              รายละเอียด / เงื่อนไข{' '}
+              <span className="hint">ใส่เรื่องสำคัญไว้ต้น ๆ ข้อความยาวจะย่อไว้ให้ลูกค้ากดอ่านต่อ · {num(description.length)} / 30,000</span>
+              {/* no maxLength: it would cut a pasted text without a word */}
+              <textarea rows={6} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+          </FormSection>
 
-        <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
+          <FormSection id="sec-when" title="จำนวนสิทธิ์และเวลา" text="แจกกี่สิทธิ์ กดรับได้ช่วงไหน และใช้ได้นานเท่าไร">
+            {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
+            <div className="grid2">
+              <label className="field">
+                จำนวนสิทธิ์{' '}
+                {importSeats != null ? (
+                  <span className="hint">= จำนวนรหัสที่นำเข้า</span>
+                ) : branchTotal != null ? (
+                  <span className="hint">= รวมทุกสาขา</span>
+                ) : (
+                  <span className="hint">ลูกค้าหนึ่งคนรับได้หนึ่งสิทธิ์</span>
+                )}
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={importSeats ?? branchTotal ?? capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                  disabled={locked || importSeats != null || branchTotal != null}
+                />
+              </label>
+              <label className="field">
+                ใช้คูปองได้กี่วันหลังได้สิทธิ์ <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
+                <input type="number" min={1} max={3650} step={1} value={redeemDays} onChange={(e) => setRedeemDays(e.target.value)} placeholder="เช่น 30" />
+              </label>
+              <label className="field">
+                เปิดให้กดรับ <span className="hint">เวลาไทย</span>
+                <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={locked} />
+              </label>
+              <label className="field">
+                ปิดรับ <span className="hint">เวลาไทย</span>
+                <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
+              </label>
+            </div>
+            <div className="quick">
+              <span className="muted small">ปิดรับหลังเปิด</span>
+              {[1, 7, 14, 30].map((d) => (
+                <button key={d} type="button" className="chip" onClick={() => closeAfter(d)}>
+                  {d} วัน
+                </button>
+              ))}
+            </div>
+            <p className={`sum${timesOk ? '' : ' bad'}`}>
+              {timesOk ? (
+                <>
+                  ลูกค้ากดรับได้ <b>{fmtLocal(opensAt)}</b> ถึง <b>{fmtLocal(closesAt)}</b> ({howLong(opensAt, closesAt)})
+                  <br />
+                  {Number(redeemDays) > 0 ? `ได้สิทธิ์แล้วใช้ที่ร้านได้ ${num(Number(redeemDays))} วัน` : 'ได้สิทธิ์แล้วใช้ที่ร้านได้จนถึงเวลาปิดรับ'}
+                </>
+              ) : (
+                'เวลาปิดรับต้องอยู่หลังเวลาเปิด'
+              )}
+            </p>
+          </FormSection>
 
-        <label className="check-line">
-          <input type="checkbox" checked={showOnHome} onChange={(e) => setShowOnHome(e.target.checked)} />
-          <span>
-            แสดงในหน้า Homepage
-            <span className="hint">ขึ้นใน Shelf อัตโนมัติ (เปิดรับอยู่ / เร็วๆ นี้ ฯลฯ) · ปิดไว้ถ้าแจกผ่านลิงก์อย่างเดียว</span>
-          </span>
-        </label>
+          <FormSection id="sec-where" title="ใช้ได้ที่ไหน" text="สาขาที่รับคูปองนี้ หรือจังหวัดที่ลูกค้าเห็นคูปองนี้">
+            {editing || wsChoice ? (
+              <BranchesField
+                shopId={campaign?.workspaceId ?? (wsChoice === NEW_WS ? '' : wsChoice)}
+                store={store}
+                value={branches}
+                onChange={setBranches}
+                started={locked}
+                wasPerBranch={campaign?.byBranch ?? false}
+                makeShop={makeShop}
+                adding={addingBranch}
+                setAdding={(on) => {
+                  setAddingBranch(on);
+                  setErr(''); // it may have been about the unfinished branch
+                }}
+                notify={notify}
+                onAuthError={onAuthError}
+              />
+            ) : (
+              <p className="muted small">เลือกร้านก่อน แล้วจึงเลือกสาขา</p>
+            )}
+            {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
+          </FormSection>
 
-        {err && <p className="err">{err}</p>}
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          {!editing && (
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => save('draft')}>
-              บันทึกฉบับร่าง
+          <FormSection id="sec-how" title="วิธีรับสิทธิ์และรหัสคูปอง" text="ลูกค้าได้คูปองอย่างไร และพนักงานเห็นรหัสแบบไหน">
+            <div className="choices" role="radiogroup" aria-label="วิธีรับสิทธิ์">
+              {(
+                [
+                  ['queue', 'เข้าคิว', 'ได้เลขคิว แล้วระบบแจกตามลำดับ เหมาะกับคูปองที่คนแย่งกันกด'],
+                  ['instant', 'รับทันที', 'กดแล้วได้คูปองเลย เหมาะกับคูปองที่คนไม่แย่งกัน'],
+                ] as const
+              ).map(([id, label, text]) => (
+                <label key={id} className={`choice${claimMode === id ? ' on' : ''}`}>
+                  <input type="radio" name="claim-mode" checked={claimMode === id} disabled={locked} onChange={() => setClaimMode(id)} />
+                  <span>
+                    <b>{label}</b>
+                    <span className="hint">{text}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
+          </FormSection>
+
+          <FormSection id="sec-find" title="ให้ลูกค้าเจอ" text="หมวด แคมเปญ และคำค้นหาที่พาลูกค้ามาที่คูปองนี้">
+            <div className="grid2">
+              <label className="field">
+                หมวดหมู่ <span className="hint">ใช้แนะนำคูปองที่คล้ายกัน</span>
+                <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                  {categories.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                แคมเปญ <span className="hint">ไม่บังคับ · เลือกชื่อเดิมหรือพิมพ์ชื่อใหม่</span>
+                <input value={series} onChange={(e) => setSeries(e.target.value)} maxLength={60} list="series-names" placeholder="เช่น ปีใหม่ 2570" />
+                <datalist id="series-names">
+                  {allSeries.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+            <label className="field">
+              คำค้นหาเพิ่มเติม <span className="hint">คั่นด้วยจุลภาค ไม่เกิน 10 คำ · ลูกค้าค้นคำเหล่านี้แล้วเจอคูปองนี้</span>
+              <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="นวดเท้า, ผ่อนคลาย" />
+            </label>
+            <label className="check-line">
+              <input type="checkbox" checked={showOnHome} onChange={(e) => setShowOnHome(e.target.checked)} />
+              <span>
+                แสดงในหน้าแรกของแอป
+                <span className="hint">ขึ้นใน Shelf อัตโนมัติ เช่น เปิดรับอยู่ หรือ เร็ว ๆ นี้ · ปิดไว้ถ้าแจกผ่านลิงก์อย่างเดียว</span>
+              </span>
+            </label>
+          </FormSection>
+
+          <section className="card form fsec" id="sec-lang">
+            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" text={6} image="square" />
+          </section>
+
+          <SaveBar problem={problem} err={err} loud={tried}>
+            {!editing && (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => save('draft')}>
+                บันทึกฉบับร่าง
+              </button>
+            )}
+            <button className="btn" disabled={busy}>
+              {busy ? 'กำลังบันทึก…' : editing ? 'บันทึก' : 'เผยแพร่'}
             </button>
-          )}
-          <button className="btn" disabled={busy}>
-            {busy ? 'กำลังบันทึก…' : editing ? 'บันทึก' : 'เผยแพร่'}
-          </button>
-        </div>
-      </form>
+          </SaveBar>
+        </form>
+        <aside className="form-rail">
+          <CouponPreview shop={shopName} title={title} imageUrl={imageUrl} description={description} seats={seats} opensAt={opensAt} closesAt={closesAt} />
+          <Checklist items={checks} />
+        </aside>
+      </div>
     </main>
   );
 }

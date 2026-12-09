@@ -3,6 +3,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, seriesLink, type Campaign, type NearCampaign, type SeriesInfo, type ShopCoupon } from './api';
 import { ImageField } from './ImageField';
 import { TranslationFields } from './Translations';
+import { CampaignPreview, Checklist, FormSection, SaveBar, type Check } from './FormParts';
+import { noImage, noImageOnError } from './noImage';
 
 export type GroupBy = 'category' | 'series';
 export const NONE = '-'; // coupons without one
@@ -385,8 +387,10 @@ function CampaignEditor({
   const [coupons, setCoupons] = useState<Campaign[] | null>(null);
   const [changed, setChanged] = useState<Record<string, boolean>>({}); // ticked or unticked here
   const [text, setText] = useState('');
+  const [onlyTicked, setOnlyTicked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''); // from the server
+  const [tried, setTried] = useState(false);
   useEffect(() => {
     let on = true;
     api.campaigns().then(
@@ -433,7 +437,9 @@ function CampaignEditor({
   }
   function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return setErr('กรุณาใส่ชื่อแคมเปญ');
+    setTried(true);
+    setErr('');
+    if (!name.trim()) return;
     const body = {
       name: name.trim(),
       imageUrl: imageUrl.trim(),
@@ -449,71 +455,111 @@ function CampaignEditor({
       run(() => api.deleteSeries(was), 'ลบแคมเปญแล้ว');
   }
 
+  const problem = name.trim() ? '' : 'กรุณาใส่ชื่อแคมเปญ';
+  const chosen = list.filter(ticked);
+  const visible = onlyTicked ? shown.filter(ticked) : shown;
+  const checks: Check[] = [
+    { label: 'ชื่อแคมเปญ', done: !!name.trim(), to: 'sec-info', must: true },
+    { label: 'รูปแคมเปญ', done: !!imageUrl, to: 'sec-info' },
+    { label: 'คูปองในแคมเปญ', done: total > 0, to: 'sec-coupons' },
+    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-lang' },
+  ];
+
   return (
-    <main className="page narrow">
+    <main className="page form-page">
       <div className="head">
-        <h1>{was ? 'แก้ไขแคมเปญ' : 'สร้างแคมเปญ'}</h1>
+        <div>
+          <h1>{was ? 'แก้ไขแคมเปญ' : 'สร้างแคมเปญ'}</h1>
+          {was && <p className="muted small">{was}</p>}
+        </div>
         <button className="btn ghost" onClick={onCancel}>
           ยกเลิก
         </button>
       </div>
-      <form className="card form" onSubmit={save}>
-        <label className="field">
-          ชื่อแคมเปญ <span className="hint">ลูกค้าเห็นบนการ์ดและหน้าแคมเปญ เช่น "ส่งท้ายปี ต้อนรับปีใหม่ 2570"</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!was} />
-        </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ" wide />
-        <label className="field">
-          รายละเอียด <span className="hint">แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
-          <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
-        <fieldset className="codes">
-          <legend>คูปองในแคมเปญ ({num(total)})</legend>
-          {!coupons ? (
-            <p className="muted small">กำลังโหลด…</p>
-          ) : (
-            <>
-              <input
-                type="search"
-                aria-label="ค้นหาคูปอง"
-                placeholder="ค้นหาชื่อคูปอง ร้าน หรือหมวด"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-              />
-              <div className="tick-list">
-                {shown.map((c) => (
-                  <label key={c.id} className="check-line">
-                    <input type="checkbox" checked={ticked(c)} onChange={(e) => setChanged({ ...changed, [c.id]: e.target.checked })} />
-                    <span>
-                      {c.title}
-                      <span className="hint">
-                        {c.workspaceName} · {phaseName[c.phase]}
-                        {c.series && !inIt(c) && (ticked(c) ? ` · ย้ายมาจาก "${c.series}"` : ` · อยู่ใน "${c.series}"`)}
-                        {!c.showOnHome && ' · ปิดแสดงในหน้า Homepage ลูกค้าจะไม่เห็นในหน้าแคมเปญ'}
+      <div className="form-layout">
+        <form className="form-main" onSubmit={save} noValidate>
+          <FormSection id="sec-info" title="แคมเปญนี้คืออะไร" text="ลูกค้าเห็นชื่อ รูป และรายละเอียดบนการ์ดและหน้าแคมเปญ">
+            <label className="field">
+              ชื่อแคมเปญ <span className="hint">เช่น ส่งท้ายปี ต้อนรับปีใหม่ 2570 · {num(name.length)} / 60</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!was} />
+            </label>
+            <ImageField value={imageUrl} onChange={setImageUrl} hint="แนวนอน 16:9 เช่น 1920×1080 · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ" wide />
+            <label className="field">
+              รายละเอียด <span className="hint">ไม่บังคับ · แสดงเหนือรายการคูปอง · {num(description.length)} / 1,000</span>
+              <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+          </FormSection>
+
+          <FormSection
+            id="sec-coupons"
+            title={`คูปองในแคมเปญ (${num(total)})`}
+            text="คูปองหนึ่งใบอยู่ได้แคมเปญเดียว · ยังไม่มีคูปองก็สร้างแคมเปญไว้ก่อนได้ ลูกค้าเห็นเมื่อมีคูปองเปิดรับ"
+          >
+            {!coupons ? (
+              <p className="muted small">กำลังโหลด…</p>
+            ) : (
+              <>
+                <div className="pick-tools">
+                  <input
+                    type="search"
+                    aria-label="ค้นหาคูปอง"
+                    placeholder="ค้นหาชื่อคูปอง ร้าน หรือหมวด"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                  />
+                  <div className="seg" role="group" aria-label="แสดง">
+                    <button type="button" aria-pressed={!onlyTicked} onClick={() => setOnlyTicked(false)}>
+                      ทั้งหมด {num(list.length)}
+                    </button>
+                    <button type="button" aria-pressed={onlyTicked} onClick={() => setOnlyTicked(true)}>
+                      ที่เลือก {num(total)}
+                    </button>
+                  </div>
+                </div>
+                <div className="tick-list">
+                  {visible.map((c) => (
+                    <label key={c.id} className={`pick${ticked(c) ? ' on' : ''}`}>
+                      <input type="checkbox" checked={ticked(c)} onChange={(e) => setChanged({ ...changed, [c.id]: e.target.checked })} />
+                      <img src={c.imageUrl || noImage} alt="" onError={noImageOnError} />
+                      <span>
+                        <b>{c.title}</b>
+                        <span className="hint">
+                          {c.workspaceName} · {phaseName[c.phase]}
+                          {c.series && !inIt(c) && (ticked(c) ? ` · ย้ายมาจาก "${c.series}"` : ` · อยู่ใน "${c.series}"`)}
+                        </span>
+                        {!c.showOnHome && <span className="hint warn-text">ปิดแสดงในหน้าแรก ลูกค้าจะไม่เห็นในหน้าแคมเปญ</span>}
                       </span>
-                    </span>
-                  </label>
-                ))}
-                {shown.length === 0 && <p className="muted small">{list.length ? 'ไม่พบคูปองที่ค้นหา' : 'ยังไม่มีคูปองให้เลือก'}</p>}
-              </div>
-              <p className="muted small">คูปองหนึ่งใบอยู่ได้แคมเปญเดียว · ยังไม่มีคูปองก็สร้างแคมเปญไว้ก่อนได้ ลูกค้าจะเห็นเมื่อมีคูปองเปิดอยู่</p>
-            </>
-          )}
-        </fieldset>
-        {err && <p className="err">{err}</p>}
-        <div className="row" style={{ justifyContent: was ? 'space-between' : 'flex-end' }}>
-          {was && (
-            <button type="button" className="btn danger" disabled={busy} onClick={remove}>
-              ลบแคมเปญ
+                    </label>
+                  ))}
+                  {visible.length === 0 && (
+                    <p className="muted small">{onlyTicked ? 'ยังไม่ได้เลือกคูปอง' : list.length ? 'ไม่พบคูปองที่ค้นหา' : 'ยังไม่มีคูปองให้เลือก'}</p>
+                  )}
+                </div>
+              </>
+            )}
+          </FormSection>
+
+          <section className="card form fsec" id="sec-lang">
+            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
+          </section>
+
+          <SaveBar problem={problem} err={err} loud={tried}>
+            {was && (
+              <button type="button" className="btn danger" disabled={busy} onClick={remove}>
+                ลบแคมเปญ
+              </button>
+            )}
+            <button className="btn" disabled={busy || !coupons}>
+              {busy ? 'กำลังบันทึก…' : was ? 'บันทึก' : 'สร้างแคมเปญ'}
             </button>
-          )}
-          <button className="btn" disabled={busy || !coupons}>
-            {busy ? 'กำลังบันทึก…' : was ? 'บันทึก' : 'สร้างแคมเปญ'}
-          </button>
-        </div>
-      </form>
+          </SaveBar>
+        </form>
+        <aside className="form-rail">
+          <CampaignPreview name={name} imageUrl={imageUrl} description={description} titles={chosen.map((c) => ({ title: c.title, image: c.imageUrl }))} />
+          <Checklist items={checks} />
+        </aside>
+      </div>
     </main>
   );
 }

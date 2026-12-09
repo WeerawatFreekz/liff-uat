@@ -439,3 +439,7 @@ textarea.json { min-height: 220px; max-height: 60vh; font: 0.85rem/1.5 ui-monosp
 .boost-overview { margin-bottom: 16px; }
 .boost-overview h2 { font-size: 1rem; margin: 0 0 4px; }
 p.ok { color: var(--ok); }
+
+/* Customer care: what we know about the customer. */
+.care-facts { margin: 0; }
+.care-facts dd { margin: 2px 0 0; }

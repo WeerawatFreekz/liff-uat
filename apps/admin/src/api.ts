@@ -342,6 +342,45 @@ export interface SetupLink {
   expiresAt: string;
 }
 
+/** A customer of the LINE app, as the customer-care page shows them. */
+export interface Customer {
+  id: string;
+  name: string;
+  picture: string;
+  phone: string; // masked
+  lineId: string; // masked in search results, whole in the detail
+  createdAt: string;
+  blockedAt: string | null;
+  deletedAt: string | null;
+  coupons: number;
+  used: number;
+}
+export interface CustomerClaim {
+  claimId: string;
+  workspaceId: string;
+  campaignId: string;
+  title: string;
+  shopName: string;
+  status: 'granted' | 'full' | 'rejected';
+  state?: 'ready' | 'used' | 'expired';
+  code: string;
+  useMode: UseMode;
+  claimedAt: string;
+  expiresAt: string;
+  redeemedAt: string | null;
+  usedAt: string; // branch
+}
+export interface CustomerDetail extends Customer {
+  phoneVerifiedAt: string | null;
+  consentAt: string | null;
+  offersAt: string | null;
+  province: string;
+  otp: { cooldownLeft: number; sentToday: number; dailyLimit: number; changesToday: number; changeLimit: number; pending: string; locked: boolean };
+  claims: CustomerClaim[];
+  actions: { action: string; actor: string; detail: Record<string, unknown>; createdAt: string }[];
+}
+export type CareAction = 'phone-reset' | 'block' | 'unblock' | 'delete';
+
 export interface Me {
   email: string;
   role: AdminRole | ''; // '' = signed in with the script token
@@ -599,6 +638,17 @@ export const api = {
     call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),
   codes: (c: Pick<Campaign, 'id' | 'workspaceId'>) =>
     call<PoolCode[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/codes`),
+  customers: (q: string) =>
+    call<{ customers: Customer[]; more: boolean; by: 'phone' | 'line' | 'name' }>('GET', `/customers?q=${encodeURIComponent(q)}`),
+  customer: (id: string) => call<CustomerDetail>('GET', `/customers/${id}`),
+  customerPhone: (id: string) => call<{ phone: string }>('GET', `/customers/${id}/phone`),
+  customerOTPUnlock: (id: string) => call<CustomerDetail>('POST', `/customers/${id}/otp-unlock`, {}),
+  customerAction: (id: string, action: CareAction, code: string, reason: string) =>
+    action === 'block' || action === 'unblock'
+      ? call<CustomerDetail>('POST', `/customers/${id}/block`, { blocked: action === 'block', code, reason })
+      : call<CustomerDetail>('POST', `/customers/${id}/${action}`, { code, reason }),
+  customerRestore: (id: string, claimId: string, code: string, reason: string) =>
+    call<CustomerDetail>('POST', `/customers/${id}/claims/${claimId}/restore`, { code, reason }),
   redeemEvents: (workspaceId: string, claimId: string) =>
     call<RedeemEvent[]>('GET', `/workspaces/${workspaceId}/claims/${claimId}/events`),
   home: () => call<{ banners: HomeBanner[]; shelves: HomeShelf[] }>('GET', '/home'),

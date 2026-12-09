@@ -57,17 +57,22 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 
 	var u userView
 	var userID string
+	var blocked bool
 	err = s.DB.QueryRow(ctx, `
 		INSERT INTO users (line_user_id, display_name, picture_url)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (line_user_id) DO UPDATE
 		  SET display_name = EXCLUDED.display_name, picture_url = EXCLUDED.picture_url
-		RETURNING id::text, display_name, picture_url, phone_verified_at IS NOT NULL, province, offers_consent_at IS NOT NULL`,
+		RETURNING id::text, display_name, picture_url, phone_verified_at IS NOT NULL, province, offers_consent_at IS NOT NULL, blocked_at IS NOT NULL`,
 		id.UserID, id.Name, id.Picture,
-	).Scan(&userID, &u.Name, &u.Picture, &u.PhoneVerified, &u.Province, &u.Offers)
+	).Scan(&userID, &u.Name, &u.Picture, &u.PhoneVerified, &u.Province, &u.Offers, &blocked)
 	if err != nil {
 		s.Log.Error("upsert user", "err", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
+		return
+	}
+	if blocked {
+		writeErr(w, http.StatusForbidden, "account_blocked", "บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อเจ้าหน้าที่")
 		return
 	}
 	token, exp := s.Sessions.Issue(userID, u.PhoneVerified)

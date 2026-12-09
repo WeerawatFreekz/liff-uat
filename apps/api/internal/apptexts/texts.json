@@ -284,6 +284,7 @@
     "sheet": 0,
     "texts": [
       {"th": "ยืนยันตัวตนกับ LINE ไม่สำเร็จ กรุณาเปิดลิงก์ใหม่", "en": "LINE sign-in failed. Please open the link again.", "zh": "LINE 身份验证失败，请重新打开链接。"},
+      {"th": "บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อเจ้าหน้าที่", "en": "This account has been suspended. Please contact support.", "zh": "此账户已被停用，请联系客服。"},
       {"th": "เชื่อมต่อ LINE ไม่ได้ชั่วคราว ลองใหม่อีกครั้ง", "en": "Can’t reach LINE right now. Please try again.", "zh": "暂时无法连接 LINE，请重试。"},
       {"th": "กรุณาเข้าสู่ระบบใหม่", "en": "Please sign in again.", "zh": "请重新登录。"},
       {"th": "เบอร์นี้ยืนยันไว้แล้ว", "en": "This number is already verified.", "zh": "此号码已验证。"},

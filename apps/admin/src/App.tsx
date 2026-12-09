@@ -18,6 +18,7 @@ import {
 } from './api';
 import { Login, Setup } from './Auth';
 import { sectionFromHash, Shell, type Section } from './Shell';
+import { Customers } from './Customers';
 import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
@@ -254,6 +255,7 @@ export function App() {
         {view.name === 'screens' && <Screens {...page} />}
         {view.name === 'home' && <HomeAdmin {...page} />}
         {view.name === 'texts' && <AppTexts {...page} />}
+        {view.name === 'customers' && <Customers owner={me.role === 'owner'} {...page} />}
         {view.name === 'system' && <System owner={me.role === 'owner' && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
         {view.name === 'users' && <Users me={me} {...page} />}
         {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}

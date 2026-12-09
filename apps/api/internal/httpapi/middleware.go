@@ -28,7 +28,10 @@ func (s *Server) parseBearer(r *http.Request) (auth.Session, bool) {
 		return auth.Session{}, false
 	}
 	sess, err := s.Sessions.Parse(token)
-	return sess, err == nil
+	if err != nil {
+		return sess, false
+	}
+	return sess, !s.sessionCut(r.Context(), sess)
 }
 
 func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {

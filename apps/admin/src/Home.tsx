@@ -173,7 +173,7 @@ export function HomeAdmin({
       <div className="head">
         <div>
           <h1>หน้า Homepage</h1>
-          <p className="muted small">แสดงใน LINE หลังลูกค้ายืนยันเบอร์แล้ว · สถิติ 30 วันล่าสุด (ผู้ชมและคนแตะ นับคนเดิมครั้งเดียวต่อวัน)</p>
+          <p className="muted small">แสดงใน LINE หลังลูกค้ายืนยันเบอร์แล้ว · สถิติ 30 วันล่าสุด (ผู้ชมและคนกดดู นับคนเดิมครั้งเดียวต่อวัน)</p>
         </div>
       </div>
       <p className="notice">
@@ -205,7 +205,7 @@ export function HomeAdmin({
                     </div>
                     <div className="muted small">{schedule(b)}</div>
                     <div className="small">
-                      ผู้ชม {num(b.views30)} · คนแตะ {num(b.clicks30)} · CTR {ctr(b.views30, b.clicks30)}
+                      ผู้ชม {num(b.views30)} · คนกดดู {num(b.clicks30)} · CTR {ctr(b.views30, b.clicks30)}
                     </div>
                   </div>
                   <div className="actions">
@@ -268,7 +268,7 @@ export function HomeAdmin({
                     </div>
                     <div className="muted small">{schedule(s)} · Shelf ที่ไม่มีคูปองเปิดอยู่จะถูกซ่อน</div>
                     <div className="small">
-                      ผู้ชม {num(s.views30)} · คนแตะ {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
+                      ผู้ชม {num(s.views30)} · คนกดดู {num(s.clicks30)} · CTR {ctr(s.views30, s.clicks30)}
                     </div>
                   </div>
                   <div className="actions">
@@ -814,7 +814,7 @@ function Stats({
       <div className="head">
         <div>
           <h1>สถิติ: {title}</h1>
-          <p className="muted small">ผู้ชม = จำนวนคนที่เห็นต่อวัน · คนแตะ = จำนวนคนที่แตะต่อวัน · คนเดิมนับครั้งเดียวต่อวัน · ข้อมูลก่อน 10 ธ.ค. 2569 นับการแตะทุกครั้ง CTR ช่วงนั้นจึงเกิน 100% ได้</p>
+          <p className="muted small">ผู้ชม = จำนวนคนที่เห็นต่อวัน · คนกดดู = จำนวนคนที่กดดูต่อวัน · คนเดิมนับครั้งเดียวต่อวัน · ข้อมูลก่อน 10 ธ.ค. 2569 นับการกดดูทุกครั้ง CTR ช่วงนั้นจึงเกิน 100% ได้</p>
         </div>
         <button className="btn ghost" onClick={back}>
           ‹ กลับ
@@ -833,7 +833,7 @@ function Stats({
           <div className="v">{num(views)}</div>
         </div>
         <div className="stat">
-          <div className="muted small">คนแตะรวม</div>
+          <div className="muted small">คนกดดูรวม</div>
           <div className="v">{num(clicks)}</div>
         </div>
         <div className="stat">
@@ -854,7 +854,7 @@ function Stats({
                 <th>วันที่</th>
                 <th>ผู้ชม</th>
                 <th />
-                <th>คนแตะ</th>
+                <th>คนกดดู</th>
                 <th>CTR</th>
               </tr>
             </thead>

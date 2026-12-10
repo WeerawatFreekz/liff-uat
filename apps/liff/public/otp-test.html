@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- Temporary: tells apart a Safari problem from an app problem with the
+     iPhone code suggestion. A plain form, no script. Remove after testing. -->
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>OTP test</title>
+    <style>
+      body { font: 18px system-ui, sans-serif; margin: 24px 16px; }
+      input { font-size: 24px; width: 100%; box-sizing: border-box; padding: 12px; letter-spacing: 0.3em; text-align: center; }
+      button { font-size: 18px; margin-top: 16px; padding: 12px 20px; }
+    </style>
+  </head>
+  <body>
+    <h1>OTP test</h1>
+    <p>แตะช่องด้านล่าง แล้วรอ SMS</p>
+    <form action="#">
+      <input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" />
+      <button type="submit">OK</button>
+    </form>
+  </body>
+</html>

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -246,10 +247,11 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Accept up to twice the seats into the queue; later arrivals cannot get
-	// a seat anyway, so they are told "full" right away.
-	limit := seats*2 + 50
-	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), branch, limit)
+	// Exactly as many people as there are seats get into the queue, so a
+	// place in it is a coupon; everyone after is told "full" right away.
+	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), branch, seats, func() (queue.Seed, error) {
+		return s.queueSeed(ctx, id)
+	})
 	if errors.Is(err, queue.ErrBranchFull) {
 		writeJSON(w, http.StatusOK, queue.State{Status: queue.StatusBranchFull})
 		return
@@ -267,6 +269,21 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		st = queue.State{QueueNo: n, Status: queue.StatusQueued}
 	}
 	writeJSON(w, http.StatusAccepted, st)
+}
+
+// queueSeed: the seats a campaign has already given, overall and per branch.
+func (s *Server) queueSeed(ctx context.Context, id string) (queue.Seed, error) {
+	sd := queue.Seed{Branches: map[string]int64{}}
+	var br []byte
+	err := s.DB.QueryRow(ctx, `
+		SELECT granted_count,
+		       COALESCE((SELECT jsonb_object_agg(branch_id::text, granted) FROM campaign_branches
+		                 WHERE campaign_id = c.id AND quota IS NOT NULL), '{}')
+		FROM campaigns c WHERE id = $1`, id).Scan(&sd.Granted, &br)
+	if err != nil {
+		return sd, err
+	}
+	return sd, json.Unmarshal(br, &sd.Branches)
 }
 
 // GET /v1/campaigns/{id}/status — polled by the queue screen.

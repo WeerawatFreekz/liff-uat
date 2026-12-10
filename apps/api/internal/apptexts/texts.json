@@ -118,13 +118,6 @@
       {"th": "กรอกข้อมูลก่อนรับคูปอง", "en": "Your details before your first coupon", "zh": "领取优惠券前请填写资料"},
       {"th": "กรอกครั้งเดียว ครั้งต่อไปรับคูปองได้ทันที", "en": "Only once. Next time you get coupons straight away.", "zh": "只需填写一次，之后可直接领取优惠券。"},
       {"th": "บันทึกข้อมูลแล้ว กดรับคูปองได้เลย", "en": "Saved. You can get the coupon now.", "zh": "已保存，现在可以领取优惠券了。"},
-      {"th": "ยินดีด้วย! คุณได้คิวแล้ว", "en": "Congratulations! You are in the queue", "zh": "恭喜！您已排上队"},
-      {"th": "คุณอยู่ในคิวแล้ว", "en": "You are in the queue", "zh": "您已在排队中"},
-      {"th": "คิวที่", "en": "Queue no.", "zh": "排队号"},
-      {"th": "ข้างหน้าคุณอีก {n} คิว", "en": "{n} ahead of you", "zh": "您前面还有 {n} 位"},
-      {"th": "ถึงคิวคุณแล้ว กำลังใส่คูปองลงกระเป๋า…", "en": "It is your turn. Putting the coupon in your wallet…", "zh": "轮到您了，正在将优惠券放入钱包…"},
-      {"th": "คูปองจะเข้ากระเป๋าของคุณในไม่ช้า ไม่ต้องกดซ้ำ ปิดหน้านี้ได้เลย", "en": "The coupon will be in your wallet soon. No need to tap again; you can close this page.", "zh": "优惠券很快就会放入您的钱包。无需再次点击，可以关闭此页面。"},
-      {"th": "ระบบจัดสรรตามลำดับคิว ไม่ต้องกดซ้ำ ถ้าได้คูปองจะเข้ากระเป๋าให้เอง", "en": "Coupons go out in queue order. No need to tap again; if you get one, it goes into your wallet.", "zh": "按排队顺序发放，无需再次点击。如果领到，优惠券会自动放入您的钱包。"},
       {"th": "ยินดีด้วย! ได้คูปองแล้ว", "en": "Congratulations! The coupon is yours", "zh": "恭喜！您已领到优惠券"},
       {"th": "คูปองอยู่ในกระเป๋า \"สิทธิ์ของฉัน\" แล้ว เปิดคูปองเมื่อพร้อมใช้", "en": "It is in your wallet, “My coupons”. Open it when you are ready to use it.", "zh": "优惠券已放入“我的优惠券”钱包，使用时打开即可。"},
       {"th": "ใช้คูปองนี้", "en": "Use this coupon", "zh": "使用此优惠券"},
@@ -134,6 +127,8 @@
       {"th": "ยืนยันใช้คูปอง", "en": "Use it now", "zh": "确认使用"},
       {"th": "ยังไม่ใช้", "en": "Not yet", "zh": "暂不使用"},
       {"th": "กำลังยืนยัน…", "en": "Confirming…", "zh": "正在确认…"},
+      {"th": "คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ปิดหน้านี้ได้เลย", "en": "The coupon is on its way to your wallet and will be there within a few minutes. You can close this page.", "zh": "优惠券正在放入您的钱包，几分钟内到账。可以关闭此页面。"},
+      {"th": "ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ลองดูคูปองอื่นที่ยังรับได้", "en": "Sorry, all of these have been taken. Have a look at other coupons you can still get.", "zh": "抱歉，此优惠券已被领完。看看其他还可以领取的优惠券吧。"},
       {"th": "ใช้เบอร์อื่น", "en": "Use another number", "zh": "使用其他号码"},
       {"th": "กรุณากรอกข้อมูลของคุณก่อนรับสิทธิ์", "en": "Please enter your details before getting a coupon.", "zh": "请先填写您的资料再领取优惠券。"},
       {"th": "ข้อมูลของฉัน", "en": "My details", "zh": "我的资料"},
@@ -172,8 +167,7 @@
       {"th": "เลือกสาขาที่จะใช้คูปอง", "en": "Choose the branch where you will use it", "zh": "选择使用优惠券的分店"},
       {"th": "คูปองใช้ได้เฉพาะสาขาที่เลือก เปลี่ยนสาขาภายหลังไม่ได้", "en": "The coupon works only at the branch you choose. It can’t be changed later.", "zh": "优惠券仅限所选分店使用，之后不可更改。"},
       {"th": "ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์", "en": "First come, first served. One per LINE account.", "zh": "按点击时间先后领取，每个 LINE 账号限领 1 张。"},
-      {"th": "กำลังรับสิทธิ์…", "en": "Getting your coupon…", "zh": "正在领取…"},
-      {"th": "กำลังเข้าคิว…", "en": "Joining the queue…", "zh": "正在排队…"}
+      {"th": "กำลังรับสิทธิ์…", "en": "Getting your coupon…", "zh": "正在领取…"}
     ]
   },
   {
@@ -181,9 +175,7 @@
     "sheet": 0,
     "texts": [
       {"th": "คิวที่ {n}", "en": "Queue no. {n}", "zh": "排队号 {n}", "note": "ลำดับที่ได้คูปอง"},
-      {"th": "กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด", "en": "Coupons of this branch are being given out in order", "zh": "正在按顺序发放该分店的优惠券"},
       {"th": "ไม่สามารถรับสิทธิ์ได้", "en": "Couldn’t get this coupon", "zh": "无法领取"},
-      {"th": "ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้", "en": "Sorry, all coupons have been claimed. More are coming soon.", "zh": "抱歉，优惠券已全部领完，敬请期待下一期。"},
       {"th": "บอกจังหวัดของคุณ (ไม่บังคับ)", "en": "Tell us your province (optional)", "zh": "填写您所在的府（可选）"},
       {"th": "ปิดหน้านี้", "en": "Close this page", "zh": "关闭此页面"}
     ]

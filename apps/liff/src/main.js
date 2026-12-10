@@ -1079,7 +1079,6 @@ async function campaignView() {
   if (!alive()) return;
   state.clockOffset = Date.parse(c.now) - Date.now();
 
-  if (c.me?.status === 'queued') return queueView(c, c.me);
   // branch_full is not a result: they may still choose another branch.
   if (c.me?.status && c.me.status !== 'branch_full') return resultView(c, c.me);
 
@@ -1157,16 +1156,13 @@ async function campaignView() {
     }
     // Name and birth date are asked here, the first time, not when the app opens.
     if (state.user?.needProfile) return profileView();
-    busy(btn, true, c.claimMode === 'instant' ? t('กำลังรับสิทธิ์…') : t('กำลังเข้าคิว…'));
+    busy(btn, true, t('กำลังรับสิทธิ์…'));
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
       if (st.status === 'branch_full') return branchFull(c, picked?.name);
       if (picked) st.branch ||= picked.id;
-      if (st.status === 'queued') queueView(c, st);
-      else {
-        claimedFromSearch(c, st);
-        resultView(c, st);
-      }
+      claimedFromSearch(c, st);
+      resultView(c, st);
     } catch (x) {
       if (x.code === 'phone_required') return signIn();
       if (x.code === 'profile_required') return profileView();
@@ -1218,70 +1214,6 @@ async function campaignView() {
   }
 }
 
-// Queue numbers count every branch together, so a coupon with seats per branch
-// shows none: "คิวที่ 120" means nothing for a branch with 50.
-function queueView(c, st) {
-  const ahead = h('p', { class: 'qt-status' });
-  const bar = h('span', { style: 'width:0%' });
-  // Inside the seats: as good as theirs; the worker only has to write it.
-  const likely = !c.byBranch && c.capacity > 0 && st.queueNo > 0 && st.queueNo <= c.capacity;
-  const update = (s) => {
-    const before = Math.max(s.queueNo - s.processed - 1, 0);
-    ahead.textContent = c.byBranch
-      ? t('กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด')
-      : before > 0
-        ? t('ข้างหน้าคุณอีก {n} คิว', { n: fmtNum(before) })
-        : t('ถึงคิวคุณแล้ว กำลังใส่คูปองลงกระเป๋า…');
-    bar.style.width = `${Math.min(100, (s.processed / Math.max(s.queueNo, 1)) * 100)}%`;
-  };
-  const where = branchName(c, st) ? t('สาขา{name}', { name: branchName(c, st) }) : '';
-
-  const alive = render(
-    topbar(null),
-    h(
-      'div',
-      { class: 'center' },
-      h(
-        'div',
-        { class: 'qticket', role: 'status' },
-        h(
-          'div',
-          { class: 'qt-top' },
-          h('p', { class: 'qt-kicker' }, likely ? t('ยินดีด้วย! คุณได้คิวแล้ว') : t('คุณอยู่ในคิวแล้ว')),
-          c.byBranch ? h('div', { class: 'qt-wait', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')) : h('div', { class: 'qt-no' }, h('small', null, t('คิวที่')), fmtNum(st.queueNo)),
-          h('p', { class: 'qt-title' }, c.title),
-          where ? h('p', { class: 'qt-where' }, where) : null,
-        ),
-        h(
-          'div',
-          { class: 'qt-bottom stack' },
-          h('div', { class: 'meter live' }, bar),
-          ahead,
-          h('p', { class: 'small muted' }, likely ? t('คูปองจะเข้ากระเป๋าของคุณในไม่ช้า ไม่ต้องกดซ้ำ ปิดหน้านี้ได้เลย') : t('ระบบจัดสรรตามลำดับคิว ไม่ต้องกดซ้ำ ถ้าได้คูปองจะเข้ากระเป๋าให้เอง')),
-        ),
-      ),
-    ),
-  );
-  update(st);
-
-  const poll = async () => {
-    try {
-      const s = await api(`/campaigns/${encodeURIComponent(c.id)}/status`);
-      if (!alive()) return;
-      if (s.status === 'branch_full') return branchFull(c, branchName(c, s));
-      if (s.status && s.status !== 'queued') {
-        claimedFromSearch(c, s);
-        return resultView(c, s);
-      }
-      if (s.queueNo) update(s);
-    } catch {
-      // keep polling through brief network trouble
-    }
-    if (alive()) later(1200 + Math.random() * 800, poll); // jitter spreads the load
-  };
-  later(800, poll);
-}
-
 // A claim granted for a campaign opened from search results: counted for
 // that search (search -> opened -> claimed), once.
 function claimedFromSearch(c, st) {
@@ -1291,8 +1223,14 @@ function claimedFromSearch(c, st) {
   api('/search/click', { method: 'POST', body: { q: f.q, campaignId: c.id, searchId: f.id, kind: 'claim' } }).catch(() => {});
 }
 
+// The answer, straight away. In the queue = a seat (the server lets in only as
+// many as there are seats), so "queued" is already a win: the worker puts the
+// coupon into the wallet within seconds, watched quietly here.
 function resultView(c, st) {
-  const granted = st.status === 'granted';
+  const pending = st.status === 'queued';
+  const granted = pending || st.status === 'granted';
+  let done = !pending;
+  let onDone = null;
   const close = inLine()
     ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, t('ปิดหน้านี้'))
     : null;
@@ -1300,28 +1238,68 @@ function resultView(c, st) {
     granted && !state.user.province
       ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, t('บอกจังหวัดของคุณ (ไม่บังคับ)'))
       : null;
-  render(
+  const note = h(
+    'p',
+    { class: 'muted' },
+    pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ปิดหน้านี้ได้เลย') : t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'),
+  );
+  // Tapped before the coupon is in: wait for it here, then open the wallet.
+  const wallet = h('button', { class: 'btn', type: 'button' }, t('ดูสิทธิ์ของฉัน'));
+  wallet.onclick = () => {
+    if (done) return walletView();
+    busy(wallet, true, t('กำลังโหลด…'));
+    onDone = walletView;
+  };
+  const where = branchName(c, st) ? t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }) : '';
+  const alive = render(
     // Opened from a page of the app: back to it, for the next coupon.
     topbar(state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
     h(
       'div',
       { class: 'center' },
-      h(
-        'div',
-        { class: `card stack result ${granted ? 'won' : ''}` },
-        h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, icon(granted ? 'check' : 'cross')),
-        h('h1', null, granted ? t('ยินดีด้วย! ได้คูปองแล้ว') : st.status === 'full' ? t('สิทธิ์เต็มแล้ว') : t('ไม่สามารถรับสิทธิ์ได้')),
-        h('p', { class: 'result-title' }, c.title),
-        granted && branchName(c, st) ? h('p', null, h('strong', null, t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }))) : null,
-        granted
-          ? h('p', { class: 'muted' }, t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'))
-          : h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้')),
-        h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, t('ดูสิทธิ์ของฉัน')),
-        ask,
-        close,
-      ),
+      granted
+        ? h(
+            'div',
+            { class: 'qticket', role: 'status' },
+            h(
+              'div',
+              { class: 'qt-top' },
+              h('div', { class: 'qt-tick', 'aria-hidden': 'true' }, icon('check')),
+              h('h1', { class: 'qt-kicker' }, t('ยินดีด้วย! ได้คูปองแล้ว')),
+              h('p', { class: 'qt-title' }, c.title),
+              where ? h('p', { class: 'qt-where' }, where) : null,
+            ),
+            h('div', { class: 'qt-bottom stack' }, note, wallet, ask, close),
+          )
+        : h(
+            'div',
+            { class: 'card stack result' },
+            h('div', { class: 'icon no' }, icon('cross')),
+            h('h1', null, st.status === 'full' ? t('สิทธิ์เต็มแล้ว') : t('ไม่สามารถรับสิทธิ์ได้')),
+            h('p', { class: 'result-title' }, c.title),
+            h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ลองดูคูปองอื่นที่ยังรับได้')),
+            h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองอื่น')),
+          ),
     ),
   );
+  if (!pending) return;
+  const poll = async () => {
+    try {
+      const s = await api(`/campaigns/${encodeURIComponent(c.id)}/status`);
+      if (!alive()) return;
+      if (s.status === 'granted') {
+        done = true;
+        claimedFromSearch(c, s);
+        note.textContent = t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้');
+        return onDone?.();
+      }
+      if (s.status && s.status !== 'queued') return resultView(c, s); // cannot happen while seats match the queue
+    } catch {
+      // keep watching through brief network trouble
+    }
+    if (alive()) later(1500 + Math.random() * 1000, poll);
+  };
+  later(1000, poll);
 }
 
 const couponPill = {
@@ -1504,7 +1482,7 @@ const couponTitle = (it, style) => [
 async function couponView(it) {
   state.again = () => couponAgain(it);
   const img = safeImage(it.imageUrl);
-  const claimed = h('p', { class: 'muted small' }, `${it.byBranch ? '' : `${t('คิวที่ {n}', { n: fmtNum(it.queueNo) })} · `}${t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) })}`);
+  const claimed = h('p', { class: 'muted small' }, t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) }));
   const head = [
     framed(img, 'hero'),
     h(

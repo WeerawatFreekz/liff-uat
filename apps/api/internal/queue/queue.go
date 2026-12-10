@@ -68,16 +68,17 @@ var enqueueScript = redis.NewScript(`
 local q = redis.call('HGET', KEYS[1], ARGV[1])
 if q and redis.call('HGET', KEYS[4], ARGV[1]) ~= 'branch_full' then return {0, tonumber(q)} end
 if redis.call('EXISTS', KEYS[5]) == 1 then return {-1, 0} end
+if redis.call('EXISTS', KEYS[2]) == 0 then return {-3, 0} end
 local b = ARGV[5]
 if b ~= '' then
   if redis.call('SISMEMBER', KEYS[8], b) == 1 then return {-2, 0} end
   if redis.call('HINCRBY', KEYS[9], b, 1) > tonumber(ARGV[6]) then return {-2, 0} end
   redis.call('HSET', KEYS[7], ARGV[1], b)
 end
-local n = redis.call('INCR', KEYS[2])
-if tonumber(ARGV[3]) > 0 and n > tonumber(ARGV[3]) then
+if tonumber(ARGV[3]) > 0 and tonumber(redis.call('GET', KEYS[2])) >= tonumber(ARGV[3]) then
   return {-1, 0}
 end
+local n = redis.call('INCR', KEYS[2])
 redis.call('HSET', KEYS[1], ARGV[1], n)
 redis.call('HSET', KEYS[4], ARGV[1], 'queued')
 redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4], 'b', b)
@@ -89,21 +90,43 @@ type Queue struct{ R *redis.Client }
 
 // Enqueue puts the user in line. queueLimit caps how many requests are
 // accepted (0 = no cap); beyond it the answer is ErrFull straight away.
+// The worker turns no one away while seats are left, so with queueLimit set
+// to the seats, a queue number means a coupon. The counters start from the
+// seats already given (seed), so a Redis reset cannot hand out a number that
+// has no seat behind it.
 // Pressing again returns the same queue number (fresh=false). source is where
 // the person opened the campaign from, kept with the claim. branch: the one
 // chosen when seats are per branch; then queueLimit is that branch's, so a
 // rush on one branch does not close the others, and the answer ErrBranchFull.
-func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch string, queueLimit int) (n int64, fresh bool, err error) {
+func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch string, queueLimit int, seed func() (Seed, error)) (n int64, fresh bool, err error) {
 	k := keys{campaignID}
 	branchLimit := 0
 	if branch != "" {
 		queueLimit, branchLimit = 0, queueLimit
 	}
-	res, err := enqueueScript.Run(ctx, q.R,
-		[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet,
-			k.branch(), k.branchFull(), k.branchSeq()},
-		userID, campaignID, queueLimit, source, branch, branchLimit,
-	).Int64Slice()
+	run := func() ([]int64, error) {
+		return enqueueScript.Run(ctx, q.R,
+			[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet,
+				k.branch(), k.branchFull(), k.branchSeq()},
+			userID, campaignID, queueLimit, source, branch, branchLimit,
+		).Int64Slice()
+	}
+	res, err := run()
+	if err == nil && res[0] == -3 { // first request, or Redis lost the counters
+		var sd Seed
+		if sd, err = seed(); err != nil {
+			return 0, false, err
+		}
+		pipe := q.R.TxPipeline()
+		pipe.SetNX(ctx, k.seq(), sd.Granted, 0)
+		for b, g := range sd.Branches {
+			pipe.HSetNX(ctx, k.branchSeq(), b, g)
+		}
+		if _, err = pipe.Exec(ctx); err != nil {
+			return 0, false, err
+		}
+		res, err = run()
+	}
 	if err != nil {
 		return 0, false, err
 	}
@@ -117,6 +140,12 @@ func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch 
 	default:
 		return res[1], true, nil
 	}
+}
+
+// Seed: seats already given, overall and per branch.
+type Seed struct {
+	Granted  int64
+	Branches map[string]int64
 }
 
 type State struct {

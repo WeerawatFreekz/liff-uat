@@ -29,7 +29,7 @@ const (
 type Turnstile struct {
 	SiteKey  string // public, sent to the LIFF page
 	Secret   string // backend .env only
-	Hostname string // optional: the token must come from this host (e.g. liff-uat.sluxpop.com)
+	Hostname string // optional: the token must come from one of these hosts, comma-separated (e.g. liff-uat.sluxpop.com,app-uat.sluxpop.com)
 	Client   *http.Client
 	URL      string // tests only; default turnstileVerifyURL
 }
@@ -84,10 +84,19 @@ func (t *Turnstile) Verify(ctx context.Context, token, ip string) (bool, []strin
 	}
 	// Cloudflare's test keys report hostname "example.com" and no action, so
 	// these checks only apply when a hostname is configured (real keys).
-	if t.Hostname != "" && (res.Hostname != t.Hostname || res.Action != turnstileAction) {
+	if t.Hostname != "" && (!turnstileHost(t.Hostname, res.Hostname) || res.Action != turnstileAction) {
 		return false, []string{"wrong-hostname-or-action"}, nil
 	}
 	return true, nil, nil
+}
+
+func turnstileHost(list, host string) bool {
+	for _, h := range strings.Split(list, ",") {
+		if h = strings.TrimSpace(h); h != "" && strings.EqualFold(h, host) {
+			return true
+		}
+	}
+	return false
 }
 
 const humanKey = "human:"
@@ -107,9 +116,17 @@ func writeHumanRequired(w http.ResponseWriter) {
 	writeErr(w, http.StatusForbidden, "human_required", "กรุณายืนยันว่าไม่ใช่บอท แล้วลองอีกครั้ง")
 }
 
-// POST /v1/human {token} — exchange a Turnstile token for a human pass.
+// POST /v1/human {token} — exchange a Turnstile token for a human pass: the
+// wallet's, or before a session the sign-in's (X-Login).
 func (s *Server) human(w http.ResponseWriter, r *http.Request) {
-	sess, _ := sessionFrom(r)
+	who := ""
+	if sess, ok := sessionFrom(r); ok {
+		who = sess.UserID
+	} else if login, ok := loginID(w, r); ok {
+		who = "l:" + login
+	} else {
+		return
+	}
 	var in struct {
 		Token string `json:"token"`
 	}
@@ -123,7 +140,8 @@ func (s *Server) human(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// The widget refreshes its token every few minutes while the page is open;
 	// this only stops a script from using us to hammer Cloudflare.
-	if !s.allow(ctx, "rl:human:"+sess.UserID, 30, 10*time.Minute) {
+	if !s.allow(ctx, "rl:human:"+who, 30, 10*time.Minute) ||
+		(s.OTPFixedCode == "" && !s.allow(ctx, "rl:human:ip:"+clientIP(r), 300, 10*time.Minute)) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
 		return
 	}
@@ -134,11 +152,11 @@ func (s *Server) human(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		s.Log.Info("turnstile rejected", "user", sess.UserID, "codes", codes)
+		s.Log.Info("turnstile rejected", "who", who, "codes", codes)
 		writeErr(w, http.StatusForbidden, "human_failed", "ยืนยันไม่สำเร็จ กรุณาลองใหม่")
 		return
 	}
-	if err := s.Redis.Set(ctx, humanKey+sess.UserID, "1", humanPassTTL).Err(); err != nil {
+	if err := s.Redis.Set(ctx, humanKey+who, "1", humanPassTTL).Err(); err != nil {
 		s.internal(w, "human pass", err)
 		return
 	}

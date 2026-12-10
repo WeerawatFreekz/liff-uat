@@ -4,8 +4,10 @@ package httpapi
 // user ID or name, see the coupons they hold and used, and help them:
 //
 //   - unlock OTP: clears today's limits when they asked for codes too often
-//   - remove phone: they verify a (new) number again
-//   - block / unblock: LINE sign-in is refused and their sessions end
+//   - remove phone: they verify a (new) number again; in the LINE app that
+//     number then gets this wallet back, coupons and all
+//   - log out everywhere: every session ends, they sign in with an OTP again
+//   - block / unblock: sign-in is refused and their sessions end
 //   - restore a used coupon: it can be used again
 //   - delete: personal data is wiped, the coupon history stays nameless
 //
@@ -17,7 +19,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -26,41 +27,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
-	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/auth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 )
 
-const (
-	sessionCutKey   = "usr:cut:"
-	customerSearchN = 20
-)
+const customerSearchN = 20
 
 var lineUserID = regexp.MustCompile(`^U[0-9a-f]{32}$`)
-
-// cutSessions ends every session the customer holds now: tokens are signed,
-// not stored, so the time is kept and older tokens are refused (sessionCut).
-func (s *Server) cutSessions(ctx context.Context, userID string) error {
-	return s.Redis.Set(ctx, sessionCutKey+userID, time.Now().Unix(), s.Sessions.TTL+time.Hour).Err()
-}
-
-// sessionCut: the token was issued before its customer's sessions were ended.
-// Redis down: let it through (logged); blocked customers still cannot sign in.
-func (s *Server) sessionCut(ctx context.Context, sess auth.Session) bool {
-	cut, err := s.Redis.Get(ctx, sessionCutKey+sess.UserID).Int64()
-	if errors.Is(err, redis.Nil) {
-		return false
-	}
-	if err != nil {
-		s.Log.Warn("session cut", "err", err)
-		return false
-	}
-	issued := sess.Exp - int64(s.Sessions.TTL.Seconds())
-	return issued < cut
-}
 
 // requireCare: a signed-in admin with their own account (not the script token).
 func (s *Server) requireCare(next http.HandlerFunc) http.HandlerFunc {
@@ -203,13 +178,12 @@ type customerClaim struct {
 }
 
 type otpState struct {
-	CooldownLeft int    `json:"cooldownLeft"` // seconds before another SMS
-	SentToday    int    `json:"sentToday"`
-	DailyLimit   int    `json:"dailyLimit"`
-	Changes      int    `json:"changesToday"` // phone number changes
-	ChangeLimit  int    `json:"changeLimit"`
-	Pending      string `json:"pending"` // a code is out to this (masked) number
-	Locked       bool   `json:"locked"`
+	CooldownLeft int  `json:"cooldownLeft"` // seconds before another SMS
+	SentToday    int  `json:"sentToday"`
+	DailyLimit   int  `json:"dailyLimit"`
+	Changes      int  `json:"changesToday"` // the LINE account moved to another number
+	ChangeLimit  int  `json:"changeLimit"`
+	Locked       bool `json:"locked"`
 }
 
 type customerAction struct {
@@ -225,14 +199,24 @@ type customerDetail struct {
 	ConsentAt       *time.Time       `json:"consentAt"`
 	OffersAt        *time.Time       `json:"offersAt"`
 	Province        string           `json:"province"`
+	FirstName       string           `json:"firstName"`
+	LastName        string           `json:"lastName"`
+	BirthDate       string           `json:"birthDate"`
+	ProfileAt       *time.Time       `json:"profileAt"`
+	LineFriend      *bool            `json:"lineFriend"`
+	LastLoginAt     *time.Time       `json:"lastLoginAt"`
+	Sessions        int              `json:"sessions"` // signed in on this many devices
 	OTP             otpState         `json:"otp"`
 	Claims          []customerClaim  `json:"claims"`
 	Actions         []customerAction `json:"actions"`
+
+	firstEnc, lastEnc, birthEnc []byte
 }
 
 func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, error) {
 	var d customerDetail
-	err := s.scanCustomerDetail(s.DB.QueryRow(ctx, `SELECT `+customerCols+`, u.phone_verified_at, u.pdpa_consent_at, u.offers_consent_at, u.province
+	err := s.scanCustomerDetail(s.DB.QueryRow(ctx, `SELECT `+customerCols+`, u.phone_verified_at, u.pdpa_consent_at, u.offers_consent_at, u.province,
+		       u.first_name_enc, u.last_name_enc, u.birth_date_enc, u.profile_at, u.line_friend, u.last_login_at
 		FROM users u WHERE u.id = $1`, id), &d)
 	if err != nil {
 		return d, err
@@ -279,6 +263,7 @@ func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, e
 		}
 	}
 	d.OTP = s.otpStateOf(ctx, id, d.phoneEnc)
+	d.Sessions = s.countSessions(ctx, id)
 	rows, err := s.DB.Query(ctx, `SELECT action, actor, detail, created_at FROM admin_audit
 		WHERE target = $1 AND action LIKE 'customer\_%' AND action <> 'customer_view' ORDER BY created_at DESC LIMIT 50`, id)
 	if err != nil {
@@ -297,9 +282,11 @@ func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, e
 func (s *Server) scanCustomerDetail(row pgx.Row, d *customerDetail) error {
 	c := &d.customerRow
 	if err := row.Scan(&c.ID, &c.Name, &c.Picture, &c.phoneEnc, &c.lineIDFull, &c.CreatedAt, &c.BlockedAt, &c.DeletedAt,
-		&d.PhoneVerifiedAt, &d.ConsentAt, &d.OffersAt, &d.Province); err != nil {
+		&d.PhoneVerifiedAt, &d.ConsentAt, &d.OffersAt, &d.Province,
+		&d.firstEnc, &d.lastEnc, &d.birthEnc, &d.ProfileAt, &d.LineFriend, &d.LastLoginAt); err != nil {
 		return err
 	}
+	d.FirstName, d.LastName, d.BirthDate = s.decrypt(d.firstEnc), s.decrypt(d.lastEnc), s.decrypt(d.birthEnc)
 	if len(c.phoneEnc) > 0 {
 		if e164, err := s.Phone.Decrypt(c.phoneEnc); err == nil {
 			c.Phone = phone.Mask(e164)
@@ -308,31 +295,37 @@ func (s *Server) scanCustomerDetail(row pgx.Row, d *customerDetail) error {
 	return nil
 }
 
-// otpKeys: every OTP limit kept for the customer, with the numbers they
-// verified or asked a code for.
-func (s *Server) otpKeys(ctx context.Context, userID string, phoneEnc []byte) (keys []string, pending string) {
-	keys = []string{"otp:" + userID, "otp:cd:" + userID, "otp:day:u:" + userID, phoneChangeKey + userID}
+// otpKeys: every OTP limit kept for the customer's number, and how often
+// their LINE account moved to another number today.
+func (s *Server) otpKeys(ctx context.Context, userID string, phoneEnc []byte) (keys []string) {
 	if len(phoneEnc) > 0 {
 		if e164, err := s.Phone.Decrypt(phoneEnc); err == nil {
-			keys = append(keys, fmt.Sprintf("otp:day:p:%x", s.Phone.Hash(e164)))
+			hash := s.Phone.Hash(e164)
+			keys = append(keys, otpPhoneKey("cd", hash), otpPhoneKey("day", hash))
 		}
 	}
-	if p, err := s.Redis.HGet(ctx, "otp:"+userID, "phone").Result(); err == nil && p != "" {
-		keys = append(keys, fmt.Sprintf("otp:day:p:%x", s.Phone.Hash(p)))
-		pending = phone.Mask(p)
+	var line string
+	if err := s.DB.QueryRow(ctx, `SELECT COALESCE(line_user_id, '') FROM users WHERE id = $1`, userID).Scan(&line); err == nil && line != "" {
+		keys = append(keys, lineMoveKey+line)
 	}
-	return keys, pending
+	return keys
 }
 
 func (s *Server) otpStateOf(ctx context.Context, userID string, phoneEnc []byte) otpState {
-	st := otpState{DailyLimit: otpDailyLimit, ChangeLimit: phoneChangeLimit}
-	_, st.Pending = s.otpKeys(ctx, userID, phoneEnc)
-	if ttl, err := s.Redis.TTL(ctx, "otp:cd:"+userID).Result(); err == nil && ttl > 0 {
-		st.CooldownLeft = int(ttl.Seconds())
+	st := otpState{DailyLimit: otpDailyLimit, ChangeLimit: lineMoveLimit}
+	for _, k := range s.otpKeys(ctx, userID, phoneEnc) {
+		switch {
+		case strings.HasPrefix(k, "otp:cd:"):
+			if ttl, err := s.Redis.TTL(ctx, k).Result(); err == nil && ttl > 0 {
+				st.CooldownLeft = int(ttl.Seconds())
+			}
+		case strings.HasPrefix(k, "otp:day:"):
+			st.SentToday, _ = s.Redis.Get(ctx, k).Int()
+		default:
+			st.Changes, _ = s.Redis.Get(ctx, k).Int()
+		}
 	}
-	st.SentToday, _ = s.Redis.Get(ctx, "otp:day:u:"+userID).Int()
-	st.Changes, _ = s.Redis.Get(ctx, phoneChangeKey+userID).Int()
-	st.Locked = st.SentToday >= otpDailyLimit || st.Changes >= phoneChangeLimit
+	st.Locked = st.SentToday >= otpDailyLimit || st.Changes >= lineMoveLimit
 	return st
 }
 
@@ -432,12 +425,28 @@ func (s *Server) adminCustomerOTPUnlock(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	keys, _ := s.otpKeys(r.Context(), id, enc)
+	keys := s.otpKeys(r.Context(), id, enc)
 	if err := s.Redis.Del(r.Context(), keys...).Err(); err != nil {
 		s.internal(w, "otp unlock", err)
 		return
 	}
 	s.auditAs(r, "customer_otp_unlock", id, nil)
+	s.replyCustomer(w, r, id)
+}
+
+// POST /v1/admin/customers/{id}/logout — every session ends (a lost phone,
+// a shared computer): they sign in with an OTP again.
+func (s *Server) adminCustomerLogout(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.customerExists(w, r, id, true); !ok {
+		return
+	}
+	n := s.countSessions(r.Context(), id)
+	if err := s.endSessions(r.Context(), id); err != nil {
+		s.internal(w, "end sessions", err)
+		return
+	}
+	s.auditAs(r, "customer_logout", id, map[string]any{"sessions": n})
 	s.replyCustomer(w, r, id)
 }
 
@@ -454,13 +463,13 @@ func (s *Server) adminCustomerPhoneReset(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ctx := r.Context()
-	keys, _ := s.otpKeys(ctx, id, enc)
+	keys := s.otpKeys(ctx, id, enc)
 	if _, err := s.DB.Exec(ctx, `UPDATE users SET phone_hash = NULL, phone_enc = NULL, phone_verified_at = NULL WHERE id = $1`, id); err != nil {
 		s.internal(w, "phone reset", err)
 		return
 	}
 	s.Redis.Del(ctx, keys...)
-	if err := s.cutSessions(ctx, id); err != nil {
+	if err := s.endSessions(ctx, id); err != nil {
 		s.Log.Error("cut sessions", "err", err)
 	}
 	s.auditAs(r, "customer_phone_reset", id, map[string]any{"reason": in.Reason})
@@ -491,7 +500,7 @@ func (s *Server) adminCustomerBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *in.Blocked {
-		if err := s.cutSessions(ctx, id); err != nil {
+		if err := s.endSessions(ctx, id); err != nil {
 			s.Log.Error("cut sessions", "err", err)
 		}
 	}
@@ -516,15 +525,16 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	keys, _ := s.otpKeys(ctx, id, enc)
+	keys := s.otpKeys(ctx, id, enc)
 	if _, err := s.DB.Exec(ctx, `UPDATE users SET line_user_id = NULL, email = NULL, display_name = '', picture_url = '',
 		phone_hash = NULL, phone_enc = NULL, phone_verified_at = NULL, pdpa_consent_at = NULL, offers_consent_at = NULL,
-		province = '', blocked_at = NULL, deleted_at = now() WHERE id = $1`, id); err != nil {
+		province = '', first_name_enc = NULL, last_name_enc = NULL, birth_date_enc = NULL, profile_at = NULL,
+		line_friend = NULL, blocked_at = NULL, deleted_at = now() WHERE id = $1`, id); err != nil {
 		s.internal(w, "customer delete", err)
 		return
 	}
 	s.Redis.Del(ctx, keys...)
-	if err := s.cutSessions(ctx, id); err != nil {
+	if err := s.endSessions(ctx, id); err != nil {
 		s.Log.Error("cut sessions", "err", err)
 	}
 	s.auditAs(r, "customer_delete", id, map[string]any{"reason": in.Reason})

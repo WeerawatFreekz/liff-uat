@@ -1,10 +1,12 @@
 # Shared build for the static web apps. Build context is the repo root;
-# APP picks the folder under apps/ (liff or admin).
+# APP picks the folder under apps/ (liff or admin); VITE_WEB=1 builds liff
+# for the web (app.sluxpop.com), without LINE.
 FROM node:22-alpine AS build
 ARG APP
 ARG VITE_LIFF_ID=""
 ARG VITE_API_URL=""
-ENV VITE_LIFF_ID=$VITE_LIFF_ID VITE_API_URL=$VITE_API_URL
+ARG VITE_WEB=""
+ENV VITE_LIFF_ID=$VITE_LIFF_ID VITE_API_URL=$VITE_API_URL VITE_WEB=$VITE_WEB
 WORKDIR /src/apps/${APP}
 COPY apps/${APP}/package.json apps/${APP}/package-lock.json ./
 RUN npm ci

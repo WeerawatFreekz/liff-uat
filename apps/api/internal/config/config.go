@@ -21,7 +21,7 @@ type Config struct {
 	// per stage: Developing, Review, Published). Comma separated.
 	LineChannelIDs []string
 
-	SessionSecret []byte // signs session tokens
+	SessionSecret []byte // required at start; customer sessions are now kept in Redis
 	DataKey       []byte // 32 bytes: encrypts and hashes phone numbers
 	AdminToken    string // optional: bearer token for scripts calling /v1/admin/*
 	AdminURL      string // admin console address, used in setup links

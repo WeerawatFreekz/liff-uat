@@ -43,6 +43,11 @@ var (
 var client *http.Client
 
 func call(method, path, token string, in, out any) (int, error) {
+	return callAs(method, path, token, "", in, out)
+}
+
+// callAs: login names a sign-in before there is a session (X-Login).
+func callAs(method, path, token, login string, in, out any) (int, error) {
 	var body io.Reader
 	if in != nil {
 		b, _ := json.Marshal(in)
@@ -54,6 +59,9 @@ func call(method, path, token string, in, out any) (int, error) {
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if login != "" {
+		req.Header.Set("X-Login", login)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -154,26 +162,29 @@ func main() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			var s struct{ Token string }
-			if st, err := call("POST", "/v1/auth/line", "", map[string]string{"idToken": fmt.Sprintf("dev:Ult%d_%d", run, i)}, &s); err != nil || st != 200 {
-				prepFail.Add(1)
-				prepWhy.add("auth", st, err)
-				return
-			}
+			login := fmt.Sprintf("loadtest%d-%08d", run, i)
 			// Turnstile, when on: the human pass also covers the claim later.
-			if st, err := call("POST", "/v1/human", s.Token, map[string]string{"token": *human}, nil); err != nil || st != 200 {
+			if st, err := callAs("POST", "/v1/human", "", login, map[string]string{"token": *human}, nil); err != nil || st != 200 {
 				prepFail.Add(1)
 				prepWhy.add("human", st, err)
 				return
 			}
 			phone := fmt.Sprintf("09%08d", (phoneBase+int64(i))%100000000)
-			if st, err := call("POST", "/v1/phone/otp", s.Token, map[string]any{"phone": phone, "consent": true}, nil); err != nil || st != 200 {
+			if st, err := callAs("POST", "/v1/auth/otp", "", login, map[string]any{"phone": phone, "terms": true}, nil); err != nil || st != 200 {
 				prepFail.Add(1)
 				prepWhy.add("otp", st, err)
 				return
 			}
-			if st, err := call("POST", "/v1/phone/verify", s.Token, map[string]string{"code": *code}, &s); err != nil || st != 200 {
+			verify := map[string]any{"code": *code, "idToken": fmt.Sprintf("dev:Ult%d_%d", run, i)}
+			if st, err := callAs("POST", "/v1/auth/verify", "", login, verify, &s); err != nil || st != 200 {
 				prepFail.Add(1)
 				prepWhy.add("verify", st, err)
+				return
+			}
+			profile := map[string]string{"firstName": fmt.Sprintf("Load%d", i), "birthDate": "1990-01-01"}
+			if st, err := call("PUT", "/v1/me/profile", s.Token, profile, nil); err != nil || st != 200 {
+				prepFail.Add(1)
+				prepWhy.add("profile", st, err)
 				return
 			}
 			tokens[i] = s.Token

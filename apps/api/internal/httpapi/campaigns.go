@@ -196,6 +196,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "phone_required", "กรุณายืนยันเบอร์โทรศัพท์ก่อนรับสิทธิ์")
 		return
 	}
+	if !sess.Profile {
+		writeErr(w, http.StatusForbidden, "profile_required", "กรุณากรอกข้อมูลของคุณก่อนรับสิทธิ์")
+		return
+	}
 	if s.paused.Load() {
 		writeErr(w, http.StatusServiceUnavailable, "claims_paused", claimsPausedText)
 		return

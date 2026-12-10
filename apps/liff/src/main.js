@@ -1,10 +1,16 @@
-// LIFF flow: LINE login -> verify phone (OTP) -> campaign -> queue -> result -> my rights.
+// Flow: sign in with a phone number (OTP) -> your details (once) -> campaign
+// -> queue -> result -> my rights.
 //
-// The browser is never trusted with identity: it sends LINE's ID token to the
-// API, which verifies it with LINE and returns the platform's own session.
+// The verified phone number owns the wallet. Two builds of this page:
+//   - the LINE app (LIFF): LINE's ID token is sent with the sign-in, so the
+//     LINE account is linked to the wallet; the session is a bearer token
+//     kept in this page and works only with that LINE account.
+//   - app.sluxpop.com (VITE_WEB=1): no LINE at all (the LIFF SDK is not even
+//     loaded); the session is a cookie the page cannot read.
+// The browser is never trusted with identity: the API checks the OTP and
+// LINE's ID token itself.
 // Every screen is built with DOM nodes and textContent (no innerHTML), so
 // campaign text can never inject markup.
-import liff from '@line/liff';
 import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
@@ -13,12 +19,20 @@ import noImage from './no-image.svg';
 import { icon, ICON_NAMES } from './icons.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
-const LIFF_ID = import.meta.env.VITE_LIFF_ID;
+const WEB = import.meta.env.VITE_WEB === '1';
+const LIFF_ID = WEB ? '' : import.meta.env.VITE_LIFF_ID;
+let liff = null; // the LIFF SDK, loaded in the LINE app only
+const inLine = () => !!(LIFF_ID && liff?.isInClient());
 const app = document.getElementById('app');
+const TOKEN = 'sid'; // the session token, in the LINE app
 
 const state = {
-  token: null,
-  user: null, // { name, picture, phoneVerified, province, offers }
+  token: null, // LINE app only; on the web the cookie is the session
+  user: null, // { name, picture, phoneVerified, province, offers, needProfile, line }; null = not signed in
+  config: {}, // { turnstileSiteKey, termsUrl, privacyUrl, minAge }
+  loginId: '', // names this sign-in before there is a session (X-Login)
+  idToken: '', // LINE's ID token, sent with the sign-in in the LINE app
+  consented: false, // this LINE account accepted the terms already: no box
   campaignId: null, // the campaign on screen
   linkCampaign: null, // the campaign the LINE link opened (?c=)
   fromHome: false, // campaign opened from the Homepage
@@ -177,6 +191,7 @@ class ApiError extends Error {
 async function api(path, { method = 'GET', body, retry = true } = {}) {
   const headers = { 'X-Lang': lang() };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (!state.user && state.loginId) headers['X-Login'] = state.loginId;
   if (body) headers['Content-Type'] = 'application/json';
   let res;
   try {
@@ -185,18 +200,34 @@ async function api(path, { method = 'GET', body, retry = true } = {}) {
     throw new ApiError(0, { error: 'network', message: 'เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' });
   }
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && retry && path !== '/auth/line') {
-    await login(); // session expired: sign in again once, then retry
-    return api(path, { method, body, retry: false });
+  if (res.status === 401 && retry && !path.startsWith('/auth/')) {
+    // Session ended: in the LINE app it may go on (another token); else sign in again.
+    state.user = null;
+    if (await login()) return api(path, { method, body, retry: false });
+    return new Promise(() => {}); // the sign-in page is showing
   }
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
 
 function setSession(s) {
-  state.token = s.token;
+  if (s.token) {
+    state.token = s.token;
+    localStorage.setItem(TOKEN, s.token);
+  }
   state.user = s.user;
-  if (s.turnstileSiteKey !== undefined) state.turnstileSiteKey = s.turnstileSiteKey;
+}
+
+function endSession() {
+  state.token = null;
+  state.user = null;
+  localStorage.removeItem(TOKEN);
+  newLoginId();
+}
+
+function newLoginId() {
+  state.loginId = crypto.randomUUID().replaceAll('-', '');
+  sessionStorage.setItem('login', state.loginId);
 }
 
 function devIdToken() {
@@ -208,7 +239,17 @@ function devIdToken() {
   return `dev:${id}`;
 }
 
+// login: true = signed in; false = the sign-in page is showing.
 async function login() {
+  if (WEB) {
+    try {
+      state.user = await api('/me', { retry: false });
+      return true;
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      return signIn();
+    }
+  }
   let idToken;
   if (LIFF_ID) {
     idToken = liff.getIDToken();
@@ -219,8 +260,11 @@ async function login() {
   } else {
     idToken = devIdToken();
   }
+  state.idToken = idToken;
+  state.token ??= localStorage.getItem(TOKEN);
+  let r;
   try {
-    setSession(await api('/auth/line', { method: 'POST', body: { idToken }, retry: false }));
+    r = await api('/auth/line', { method: 'POST', body: { idToken, friend: await friendship() }, retry: false });
   } catch (e) {
     // An old ID token outside LINE: sign in again to get a fresh one.
     if (e.code === 'invalid_id_token' && LIFF_ID && !liff.isInClient()) {
@@ -230,6 +274,39 @@ async function login() {
     }
     throw e;
   }
+  if (r.needLogin) {
+    state.consented = !!r.consented;
+    endSession();
+    return signIn();
+  }
+  setSession(r);
+  return true;
+}
+
+// Whether the LINE account is a friend of our Official Account (for
+// messages later); null when LINE can't say.
+async function friendship() {
+  if (!LIFF_ID) return null;
+  try {
+    return (await liff.getFriendship()).friendFlag;
+  } catch {
+    return null;
+  }
+}
+
+function signIn() {
+  state.user = null;
+  phoneView();
+  return false;
+}
+
+// Signed in: count the visit and show the page.
+function started() {
+  newLoginId(); // the next sign-in gets its own
+  api('/app/open', { method: 'POST' })
+    .then((r) => setNear(r.near))
+    .catch(() => {});
+  route();
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +466,19 @@ function settingsMenu() {
         type: 'button',
         onclick: () => {
           close();
+          profileView(true);
+        },
+      },
+      h('span', { class: 'muted' }, t('ข้อมูลของฉัน')),
+      h('span', { class: 'value' }, `${t('ชื่อและวันเกิด')} ›`),
+    ),
+    h(
+      'button',
+      {
+        class: 'menu-row',
+        type: 'button',
+        onclick: () => {
+          close();
           provinceSheet();
         },
       },
@@ -434,6 +524,7 @@ function confirmLogout() {
   sheet((close) => [
     h('h2', null, t('ออกจากระบบ?')),
     h('p', { class: 'muted' }, t('ต้องยืนยันเบอร์โทรศัพท์ด้วยรหัส OTP อีกครั้งจึงจะใช้งานต่อได้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ')),
+    h('p', { class: 'small muted' }, t('คูปองเป็นของแต่ละเบอร์ ถ้าจะใช้เบอร์อื่น ให้ออกจากระบบแล้วเข้าด้วยเบอร์นั้น')),
     h('button', { class: 'btn', type: 'button', onclick: close }, t('ยกเลิก')),
     h(
       'button',
@@ -442,7 +533,7 @@ function confirmLogout() {
         type: 'button',
         onclick: () => {
           close();
-          phoneView('', true);
+          logout();
         },
       },
       t('ออกจากระบบ'),
@@ -494,10 +585,24 @@ function errorView(e) {
   );
 }
 
-// change = a verified person verifying again (logged out from the gear menu),
-// with this number or another one.
-function phoneView(prefill = '', change = false) {
-  state.again = () => phoneView(input.value, change);
+// A link next to the consent box, when the console has one.
+function docLink(url, label) {
+  const u = safeLink(url);
+  return u ? h('a', { href: u, target: '_blank', rel: 'noopener' }, label) : null;
+}
+
+const safeLink = (url) => {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+};
+
+// Sign in: the number, the consent boxes and (on the web) "remember this device".
+function phoneView(prefill = '', said = {}) {
+  state.again = () => phoneView(input.value, { error: err.textContent });
   const input = h('input', {
     type: 'tel',
     inputmode: 'numeric',
@@ -507,57 +612,62 @@ function phoneView(prefill = '', change = false) {
     value: prefill,
     required: true,
   });
-  const consent = h('input', { type: 'checkbox' });
-  const err = h('p', { class: 'err' });
+  const terms = h('input', { type: 'checkbox', checked: !!said.terms });
+  const offers = h('input', { type: 'checkbox', checked: !!said.offers });
+  const remember = h('input', { type: 'checkbox', checked: said.remember ?? true });
+  const err = h('p', { class: 'err' }, said.error || '');
   const btn = h('button', { class: 'btn', type: 'submit' }, t('ขอรหัส OTP'));
+  const askTerms = !state.consented;
 
   async function submit(e) {
     e.preventDefault();
     err.textContent = '';
-    if (!consent.checked) {
-      err.textContent = t('กรุณายอมรับเงื่อนไขการใช้เบอร์โทรศัพท์ก่อน');
+    if (askTerms && !terms.checked) {
+      err.textContent = t('กรุณายอมรับข้อกำหนดการใช้งานและนโยบายความเป็นส่วนตัว');
       return;
     }
+    const choice = { terms: askTerms && terms.checked, offers: offers.checked, remember: WEB && remember.checked };
     busy(btn, true, t('กำลังส่งรหัส…'));
     try {
-      const r = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: input.value, consent: true } }));
-      otpView(input.value, r, change);
+      const r = await withHuman(() => api('/auth/otp', { method: 'POST', body: { phone: input.value, terms: choice.terms, offers: choice.offers } }));
+      otpView(input.value, r, choice);
     } catch (x) {
       busy(btn, false);
-      // Logged out, back in with the number already verified: nothing to do.
-      if (change && x.code === 'same_phone') return homeView();
       if (x.code === 'otp_cooldown') {
         // A code was sent less than a minute ago: go enter it.
-        return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 }, change);
+        return otpView(input.value, { resendIn: x.extra?.retryAfter ?? 60 }, choice);
       }
       err.textContent = x.message;
     }
   }
 
-  const intro = change
-    ? h(
-        'div',
-        null,
-        h('h1', null, t('เข้าสู่ระบบด้วยเบอร์โทรศัพท์')),
-        h('p', { class: 'muted' }, t('เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)')),
-      )
-    : h('div', null, h('h1', null, t('ยืนยันเบอร์โทรศัพท์')), h('p', { class: 'muted' }, t('ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกคูปอง และป้องกันการรับสิทธิ์ซ้ำ')));
+  const links = [docLink(state.config.termsUrl, t('อ่านข้อกำหนดการใช้งาน')), docLink(state.config.privacyUrl, t('อ่านนโยบายความเป็นส่วนตัว'))].filter(Boolean);
   render(
-    topbar(change ? { label: t('‹ หน้าแรก'), fn: homeView } : null),
+    topbar(),
     h(
       'div',
       { class: 'card stack' },
-      intro,
+      h(
+        'div',
+        null,
+        h('h1', null, t('เข้าสู่ระบบด้วยเบอร์โทรศัพท์')),
+        h('p', { class: 'muted' }, t('เราจะส่งรหัส OTP ไปที่เบอร์นี้ คูปองของคุณผูกกับเบอร์ ใช้ได้ทั้งใน LINE และบนเว็บ')),
+      ),
       h(
         'form',
         { class: 'stack', onsubmit: submit, novalidate: true },
         h('label', { class: 'field' }, t('เบอร์มือถือ'), input),
-        h(
-          'label',
-          { class: 'check' },
-          consent,
-          h('span', null, t('ยินยอมให้เก็บและใช้เบอร์โทรศัพท์เพื่อยืนยันตัวตนและป้องกันการรับสิทธิ์ซ้ำ ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล')),
-        ),
+        askTerms ? h('label', { class: 'check' }, terms, h('span', null, t('ฉันยอมรับข้อกำหนดการใช้งานและนโยบายความเป็นส่วนตัว'))) : null,
+        askTerms && links.length ? h('p', { class: 'small doc-links' }, ...links.flatMap((l, i) => (i ? [' · ', l] : [l]))) : null,
+        h('label', { class: 'check' }, offers, h('span', null, t('ยินยอมรับข่าวสารและโปรโมชัน (ไม่บังคับ)'))),
+        WEB
+          ? h(
+              'label',
+              { class: 'check' },
+              remember,
+              h('span', null, t('จดจำเครื่องนี้'), h('span', { class: 'small muted block' }, t('ไม่ต้องติ๊ก ถ้าใช้เครื่องร่วมกับผู้อื่น'))),
+            )
+          : null,
         err,
         btn,
       ),
@@ -566,7 +676,7 @@ function phoneView(prefill = '', change = false) {
   input.focus();
 }
 
-function otpView(phoneInput, r, change = false) {
+function otpView(phoneInput, r, choice) {
   const input = h('input', {
     type: 'text',
     class: 'code',
@@ -584,7 +694,7 @@ function otpView(phoneInput, r, change = false) {
   const resend = h('button', { class: 'link', type: 'button', disabled: true });
 
   let left = r.resendIn ?? 60;
-  state.again = () => otpView(phoneInput, { ...r, resendIn: left }, change);
+  state.again = () => otpView(phoneInput, { ...r, resendIn: left }, choice);
   const tick = () => {
     if (left > 0) {
       resend.disabled = true;
@@ -600,7 +710,7 @@ function otpView(phoneInput, r, change = false) {
     resend.disabled = true;
     err.textContent = '';
     try {
-      const r2 = await withHuman(() => api('/phone/otp', { method: 'POST', body: { phone: phoneInput, consent: true } }));
+      const r2 = await withHuman(() => api('/auth/otp', { method: 'POST', body: { phone: phoneInput, terms: choice.terms, offers: choice.offers } }));
       sentTo.textContent = sentText(r2, true);
       input.value = '';
       left = r2.resendIn;
@@ -618,10 +728,17 @@ function otpView(phoneInput, r, change = false) {
     err.textContent = '';
     busy(btn, true, t('กำลังตรวจสอบ…'));
     try {
-      setSession(await api('/phone/verify', { method: 'POST', body: { code } }));
-      change ? homeView() : route();
+      const body = { code, remember: choice.remember };
+      if (!WEB) Object.assign(body, { idToken: state.idToken, friend: await friendship() });
+      setSession(await api('/auth/verify', { method: 'POST', body }));
+      started();
     } catch (x) {
       busy(btn, false);
+      if (x.code === 'consent_required') {
+        // This number's wallet has not accepted the terms yet: ask.
+        state.consented = false;
+        return phoneView(phoneInput, { ...choice, error: x.message });
+      }
       err.textContent =
         x.code === 'otp_wrong' && x.extra?.triesLeft != null
           ? `${x.message} (${t('เหลือ {n} ครั้ง', { n: x.extra.triesLeft })})`
@@ -631,7 +748,7 @@ function otpView(phoneInput, r, change = false) {
   }
 
   render(
-    topbar({ label: t('เปลี่ยนเบอร์'), fn: () => phoneView(phoneInput, change) }),
+    topbar({ label: t('เปลี่ยนเบอร์'), fn: () => phoneView(phoneInput, choice) }),
     h(
       'form',
       { class: 'card stack', onsubmit: submit, novalidate: true },
@@ -645,6 +762,86 @@ function otpView(phoneInput, r, change = false) {
   tick();
   every(1000, tick);
   input.focus();
+}
+
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Your details: asked once after the first OTP; edit = from the settings.
+async function profileView(edit = false) {
+  let me = state.user;
+  if (edit) {
+    render(topbar(), spinner());
+    try {
+      me = await api('/me');
+    } catch (e) {
+      return errorView(e);
+    }
+  }
+  const first = h('input', { type: 'text', autocomplete: 'given-name', maxLength: 60, value: me.firstName || '', required: true });
+  const last = h('input', { type: 'text', autocomplete: 'family-name', maxLength: 60, value: me.lastName || '' });
+  const birth = h('input', { type: 'date', autocomplete: 'bday', max: todayISO(), min: '1900-01-01', value: me.birthDate || '', required: true });
+  const locked = edit && me.birthDate && !me.birthEdit;
+  birth.disabled = !!locked;
+  const err = h('p', { class: 'err' });
+  const btn = h('button', { class: 'btn', type: 'submit' }, t('บันทึก'));
+  state.again = () => profileView(edit);
+
+  async function submit(e) {
+    e.preventDefault();
+    err.textContent = '';
+    if (!first.value.trim() || !birth.value) {
+      err.textContent = t('กรุณากรอกชื่อและวันเกิด');
+      return;
+    }
+    busy(btn, true, t('กำลังบันทึก…'));
+    try {
+      const u = await api('/me/profile', { method: 'PUT', body: { firstName: first.value, lastName: last.value, birthDate: birth.value } });
+      Object.assign(state.user, { needProfile: false, name: state.user.line && state.user.name ? state.user.name : u.firstName });
+      edit ? homeView() : route();
+    } catch (x) {
+      busy(btn, false);
+      err.textContent = x.code === 'too_young' ? t('ต้องมีอายุ {n} ปีขึ้นไปจึงจะใช้งานได้', { n: x.extra?.minAge }) : x.message;
+    }
+  }
+
+  render(
+    topbar(edit ? { label: t('‹ หน้าแรก'), fn: homeView } : null),
+    h(
+      'form',
+      { class: 'card stack', onsubmit: submit, novalidate: true },
+      h(
+        'div',
+        null,
+        h('h1', null, t('ข้อมูลของคุณ')),
+        h('p', { class: 'muted' }, t('ใช้ยืนยันตัวตนเวลาติดต่อเจ้าหน้าที่ และรับสิทธิพิเศษวันเกิด')),
+      ),
+      h('label', { class: 'field' }, t('ชื่อ'), first),
+      h('label', { class: 'field' }, t('นามสกุล (ไม่บังคับ)'), last),
+      h('label', { class: 'field' }, t('วันเกิด'), birth),
+      locked
+        ? h('p', { class: 'small muted' }, t('แก้วันเกิดได้ครั้งเดียว หากต้องการแก้อีก กรุณาติดต่อเจ้าหน้าที่'))
+        : edit && me.birthDate
+          ? h('p', { class: 'small muted' }, t('แก้วันเกิดได้อีก 1 ครั้ง'))
+          : null,
+      err,
+      btn,
+      edit ? null : h('div', { class: 'center' }, h('button', { class: 'link', type: 'button', onclick: logout }, t('ใช้เบอร์อื่น'))),
+    ),
+  );
+  first.focus();
+}
+
+async function logout() {
+  try {
+    await api('/auth/logout', { method: 'POST', retry: false });
+  } catch {
+    // Ended already, or offline: either way this device forgets it.
+  }
+  endSession();
+  phoneView();
 }
 
 // Nothing for a coupon that works everywhere.
@@ -765,7 +962,8 @@ async function campaignView() {
         resultView(c, st);
       }
     } catch (x) {
-      if (x.code === 'phone_required') return phoneView();
+      if (x.code === 'phone_required') return signIn();
+      if (x.code === 'profile_required') return profileView();
       busy(btn, false);
       err.textContent = x.message;
     }
@@ -877,7 +1075,7 @@ function claimedFromSearch(c, st) {
 
 function resultView(c, st) {
   const granted = st.status === 'granted';
-  const close = LIFF_ID && liff.isInClient()
+  const close = inLine()
     ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, t('ปิดหน้านี้'))
     : null;
   const ask =
@@ -1196,7 +1394,7 @@ const useLabel = (it) =>
 // external: true (LINE 15.20+), else the page in the browser.
 function openUse(it) {
   if (it.code) copyText(it.code);
-  if (LIFF_ID && liff.isInClient()) liff.openWindow({ url: it.useUrl, external: it.useMode === 'app' });
+  if (inLine()) liff.openWindow({ url: it.useUrl, external: it.useMode === 'app' });
   else window.open(it.useUrl, '_blank', 'noopener');
 }
 
@@ -2347,7 +2545,8 @@ function searchView() {
 }
 
 function route() {
-  if (!state.user.phoneVerified) return phoneView();
+  if (!state.user) return phoneView();
+  if (state.user.needProfile) return profileView();
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;
@@ -2363,6 +2562,7 @@ async function boot() {
   const texts = loadTexts(); // while signing in
   try {
     if (LIFF_ID) {
+      liff = (await import('@line/liff')).default;
       await liff.init({ liffId: LIFF_ID });
       if (!liff.isLoggedIn()) {
         liff.login({ redirectUri: location.href });
@@ -2373,15 +2573,13 @@ async function boot() {
     state.campaignId = link.get('c');
     state.start = { near: link.has('near'), series: link.get('s') };
     state.linkCampaign = state.campaignId;
-    await login();
+    state.loginId = sessionStorage.getItem('login') || '';
+    if (!state.loginId) newLoginId();
+    state.config = await api('/auth/config', { retry: false }).catch(() => ({}));
     await texts;
-    // Counted per hour, for the dashboard.
-    api('/app/open', { method: 'POST' })
-      .then((r) => setNear(r.near))
-      .catch(() => {});
     // Bot check: solved in the background while the person reads the page.
-    startHuman(state.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
-    route();
+    startHuman(state.config.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
+    if (await login()) started();
   } catch (e) {
     errorView(e);
   }

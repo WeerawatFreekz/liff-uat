@@ -1,14 +1,10 @@
-// Package auth verifies LINE ID tokens and issues the platform's own
-// short-lived session tokens. The browser's claimed LINE userId is never
-// trusted: identity always comes from an ID token signed by LINE, checked
-// here against LINE's published keys (see idtoken.go).
+// Package auth verifies LINE ID tokens. The browser's claimed LINE userId is
+// never trusted: identity always comes from an ID token signed by LINE,
+// checked here against LINE's published keys (see idtoken.go).
 package auth
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -109,49 +105,14 @@ func (v *LineVerifier) verifyRemote(ctx context.Context, idToken string) (LineId
 
 // Sessions ---------------------------------------------------------------------
 
-type Sessions struct {
-	Secret []byte
-	TTL    time.Duration
-}
-
-// Session is what a valid token proves. PhoneVerified rides in the token so
-// the busy claim endpoint needs no database read; a new token is issued
-// right after the phone is verified.
+// Session is what a valid sign-in proves. Sessions are kept in Redis by the
+// API (httpapi/sessions.go), so they can be ended at once. A session exists
+// only after the phone number was verified with an OTP.
 type Session struct {
-	UserID        string `json:"u"`
-	PhoneVerified bool   `json:"p,omitempty"`
-	Exp           int64  `json:"e"`
-}
-
-// Issue returns "<payload>.<signature>", both base64url.
-func (s *Sessions) Issue(userID string, phoneVerified bool) (string, time.Time) {
-	exp := time.Now().Add(s.TTL)
-	payload, _ := json.Marshal(Session{UserID: userID, PhoneVerified: phoneVerified, Exp: exp.Unix()})
-	p := base64.RawURLEncoding.EncodeToString(payload)
-	return p + "." + s.sign(p), exp
-}
-
-func (s *Sessions) Parse(token string) (Session, error) {
-	p, sig, ok := strings.Cut(token, ".")
-	if !ok || !hmac.Equal([]byte(sig), []byte(s.sign(p))) {
-		return Session{}, ErrInvalidToken
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(p)
-	if err != nil {
-		return Session{}, ErrInvalidToken
-	}
-	var c Session
-	if err := json.Unmarshal(raw, &c); err != nil || c.UserID == "" {
-		return Session{}, ErrInvalidToken
-	}
-	if time.Now().Unix() > c.Exp {
-		return Session{}, ErrInvalidToken
-	}
-	return c, nil
-}
-
-func (s *Sessions) sign(payload string) string {
-	m := hmac.New(sha256.New, s.Secret)
-	m.Write([]byte(payload))
-	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+	ID            string // the token's hash: its key in Redis
+	UserID        string // the wallet
+	Line          string // the LINE account it was opened from; "" = on the web
+	Web           bool   // app.sluxpop.com (cookie), not the LINE app
+	Profile       bool   // name and birth date given
+	PhoneVerified bool   // always true; kept for the claim check
 }

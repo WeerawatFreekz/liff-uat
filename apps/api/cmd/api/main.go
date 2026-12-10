@@ -165,7 +165,6 @@ func run(log *slog.Logger) error {
 				log.Warn("LINE keys unavailable; verifying ID token with LINE's endpoint", "err", err)
 			},
 		},
-		Sessions:     &auth.Sessions{Secret: cfg.SessionSecret, TTL: 12 * time.Hour},
 		Phone:        crypto,
 		OTP:          otp,
 		Queue:        &queue.Queue{R: rdb},

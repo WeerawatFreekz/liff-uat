@@ -342,7 +342,7 @@ export interface SetupLink {
   expiresAt: string;
 }
 
-/** A customer of the LINE app, as the customer-care page shows them. */
+/** A customer (a phone number's wallet; in LINE and/or on the web), as the customer-care page shows them. */
 export interface Customer {
   id: string;
   name: string;
@@ -375,11 +375,34 @@ export interface CustomerDetail extends Customer {
   consentAt: string | null;
   offersAt: string | null;
   province: string;
-  otp: { cooldownLeft: number; sentToday: number; dailyLimit: number; changesToday: number; changeLimit: number; pending: string; locked: boolean };
+  firstName: string;
+  lastName: string;
+  birthDate: string; // YYYY-MM-DD
+  profileAt: string | null;
+  lineFriend: boolean | null; // friend of the Official Account, when LINE last said; null = not known
+  lastLoginAt: string | null;
+  sessions: number; // signed in on this many devices now
+  otp: { cooldownLeft: number; sentToday: number; dailyLimit: number; changesToday: number; changeLimit: number; locked: boolean };
   claims: CustomerClaim[];
   actions: { action: string; actor: string; detail: Record<string, unknown>; createdAt: string }[];
 }
 export type CareAction = 'phone-reset' | 'block' | 'unblock' | 'delete';
+
+/** How long a customer's sign-in lasts, and the consent links (owners). */
+export interface LoginSettings {
+  webIdleMinutes: number;
+  webMaxDays: number;
+  webShortMinutes: number;
+  lineMaxDays: number;
+  minAge: number; // 0 = no limit
+  termsUrl: string;
+  privacyUrl: string;
+}
+export interface LoginSettingsView extends LoginSettings {
+  updatedBy: string;
+  updatedAt: string;
+  sms: { day: string; sent: number }[]; // the last 14 days, newest first
+}
 
 export interface Me {
   email: string;
@@ -643,6 +666,9 @@ export const api = {
   customer: (id: string) => call<CustomerDetail>('GET', `/customers/${id}`),
   customerPhone: (id: string) => call<{ phone: string }>('GET', `/customers/${id}/phone`),
   customerOTPUnlock: (id: string) => call<CustomerDetail>('POST', `/customers/${id}/otp-unlock`, {}),
+  customerLogout: (id: string) => call<CustomerDetail>('POST', `/customers/${id}/logout`, {}),
+  loginSettings: () => call<LoginSettingsView>('GET', '/login'),
+  saveLoginSettings: (s: LoginSettings) => call<LoginSettingsView>('PUT', '/login', s),
   customerAction: (id: string, action: CareAction, code: string, reason: string) =>
     action === 'block' || action === 'unblock'
       ? call<CustomerDetail>('POST', `/customers/${id}/block`, { blocked: action === 'block', code, reason })

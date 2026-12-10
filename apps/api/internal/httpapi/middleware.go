@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -21,22 +20,35 @@ func sessionFrom(r *http.Request) (auth.Session, bool) {
 	return s, ok
 }
 
-func (s *Server) parseBearer(r *http.Request) (auth.Session, bool) {
-	h := r.Header.Get("Authorization")
-	token, ok := strings.CutPrefix(h, "Bearer ")
-	if !ok {
-		return auth.Session{}, false
+// userSession finds the request's session. ok=false with failed=true: Redis
+// could not be asked (the reply is written); otherwise there is none.
+func (s *Server) userSession(w http.ResponseWriter, r *http.Request) (sess auth.Session, ok, failed bool) {
+	token, cookie := sessionToken(r)
+	if token == "" {
+		return sess, false, false
 	}
-	sess, err := s.Sessions.Parse(token)
+	if cookie && r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		writeErr(w, http.StatusForbidden, "bad_origin", "ข้อมูลไม่ถูกต้อง")
+		return sess, false, true
+	}
+	sess, err := s.loadSession(r.Context(), token)
+	if errors.Is(err, errNoSession) {
+		return sess, false, false
+	}
 	if err != nil {
-		return sess, false
+		s.Log.Error("load session", "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
+		return sess, false, true
 	}
-	return sess, !s.sessionCut(r.Context(), sess)
+	return sess, true, false
 }
 
 func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		sess, ok := s.parseBearer(r)
+		sess, ok, failed := s.userSession(w, r)
+		if failed {
+			return
+		}
 		if !ok {
 			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบใหม่")
 			return
@@ -47,7 +59,11 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) optionalUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if sess, ok := s.parseBearer(r); ok {
+		sess, ok, failed := s.userSession(w, r)
+		if failed {
+			return
+		}
+		if ok {
 			r = r.WithContext(context.WithValue(r.Context(), sessionKey, sess))
 		}
 		next(w, r)

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite --mode web",
     "build": "vite build",
     "preview": "vite preview",
     "check:i18n": "node check-i18n.mjs"

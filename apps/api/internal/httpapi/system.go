@@ -272,6 +272,9 @@ func queuePart(name string, n int64, wait time.Duration) systemPart {
 // How sending OTPs went: one hash, so the page needs no test SMS.
 const smsHealthKey = "health:sms"
 
+// smsDayKey counts the messages sent on a day (Thai time), for the cost.
+func smsDayKey(t time.Time) string { return "sms:day:" + t.In(ict).Format("2006-01-02") }
+
 // smsResult remembers whether the provider took a message. A number that asks
 // too often is that number's doing, not the provider's.
 func (s *Server) smsResult(ctx context.Context, err error) {
@@ -282,6 +285,9 @@ func (s *Server) smsResult(ctx context.Context, err error) {
 	pipe := s.Redis.Pipeline()
 	if err == nil {
 		pipe.HSet(ctx, smsHealthKey, "ok", time.Now().Unix(), "fails", 0)
+		day := smsDayKey(time.Now())
+		pipe.Incr(ctx, day)
+		pipe.Expire(ctx, day, 40*24*time.Hour)
 	} else {
 		pipe.HIncrBy(ctx, smsHealthKey, "fails", 1)
 	}
@@ -307,7 +313,11 @@ func (s *Server) checkSMS(ctx context.Context) systemPart {
 	if n, _ := strconv.ParseInt(v["ok"], 10, 64); n > 0 {
 		last = time.Unix(n, 0)
 	}
-	return smsPart(name, fails, last, time.Now())
+	p := smsPart(name, fails, last, time.Now())
+	if n, err := s.Redis.Get(ctx, smsDayKey(time.Now())).Int(); err == nil && n > 0 {
+		p.Text += fmt.Sprintf(" · วันนี้ส่ง %d ข้อความ", n)
+	}
+	return p
 }
 
 func smsPart(name string, fails int, last, now time.Time) systemPart {

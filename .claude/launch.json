@@ -13,6 +13,17 @@
       "port": 5173
     },
     {
+      "name": "web-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "apps/liff",
+        "run",
+        "dev:web"
+      ],
+      "port": 5175
+    },
+    {
       "name": "admin-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

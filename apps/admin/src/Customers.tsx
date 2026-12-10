@@ -1,5 +1,5 @@
-// Customer care: find a customer of the LINE app by phone, LINE user ID or
-// name, see their coupons, and help them. Changes ask for the admin's own
+// Customer care: find a customer (a phone number's wallet, in LINE and/or on
+// the web) by phone, LINE user ID or name, see their coupons, and help them. Changes ask for the admin's own
 // 6-digit code and a reason, both kept in the history (customers.go).
 import { useState, type FormEvent } from 'react';
 import { api, type CareAction, type Customer, type CustomerClaim, type CustomerDetail, type RedeemEvent } from './api';
@@ -14,7 +14,7 @@ const fmt = (iso: string) =>
 const ACTIONS: Record<CareAction, { title: string; text: string; danger?: boolean }> = {
   'phone-reset': {
     title: 'ให้ยืนยันเบอร์ใหม่',
-    text: 'ลบเบอร์ที่ยืนยันไว้ ลูกค้าออกจากระบบทุกเครื่อง และต้องขอ OTP ยืนยันเบอร์ใหม่ก่อนรับคูปอง คูปองที่รับไว้แล้วยังอยู่ ใช้เมื่อลูกค้าเปลี่ยนเบอร์หรือเบอร์เดิมไม่ใช่ของเขาแล้ว',
+    text: 'ลบเบอร์ที่ยืนยันไว้ ลูกค้าออกจากระบบทุกเครื่อง ใช้เมื่อลูกค้าเปลี่ยนเบอร์หรือเบอร์เดิมไม่ใช่ของเขาแล้ว ถ้ากระเป๋านี้ผูกกับ LINE เมื่อลูกค้ายืนยันเบอร์ใหม่ใน LINE คูปองเดิมจะย้ายไปอยู่กับเบอร์ใหม่ ถ้าใช้บนเว็บอย่างเดียว (ไม่ได้ผูก LINE) ลูกค้าจะเข้ากระเป๋านี้ไม่ได้อีก',
   },
   block: {
     title: 'ระงับบัญชี',
@@ -33,6 +33,8 @@ const HISTORY: Record<string, string> = {
   customer_view: 'เปิดดูข้อมูล',
   customer_phone_view: 'ดูเบอร์เต็ม',
   customer_otp_unlock: 'ปลดล็อก OTP',
+  customer_logout: 'ออกจากระบบทุกเครื่อง',
+  customer_line_moved: 'ผูก LINE กับเบอร์นี้ (ย้ายมาจากกระเป๋าอื่น)',
   customer_phone_reset: 'ให้ยืนยันเบอร์ใหม่',
   customer_block: 'ระงับบัญชี',
   customer_unblock: 'ปลดระงับ',
@@ -237,6 +239,7 @@ function Detail({
   const [filter, setFilter] = useState<'all' | 'used' | 'ready'>('all');
   const st = status(c);
   const deleted = !!c.deletedAt;
+  const fullName = [c.firstName, c.lastName].filter(Boolean).join(' ');
   const actions: CareAction[] = deleted
     ? []
     : [c.phoneVerifiedAt ? 'phone-reset' : null, c.blockedAt ? 'unblock' : 'block', owner ? 'delete' : null].filter(
@@ -273,10 +276,11 @@ function Detail({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="row">
               <span className={`pill ${st.pill}`}>{st.label}</span>
-              <span className="title">{c.name || '(ไม่มีชื่อ)'}</span>
+              <span className="title">{c.name || fullName || '(ไม่มีชื่อ)'}</span>
             </div>
             <p className="muted small" style={{ overflowWrap: 'anywhere' }}>
-              LINE user ID: {c.lineId || '–'}
+              LINE user ID: {c.lineId || 'ไม่ได้ผูก (ใช้บนเว็บ)'}
+              {c.lineId && c.lineFriend !== null && ` · ${c.lineFriend ? 'เป็นเพื่อนกับ LINE OA' : 'ยังไม่เป็นเพื่อนกับ LINE OA'}`}
             </p>
           </div>
         </div>
@@ -303,8 +307,18 @@ function Detail({
             </dd>
           </div>
           <div>
-            <dt className="muted">เริ่มใช้แอป</dt>
-            <dd>{fmt(c.createdAt)}</dd>
+            <dt className="muted">ชื่อ-นามสกุล / วันเกิด</dt>
+            <dd>
+              {fullName || '–'} /{' '}
+              {c.birthDate ? new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(c.birthDate)) : '–'}
+              {!c.profileAt && !deleted && <span className="muted"> (ยังไม่กรอก)</span>}
+            </dd>
+          </div>
+          <div>
+            <dt className="muted">เริ่มใช้แอป / เข้าสู่ระบบล่าสุด</dt>
+            <dd>
+              {fmt(c.createdAt)} / {c.lastLoginAt ? fmt(c.lastLoginAt) : '–'}
+            </dd>
           </div>
           <div>
             <dt className="muted">จังหวัด</dt>
@@ -315,7 +329,7 @@ function Detail({
             <dd>
               เก็บเบอร์ (PDPA): {c.consentAt ? fmt(c.consentAt) : 'ยังไม่ให้'}
               <br />
-              รับข่าวสารทาง LINE: {c.offersAt ? fmt(c.offersAt) : 'ไม่รับ'}
+              รับข่าวสารและโปรโมชัน: {c.offersAt ? fmt(c.offersAt) : 'ไม่รับ'}
             </dd>
           </div>
           {c.blockedAt && (
@@ -357,17 +371,41 @@ function Detail({
 
       {!deleted && (
         <section className="card form">
+          <h2>การเข้าสู่ระบบ</h2>
+          <p className="small">{c.sessions ? `เข้าสู่ระบบอยู่ ${c.sessions} เครื่อง` : 'ไม่ได้เข้าสู่ระบบอยู่ที่เครื่องไหน'}</p>
+          <div className="row">
+            <button
+              className="btn ghost small"
+              disabled={!c.sessions}
+              onClick={async () => {
+                if (!window.confirm('ให้ลูกค้าออกจากระบบทุกเครื่อง? ลูกค้าต้องขอ OTP เข้าสู่ระบบใหม่ คูปองยังอยู่ครบ')) return;
+                try {
+                  set(await api.customerLogout(c.id));
+                  notify('ลูกค้าออกจากระบบทุกเครื่องแล้ว');
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+            >
+              ออกจากระบบทุกเครื่อง
+            </button>
+          </div>
+          <p className="muted small">ใช้เมื่อลูกค้าทำมือถือหาย หรือลืมออกจากระบบบนเครื่องที่ใช้ร่วมกับผู้อื่น</p>
+        </section>
+      )}
+
+      {!deleted && (
+        <section className="card form">
           <h2>OTP วันนี้</h2>
           <p className="small">
-            ขอรหัสแล้ว {c.otp.sentToday}/{c.otp.dailyLimit} ครั้ง, เปลี่ยนเบอร์ {c.otp.changesToday}/{c.otp.changeLimit} ครั้ง
+            ขอรหัสแล้ว {c.otp.sentToday}/{c.otp.dailyLimit} ครั้ง, LINE ย้ายไปเบอร์อื่น {c.otp.changesToday}/{c.otp.changeLimit} ครั้ง
             {c.otp.cooldownLeft > 0 && `, ขอรหัสใหม่ได้ในอีก ${c.otp.cooldownLeft} วินาที`}
-            {c.otp.pending && `, มีรหัสที่ส่งไป ${c.otp.pending} รอยืนยัน`}
           </p>
           {c.otp.locked && <p className="err small">ลูกค้าขอรหัสหรือเปลี่ยนเบอร์ครบจำนวนของวันนี้แล้ว จะขอใหม่ได้พรุ่งนี้</p>}
           <div className="row">
             <button
               className="btn ghost small"
-              disabled={!c.otp.sentToday && !c.otp.changesToday && !c.otp.cooldownLeft && !c.otp.pending}
+              disabled={!c.otp.sentToday && !c.otp.changesToday && !c.otp.cooldownLeft}
               onClick={async () => {
                 try {
                   set(await api.customerOTPUnlock(c.id));

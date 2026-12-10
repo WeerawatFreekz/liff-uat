@@ -27,12 +27,13 @@ services:
       API_DOMAIN: ${API_DOMAIN}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       LIFF_DOMAIN: ${LIFF_DOMAIN}
+      WEB_DOMAIN: ${WEB_DOMAIN:-app.localhost}
       IMG_SRC: ${IMG_SRC:-https:}            # CSP img-src for campaign pictures; set to IMAGE_PUBLIC_URL once all are uploaded
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [api, admin, liff]
+    depends_on: [api, admin, liff, web]
     networks: [edge]
     deploy:
       resources:
@@ -163,6 +164,22 @@ services:
         APP: liff
         VITE_LIFF_ID: ${VITE_LIFF_ID:-}
     image: platform/liff:latest
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+  # The customers' app on the web (WEB_DOMAIN, app.sluxpop.com): the same
+  # pages as liff, built without LINE; customers sign in with a phone number.
+  web:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+      args:
+        APP: liff
+        VITE_WEB: "1"
+    image: platform/web:latest
     networks: [edge]
     deploy:
       resources:

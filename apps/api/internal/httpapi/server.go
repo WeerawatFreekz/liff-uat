@@ -27,11 +27,10 @@ type Server struct {
 	Redis *redis.Client
 	Log   *slog.Logger
 
-	Line     *auth.LineVerifier
-	Sessions *auth.Sessions
-	Phone    *phone.Crypto
-	OTP      phone.Provider
-	Queue    *queue.Queue
+	Line  *auth.LineVerifier
+	Phone *phone.Crypto
+	OTP   phone.Provider
+	Queue *queue.Queue
 
 	OTPFixedCode string
 	Turnstile    *Turnstile // bot check; nil or no secret = off
@@ -50,6 +49,7 @@ type Server struct {
 	llmFlight flight // one language-model call per search text at a time
 	stats     appStats
 	dash      dashCache
+	rules     rulesCache // login_settings
 
 	paused   atomic.Bool  // no new claims; kept by WatchPause
 	pauseSeq atomic.Int64 // changes made here
@@ -61,14 +61,17 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /v1/ping", s.ping)
 
+	mux.HandleFunc("GET /v1/auth/config", s.authConfig)
 	mux.HandleFunc("POST /v1/auth/line", s.authLine)
+	mux.HandleFunc("POST /v1/auth/otp", s.loginOTP)
+	mux.HandleFunc("POST /v1/auth/verify", s.loginVerify)
+	mux.HandleFunc("POST /v1/auth/logout", s.requireUser(s.logout))
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
+	mux.HandleFunc("PUT /v1/me/profile", s.requireUser(s.saveProfile))
 	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.setProvince))
 	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
 	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
-	mux.HandleFunc("POST /v1/human", s.requireUser(s.human))
-	mux.HandleFunc("POST /v1/phone/otp", s.requireUser(s.requestOTP))
-	mux.HandleFunc("POST /v1/phone/verify", s.requireUser(s.verifyOTP))
+	mux.HandleFunc("POST /v1/human", s.optionalUser(s.human))
 
 	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
 	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
@@ -97,6 +100,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/customers/{id}", s.requireCare(s.adminCustomer))
 	mux.HandleFunc("GET /v1/admin/customers/{id}/phone", s.requireCare(s.adminCustomerPhone))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/otp-unlock", s.requireCare(s.adminCustomerOTPUnlock))
+	mux.HandleFunc("POST /v1/admin/customers/{id}/logout", s.requireCare(s.adminCustomerLogout))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/phone-reset", s.requireCare(s.adminCustomerPhoneReset))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/block", s.requireCare(s.adminCustomerBlock))
 	mux.HandleFunc("POST /v1/admin/customers/{id}/delete", s.requireCare(s.adminCustomerDelete))
@@ -109,6 +113,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/admin/reports/{id}", s.requireCare(s.adminReportDelete))
 	mux.HandleFunc("GET /v1/admin/reports/{id}/sends", s.requireCare(s.adminReportSends))
 	mux.HandleFunc("POST /v1/admin/reports/{id}/test", s.requireCare(s.adminReportTest))
+	mux.HandleFunc("GET /v1/admin/login", s.requireOwner(s.adminLoginSettings))
+	mux.HandleFunc("PUT /v1/admin/login", s.requireOwner(s.adminSaveLogin))
 	mux.HandleFunc("GET /v1/admin/users", s.requireOwner(s.adminUsers))
 	mux.HandleFunc("POST /v1/admin/users", s.requireOwner(s.adminInviteUser))
 	mux.HandleFunc("PATCH /v1/admin/users/{id}", s.requireOwner(s.adminUpdateUser))

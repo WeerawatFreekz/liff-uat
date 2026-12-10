@@ -61,3 +61,20 @@
 		reverse_proxy liff:8080
 	}
 }
+
+# The customers' app on the web: no LINE, so the policy is stricter than
+# LIFF's. The session is a cookie of this host only (__Host-sid), so the API
+# is reached on this same origin.
+{$SITE_SCHEME:}{$WEB_DOMAIN:app.localhost} {
+	import security_headers (self) # "near me"
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data: {$IMG_SRC:https:}; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}

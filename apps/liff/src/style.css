@@ -345,3 +345,12 @@ button.menu-row { cursor: pointer; }
 .see-all { flex: none; font-size: 0.875rem; font-weight: 600; padding: 6px 0 6px 8px; }
 .series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .series-grid .shelf-card { flex: none; }
+
+/* Sign-in: the links next to the consent box, and a hint under a choice. */
+.doc-links a {
+  color: inherit;
+  text-decoration: underline;
+}
+.block {
+  display: block;
+}

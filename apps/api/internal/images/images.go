@@ -44,7 +44,16 @@ type Image struct {
 }
 
 // Process decodes, shrinks and re-encodes a picture.
-func Process(data []byte) (Image, error) {
+func Process(data []byte) (Image, error) { return process(data, MaxSide, "i/") }
+
+// AvatarSide is the longest side of a customer's own picture.
+const AvatarSide = 512
+
+// ProcessAvatar is Process for a customer's picture: smaller, and kept
+// under AvatarPrefix.
+func ProcessAvatar(data []byte) (Image, error) { return process(data, AvatarSide, AvatarPrefix) }
+
+func process(data []byte, side int, prefix string) (Image, error) {
 	if len(data) > MaxBytes {
 		return Image{}, ErrTooLarge
 	}
@@ -70,13 +79,13 @@ func Process(data []byte) (Image, error) {
 
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if w > MaxSide || h > MaxSide {
+	if w > side || h > side {
 		if w >= h {
-			h = max(1, h*MaxSide/w)
-			w = MaxSide
+			h = max(1, h*side/w)
+			w = side
 		} else {
-			w = max(1, w*MaxSide/h)
-			h = MaxSide
+			w = max(1, w*side/h)
+			h = side
 		}
 	}
 	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -97,6 +106,6 @@ func Process(data []byte) (Image, error) {
 	}
 	img.Data = out.Bytes()
 	sum := sha256.Sum256(img.Data)
-	img.Key = "i/" + hex.EncodeToString(sum[:20]) + ext
+	img.Key = prefix + hex.EncodeToString(sum[:20]) + ext
 	return img, nil
 }

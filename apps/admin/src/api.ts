@@ -673,6 +673,8 @@ export const api = {
     action === 'block' || action === 'unblock'
       ? call<CustomerDetail>('POST', `/customers/${id}/block`, { blocked: action === 'block', code, reason })
       : call<CustomerDetail>('POST', `/customers/${id}/${action}`, { code, reason }),
+  customerBirthDate: (id: string, birthDate: string, code: string, reason: string) =>
+    call<CustomerDetail>('POST', `/customers/${id}/birth-date`, { birthDate, code, reason }),
   customerRestore: (id: string, claimId: string, code: string, reason: string) =>
     call<CustomerDetail>('POST', `/customers/${id}/claims/${claimId}/restore`, { code, reason }),
   reports: () => call<{ reports: Report[]; mailReady: boolean }>('GET', '/reports'),

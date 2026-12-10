@@ -40,6 +40,7 @@ const HISTORY: Record<string, string> = {
   customer_unblock: 'ปลดระงับ',
   customer_delete: 'ลบข้อมูลลูกค้า',
   customer_claim_restore: 'คืนคูปองที่ใช้แล้ว',
+  customer_birth_date: 'แก้วันเกิด',
 };
 
 const EVENT_BY: Record<string, string> = {
@@ -235,6 +236,8 @@ function Detail({
   const [doing, setDoing] = useState<CareAction | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
+  // Correcting the birth date: the new date while the form is open.
+  const [birth, setBirth] = useState<string | null>(null);
   const [events, setEvents] = useState<Record<string, RedeemEvent[]>>({});
   const [filter, setFilter] = useState<'all' | 'used' | 'ready'>('all');
   const st = status(c);
@@ -312,8 +315,41 @@ function Detail({
               {fullName || '–'} /{' '}
               {c.birthDate ? new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(c.birthDate)) : '–'}
               {!c.profileAt && !deleted && <span className="muted"> (ยังไม่กรอก)</span>}
+              {c.birthDate && !deleted && birth === null && (
+                <>
+                  {' '}
+                  <button className="btn ghost small" onClick={() => setBirth(c.birthDate ?? '')}>
+                    แก้วันเกิด
+                  </button>
+                </>
+              )}
             </dd>
           </div>
+          {birth !== null && (
+            <div className="subform">
+              <label className="field">
+                วันเกิดที่ถูกต้อง
+                <input
+                  type="date"
+                  value={birth}
+                  max={new Date().toISOString().slice(0, 10)}
+                  min="1900-01-01"
+                  onChange={(e) => setBirth(e.target.value)}
+                />
+              </label>
+              <p className="muted small">ลูกค้าแก้วันเกิดเองไม่ได้ แก้ที่นี่เมื่อลูกค้าแจ้งว่ากรอกผิด และตรวจกับบัตรหรือหลักฐานแล้ว</p>
+              <CareConfirm
+                title="แก้วันเกิด"
+                text="บันทึกวันเกิดใหม่ให้ลูกค้า? ประวัติจะเก็บว่าใครแก้และเหตุผล"
+                cancel={() => setBirth(null)}
+                run={async (code, reason) => {
+                  set(await api.customerBirthDate(c.id, birth, code, reason));
+                  notify('แก้วันเกิดแล้ว');
+                  setBirth(null);
+                }}
+              />
+            </div>
+          )}
           <div>
             <dt className="muted">เริ่มใช้แอป / เข้าสู่ระบบล่าสุด</dt>
             <dd>

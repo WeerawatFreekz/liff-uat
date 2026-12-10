@@ -45,11 +45,12 @@ type userView struct {
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
 	PhoneVerified bool   `json:"phoneVerified"`
-	Phone         string `json:"phone,omitempty"` // masked
-	Province      string `json:"province"`        // what they told us; "" = not yet
-	Offers        bool   `json:"offers"`          // agreed to offers
-	NeedProfile   bool   `json:"needProfile"`     // name and birth date not given yet
-	Line          bool   `json:"line"`            // a LINE account is linked
+	Phone         string `json:"phone,omitempty"`      // masked
+	Province      string `json:"province"`             // what they told us; "" = not yet
+	Offers        bool   `json:"offers"`               // agreed to offers
+	NeedProfile   bool   `json:"needProfile"`          // name and birth date not given yet
+	Line          bool   `json:"line"`                 // a LINE account is linked
+	OwnPicture    bool   `json:"ownPicture,omitempty"` // a picture they uploaded (not LINE's)
 	// GET /v1/me only, for editing them.
 	FirstName string `json:"firstName,omitempty"`
 	LastName  string `json:"lastName,omitempty"`
@@ -82,16 +83,20 @@ func (s *Server) loadUser(ctx context.Context, userID string, details bool) (u u
 	var first, last, birth, enc []byte
 	var edits int
 	var hasProfile bool
+	var avatar string
 	err = s.DB.QueryRow(ctx, `
-		SELECT display_name, picture_url, phone_verified_at IS NOT NULL, phone_enc, province, offers_consent_at IS NOT NULL,
+		SELECT display_name, picture_url, avatar_url, phone_verified_at IS NOT NULL, phone_enc, province, offers_consent_at IS NOT NULL,
 		       profile_at IS NOT NULL, line_user_id IS NOT NULL, first_name_enc, last_name_enc, birth_date_enc, birth_date_edits,
 		       blocked_at IS NOT NULL
 		FROM users WHERE id = $1 AND deleted_at IS NULL`, userID,
-	).Scan(&u.Name, &u.Picture, &u.PhoneVerified, &enc, &u.Province, &u.Offers, &hasProfile, &u.Line, &first, &last, &birth, &edits, &blocked)
+	).Scan(&u.Name, &u.Picture, &avatar, &u.PhoneVerified, &enc, &u.Province, &u.Offers, &hasProfile, &u.Line, &first, &last, &birth, &edits, &blocked)
 	if err != nil {
 		return u, false, err
 	}
 	u.NeedProfile = !hasProfile
+	if avatar != "" {
+		u.Picture, u.OwnPicture = avatar, true
+	}
 	if len(enc) > 0 {
 		if e164, err := s.Phone.Decrypt(enc); err == nil {
 			u.Phone = phone.Mask(e164)
@@ -139,6 +144,7 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 		"termsUrl":         rules.TermsURL,
 		"privacyUrl":       rules.PrivacyURL,
 		"minAge":           rules.MinAge,
+		"pictureUpload":    s.Images != nil, // customers may upload their own picture
 	})
 }
 
@@ -644,7 +650,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-const birthEditLimit = 1 // the customer may change the birth date once; then customer care
+const birthEditLimit = 0 // the birth date is set once; a mistake goes to customer care
 
 var ict = time.FixedZone("ICT", 7*3600)
 
@@ -693,15 +699,21 @@ func parseBirth(s string, now time.Time) (time.Time, bool) {
 	return d, true
 }
 
-// PUT /v1/me/profile {firstName, lastName, birthDate}
+// PUT /v1/me/profile {firstName, lastName, birthDate, province?}
+// province: optional; left out = unchanged, "" = not saying.
 func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
-		FirstName string `json:"firstName"`
-		LastName  string `json:"lastName"`
-		BirthDate string `json:"birthDate"`
+		FirstName string  `json:"firstName"`
+		LastName  string  `json:"lastName"`
+		BirthDate string  `json:"birthDate"`
+		Province  *string `json:"province"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Province != nil && *in.Province != "" && !isProvince(*in.Province) {
+		writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
 		return
 	}
 	first, ok1 := cleanName(in.FirstName, 60, true)
@@ -733,7 +745,7 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 	date := birth.Format("2006-01-02")
 	changed := len(oldBirth) > 0 && s.decrypt(oldBirth) != date
 	if changed && edits >= birthEditLimit {
-		writeErr(w, http.StatusConflict, "birth_locked", "แก้วันเกิดได้ครั้งเดียว หากต้องการแก้อีก กรุณาติดต่อเจ้าหน้าที่")
+		writeErr(w, http.StatusConflict, "birth_locked", "วันเกิดแก้ไขเองไม่ได้ หากไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่")
 		return
 	}
 	encs := make([][]byte, 3)
@@ -751,8 +763,9 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.DB.Exec(ctx, `
 		UPDATE users SET first_name_enc = $2, last_name_enc = $3, birth_date_enc = $4,
 		       birth_date_edits = birth_date_edits + CASE WHEN $5 THEN 1 ELSE 0 END,
-		       profile_at = COALESCE(profile_at, now())
-		WHERE id = $1`, sess.UserID, encs[0], encs[1], encs[2], changed); err != nil {
+		       profile_at = COALESCE(profile_at, now()),
+		       province = COALESCE($6, province)
+		WHERE id = $1`, sess.UserID, encs[0], encs[1], encs[2], changed, in.Province); err != nil {
 		s.internal(w, "save profile", err)
 		return
 	}

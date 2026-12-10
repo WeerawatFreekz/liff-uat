@@ -376,6 +376,8 @@ type careInput struct {
 	Code    string `json:"code"`
 	Reason  string `json:"reason"`
 	Blocked *bool  `json:"blocked,omitempty"`
+	// birth-date: the corrected date, YYYY-MM-DD
+	BirthDate string `json:"birthDate,omitempty"`
 }
 
 func (s *Server) careConfirm(w http.ResponseWriter, r *http.Request, in *careInput) bool {
@@ -526,7 +528,9 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	keys := s.otpKeys(ctx, id, enc)
-	if _, err := s.DB.Exec(ctx, `UPDATE users SET line_user_id = NULL, email = NULL, display_name = '', picture_url = '',
+	var avatar string
+	_ = s.DB.QueryRow(ctx, `SELECT avatar_url FROM users WHERE id = $1`, id).Scan(&avatar)
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET line_user_id = NULL, email = NULL, display_name = '', picture_url = '', avatar_url = '',
 		phone_hash = NULL, phone_enc = NULL, phone_verified_at = NULL, pdpa_consent_at = NULL, offers_consent_at = NULL,
 		province = '', first_name_enc = NULL, last_name_enc = NULL, birth_date_enc = NULL, profile_at = NULL,
 		line_friend = NULL, blocked_at = NULL, deleted_at = now() WHERE id = $1`, id); err != nil {
@@ -534,10 +538,41 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Redis.Del(ctx, keys...)
+	s.dropAvatar(ctx, avatar)
 	if err := s.endSessions(ctx, id); err != nil {
 		s.Log.Error("cut sessions", "err", err)
 	}
 	s.auditAs(r, "customer_delete", id, map[string]any{"reason": in.Reason})
+	s.replyCustomer(w, r, id)
+}
+
+// POST /v1/admin/customers/{id}/birth-date {birthDate, code, reason} —
+// customers cannot change their birth date themselves once saved; customer
+// care corrects a mistake. The history keeps who and why, not the dates.
+func (s *Server) adminCustomerBirthDate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var in careInput
+	if !s.careConfirm(w, r, &in) {
+		return
+	}
+	birth, ok := parseBirth(in.BirthDate, time.Now())
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_birth_date", "วันเกิดไม่ถูกต้อง (ต้องไม่เกินวันนี้ และไม่เกิน 120 ปี)")
+		return
+	}
+	if _, ok := s.customerExists(w, r, id, true); !ok {
+		return
+	}
+	enc, err := s.Phone.Encrypt(birth.Format("2006-01-02"))
+	if err != nil {
+		s.internal(w, "encrypt birth date", err)
+		return
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE users SET birth_date_enc = $2 WHERE id = $1`, id, enc); err != nil {
+		s.internal(w, "customer birth date", err)
+		return
+	}
+	s.auditAs(r, "customer_birth_date", id, map[string]any{"reason": in.Reason})
 	s.replyCustomer(w, r, id)
 }
 

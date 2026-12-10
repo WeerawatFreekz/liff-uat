@@ -16,6 +16,7 @@ import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import './style.css';
 import noImage from './no-image.svg';
+import defaultAvatar from './avatar-default.webp';
 import { icon, ICON_NAMES } from './icons.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
@@ -321,7 +322,7 @@ function topbar(action) {
     h(
       'div',
       { class: 'who' },
-      pic ? h('img', { class: 'avatar', src: pic, alt: '' }) : h('div', { class: 'avatar' }),
+      avatarImg(pic),
       h('span', { class: 'name' }, u.name || ''),
     ),
     h(
@@ -470,7 +471,7 @@ function settingsMenu() {
         },
       },
       h('span', { class: 'muted' }, t('ข้อมูลของฉัน')),
-      h('span', { class: 'value' }, `${t('ชื่อและวันเกิด')} ›`),
+      h('span', { class: 'value' }, `${t('รูปและชื่อ')} ›`),
     ),
     h(
       'button',
@@ -764,11 +765,6 @@ function otpView(phoneInput, r, choice) {
   input.focus();
 }
 
-const todayISO = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 // Your details: asked once after the first OTP; edit = from the settings.
 async function profileView(edit = false) {
   let me = state.user;
@@ -780,26 +776,40 @@ async function profileView(edit = false) {
       return errorView(e);
     }
   }
-  const first = h('input', { type: 'text', autocomplete: 'given-name', maxLength: 60, value: me.firstName || '', required: true });
-  const last = h('input', { type: 'text', autocomplete: 'family-name', maxLength: 60, value: me.lastName || '' });
-  const birth = h('input', { type: 'date', autocomplete: 'bday', max: todayISO(), min: '1900-01-01', value: me.birthDate || '', required: true });
-  const locked = edit && me.birthDate && !me.birthEdit;
-  birth.disabled = !!locked;
-  const err = h('p', { class: 'err' });
+  const first = h('input', { type: 'text', autocomplete: 'given-name', enterkeyhint: 'next', maxLength: 60, value: me.firstName || '', required: true });
+  const last = h('input', { type: 'text', autocomplete: 'family-name', enterkeyhint: 'next', maxLength: 60, value: me.lastName || '' });
+  const minAge = Number(state.config.minAge) || 0;
+  const locked = !!me.birthDate && !me.birthEdit;
+  const dob = birthPicker(me.birthDate, minAge, () => (err.textContent = ''));
+  const province = provinceSelect(t('เลือกจังหวัด'), me.province || '');
+  const err = h('p', { class: 'err', role: 'alert' });
   const btn = h('button', { class: 'btn', type: 'submit' }, t('บันทึก'));
   state.again = () => profileView(edit);
+  first.oninput = () => first.removeAttribute('aria-invalid');
 
   async function submit(e) {
     e.preventDefault();
     err.textContent = '';
-    if (!first.value.trim() || !birth.value) {
-      err.textContent = t('กรุณากรอกชื่อและวันเกิด');
-      return;
+    if (!first.value.trim()) {
+      first.setAttribute('aria-invalid', 'true');
+      err.textContent = t('กรุณากรอกชื่อ');
+      return first.focus();
+    }
+    const birthDate = locked ? me.birthDate : dob.value();
+    if (!locked) {
+      const why = dob.check();
+      if (why) {
+        err.textContent = why;
+        return dob.focus();
+      }
     }
     busy(btn, true, t('กำลังบันทึก…'));
     try {
-      const u = await api('/me/profile', { method: 'PUT', body: { firstName: first.value, lastName: last.value, birthDate: birth.value } });
-      Object.assign(state.user, { needProfile: false, name: state.user.line && state.user.name ? state.user.name : u.firstName });
+      const u = await api('/me/profile', {
+        method: 'PUT',
+        body: { firstName: first.value, lastName: last.value, birthDate, province: province.value },
+      });
+      Object.assign(state.user, { province: u.province, needProfile: false, name: state.user.line && state.user.name ? state.user.name : u.firstName });
       edit ? homeView() : route();
     } catch (x) {
       busy(btn, false);
@@ -807,31 +817,219 @@ async function profileView(edit = false) {
     }
   }
 
+  // Enter moves on rather than sending a half-filled form.
+  first.onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), last.focus());
+  last.onkeydown = (e) => e.key === 'Enter' && !locked && (e.preventDefault(), dob.focus());
+
+  const birthNote = locked
+    ? t('วันเกิดแก้ไขเองไม่ได้ หากไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่')
+    : t('ตรวจวันเกิดให้ถูกต้อง บันทึกแล้วจะแก้ไขเองไม่ได้');
+
   render(
     topbar(edit ? { label: t('‹ หน้าแรก'), fn: homeView } : null),
     h(
       'form',
-      { class: 'card stack', onsubmit: submit, novalidate: true },
+      { class: 'card stack profile', onsubmit: submit, novalidate: true },
       h(
         'div',
         null,
         h('h1', null, t('ข้อมูลของคุณ')),
         h('p', { class: 'muted' }, t('ใช้ยืนยันตัวตนเวลาติดต่อเจ้าหน้าที่ และรับสิทธิพิเศษวันเกิด')),
       ),
+      edit ? pictureEditor(me) : null,
       h('label', { class: 'field' }, t('ชื่อ'), first),
       h('label', { class: 'field' }, t('นามสกุล (ไม่บังคับ)'), last),
-      h('label', { class: 'field' }, t('วันเกิด'), birth),
-      locked
-        ? h('p', { class: 'small muted' }, t('แก้วันเกิดได้ครั้งเดียว หากต้องการแก้อีก กรุณาติดต่อเจ้าหน้าที่'))
-        : edit && me.birthDate
-          ? h('p', { class: 'small muted' }, t('แก้วันเกิดได้อีก 1 ครั้ง'))
-          : null,
+      h(
+        'fieldset',
+        { class: 'field dob-field' },
+        h('legend', null, t('วันเกิด')),
+        locked ? h('p', { class: 'dob-locked' }, fmtBirth(me.birthDate)) : dob.el,
+        locked ? null : dob.summary,
+        h('p', { class: 'small muted' }, birthNote),
+      ),
+      h(
+        'label',
+        { class: 'field' },
+        t('จังหวัดที่อยู่ (ไม่บังคับ)'),
+        province,
+        h('span', { class: 'small muted hint' }, t('ใช้หาคูปองใกล้บ้านให้คุณ ไม่เก็บตำแหน่ง GPS')),
+      ),
       err,
       btn,
       edit ? null : h('div', { class: 'center' }, h('button', { class: 'link', type: 'button', onclick: logout }, t('ใช้เบอร์อื่น'))),
     ),
   );
-  first.focus();
+  if (!edit) first.focus();
+}
+
+// A customer's picture; the logo when there is none or it does not load.
+function avatarImg(src, size = '') {
+  const img = h('img', { class: `avatar ${size}`, src: src || defaultAvatar, alt: '' });
+  img.onerror = () => {
+    if (img.dataset.fallback) return; // the logo itself did not load
+    img.dataset.fallback = '1';
+    img.src = defaultAvatar;
+  };
+  return img;
+}
+
+// Their picture on My details: the one they chose, LINE's, or the logo.
+// Changing it saves at once (it is not part of the form).
+function pictureEditor(me) {
+  const img = avatarImg(safeImage(me.picture), 'big');
+  const msg = h('p', { class: 'small err', role: 'alert' });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const change = h('button', { class: 'btn secondary small-btn', type: 'button', onclick: () => file.click() }, t('เปลี่ยนรูป'));
+  const remove = h('button', { class: 'link', type: 'button' }, me.line ? t('ใช้รูปจาก LINE') : t('ใช้รูปเริ่มต้น'));
+  remove.hidden = !me.ownPicture;
+
+  function done(u) {
+    Object.assign(state.user, { picture: u.picture, ownPicture: u.ownPicture });
+    Object.assign(me, { picture: u.picture, ownPicture: u.ownPicture });
+    for (const a of [img, ...document.querySelectorAll('.topbar .avatar')]) {
+      delete a.dataset.fallback;
+      a.src = safeImage(u.picture) || defaultAvatar;
+    }
+    remove.hidden = !u.ownPicture;
+  }
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    file.value = '';
+    if (!f) return;
+    msg.textContent = '';
+    busy(change, true, t('กำลังอัปโหลด…'));
+    try {
+      done(await api('/me/picture', { method: 'POST', body: { data: await squareJPEG(f, 512) } }));
+    } catch (x) {
+      msg.textContent = x.message || t('อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง');
+    }
+    busy(change, false);
+  };
+  remove.onclick = async () => {
+    msg.textContent = '';
+    try {
+      done(await api('/me/picture', { method: 'DELETE' }));
+    } catch (x) {
+      msg.textContent = x.message;
+    }
+  };
+  return h(
+    'div',
+    { class: 'pic-edit' },
+    img,
+    h('div', { class: 'pic-actions' }, state.config.pictureUpload ? change : null, remove, msg),
+    file,
+  );
+}
+
+// A picture from the phone, cut to the middle square and made small before
+// it is sent (the server decodes and re-encodes it again). Base64 JPEG.
+async function squareJPEG(file, side) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const s = Math.min(im.naturalWidth, im.naturalHeight);
+    if (!s) throw new Error();
+    const out = Math.min(side, s);
+    const c = document.createElement('canvas');
+    c.width = c.height = out;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; // a transparent PNG stays readable as JPEG
+    g.fillRect(0, 0, out, out);
+    g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, out, out);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  } catch {
+    throw Object.assign(new Error(t('รองรับเฉพาะไฟล์รูปภาพ')), { code: 'not_image' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// 1990-05-01 as people read it: "1 พฤษภาคม 2533" in Thai (Buddhist year),
+// "1 May 1990" in English. Noon UTC keeps the day the same in every zone.
+const fmtBirth = (iso) => new Intl.DateTimeFormat(locale(), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+
+// Years old today, by the calendar (the server checks it again).
+function ageOn(y, m, d) {
+  const now = new Date();
+  let a = now.getFullYear() - y;
+  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--;
+  return a;
+}
+
+// Date of birth as three lists (day, month by name, year) rather than the
+// phone's date picker, which opens on today and makes people scroll back
+// decades. Years are shown in the Buddhist era in Thai; the value is ISO.
+function birthPicker(initial, minAge, onChange) {
+  const [iy, im, id] = (initial || '').split('-').map(Number);
+  const now = new Date();
+  const top = now.getFullYear() - Math.max(minAge, 0);
+  const thai = lang() === 'th';
+  const sel = (name, label, auto) => h('select', { name, autocomplete: auto, 'aria-label': label }, h('option', { value: '' }, label));
+  const day = sel('day', t('วัน'), 'bday-day');
+  const month = sel('month', t('เดือน'), 'bday-month');
+  const year = sel('year', t('ปี'), 'bday-year');
+  const monthName = new Intl.DateTimeFormat(locale(), { month: 'long', timeZone: 'UTC' });
+  for (let m = 1; m <= 12; m++) month.append(h('option', { value: String(m) }, monthName.format(Date.UTC(2000, m - 1, 15))));
+  for (let y = top; y >= now.getFullYear() - 100; y--) year.append(h('option', { value: String(y) }, String(thai ? y + 543 : y)));
+  const summary = h('p', { class: 'dob-summary', 'aria-live': 'polite' });
+
+  // Only the days that month has (29 Feb only in a leap year).
+  function fillDays() {
+    const keep = Number(day.value);
+    const n = new Date(Date.UTC(Number(year.value) || 2000, Number(month.value) || 1, 0)).getUTCDate();
+    day.replaceChildren(h('option', { value: '' }, t('วัน')));
+    for (let d = 1; d <= n; d++) day.append(h('option', { value: String(d) }, String(d)));
+    if (keep && keep <= n) day.value = String(keep);
+  }
+  fillDays();
+  if (iy) {
+    if (![...year.options].some((o) => o.value === String(iy))) year.append(h('option', { value: String(iy) }, String(thai ? iy + 543 : iy)));
+    year.value = String(iy);
+    month.value = String(im);
+    fillDays();
+    day.value = String(id);
+  }
+
+  const parts = () => [Number(year.value), Number(month.value), Number(day.value)];
+  const value = () => {
+    const [y, m, d] = parts();
+    return y && m && d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
+  };
+  function check() {
+    const [y, m, d] = parts();
+    for (const s of [day, month, year]) s.toggleAttribute('aria-invalid', !s.value);
+    if (!y || !m || !d) return t('กรุณาเลือกวันเกิดให้ครบ วัน เดือน ปี');
+    if (minAge && ageOn(y, m, d) < minAge) return t('ต้องมีอายุ {n} ปีขึ้นไปจึงจะใช้งานได้', { n: minAge });
+    return '';
+  }
+  // Read back what was chosen, with the age, so a slip is caught before saving.
+  function show() {
+    const v = value();
+    summary.className = 'dob-summary';
+    summary.textContent = '';
+    if (!v) return;
+    const [y, m, d] = parts();
+    const a = ageOn(y, m, d);
+    const young = minAge && a < minAge;
+    summary.classList.add(young ? 'bad' : 'ok');
+    summary.textContent = young ? t('ต้องมีอายุ {n} ปีขึ้นไปจึงจะใช้งานได้', { n: minAge }) : `${fmtBirth(v)} (${t('อายุ {n} ปี', { n: a })})`;
+  }
+  for (const s of [day, month, year]) {
+    s.onchange = () => {
+      if (s !== day) fillDays();
+      s.removeAttribute('aria-invalid');
+      show();
+      onChange?.();
+    };
+  }
+  show();
+  // Day first in Thai and English; Chinese writes the year first.
+  const order = lang() === 'zh' ? [year, month, day] : [day, month, year];
+  const el = h('div', { class: `dob ${lang() === 'zh' ? 'ymd' : ''}` }, ...order);
+  return { el, summary, value, check, focus: () => (order.find((s) => !s.value) ?? order[0]).focus() };
 }
 
 async function logout() {

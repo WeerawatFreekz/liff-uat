@@ -66,6 +66,45 @@ func (s *Store) Put(ctx context.Context, img Image) error {
 	return nil
 }
 
+// AvatarPrefix holds customers' own pictures, apart from the console's
+// pictures (i/), so they can be deleted without touching a coupon's.
+const AvatarPrefix = "a/"
+
+// OwnsAvatar reports whether u is a customer picture in our bucket.
+func (s *Store) OwnsAvatar(u string) bool {
+	return s != nil && strings.HasPrefix(u, strings.TrimRight(s.PublicURL, "/")+"/"+AvatarPrefix)
+}
+
+// Delete removes one stored key. A key that is not there is not an error.
+func (s *Store) Delete(ctx context.Context, key string) error {
+	u, err := url.Parse(strings.TrimRight(s.Endpoint, "/") + "/" + s.Bucket + "/" + key)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u.String(), nil)
+	if err != nil {
+		return err
+	}
+	// Signed like Put: the same headers, an empty body.
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Cache-Control", "no-store")
+	s.sign(req, nil)
+	client := s.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("r2 delete: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusNotFound {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("r2 delete: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
 // sign adds an AWS Signature Version 4 header (region "auto", service "s3"),
 // which R2 requires for its S3 API.
 func (s *Store) sign(req *http.Request, body []byte) {

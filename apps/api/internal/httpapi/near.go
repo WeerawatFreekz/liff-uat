@@ -20,9 +20,10 @@ import (
 const nearKey = "@near"
 
 type nearInfo struct {
-	Name        string `json:"name"`
-	ImageURL    string `json:"imageUrl"`
-	Description string `json:"description"`
+	Name        string  `json:"name"`
+	ImageURL    string  `json:"imageUrl"`
+	Description string  `json:"description"`
+	NearbyKm    float64 `json:"nearbyKm"` // in no place: places this close show their coupons; 0 = off
 
 	coupons int
 	i18n    translations
@@ -32,15 +33,15 @@ func (n *nearInfo) in(lang string) *nearInfo {
 	if n == nil {
 		return nil
 	}
-	return &nearInfo{Name: n.i18n.title(lang, n.Name), ImageURL: n.i18n.image(lang, n.ImageURL), Description: n.i18n.description(lang, n.Description)}
+	return &nearInfo{Name: n.i18n.title(lang, n.Name), ImageURL: n.i18n.image(lang, n.ImageURL), Description: n.i18n.description(lang, n.Description), NearbyKm: n.NearbyKm}
 }
 
 func (s *Server) loadNear(ctx context.Context, f *homeFeed) error {
 	f.places = []nearPlace{}
 	var in nearInfo
 	var active bool
-	if err := s.DB.QueryRow(ctx, `SELECT name, image_url, description, active, i18n FROM near_campaign`).
-		Scan(&in.Name, &in.ImageURL, &in.Description, &active, &in.i18n); err != nil || !active {
+	if err := s.DB.QueryRow(ctx, `SELECT name, image_url, description, active, i18n, nearby_km::float8 FROM near_campaign`).
+		Scan(&in.Name, &in.ImageURL, &in.Description, &active, &in.i18n, &in.NearbyKm); err != nil || !active {
 		return err
 	}
 	places, err := s.loadPlaces(ctx, f.Now)

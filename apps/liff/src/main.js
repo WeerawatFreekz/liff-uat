@@ -127,24 +127,33 @@ function textTabs(details, conditions, cls, brief = false, heading = true) {
     const [[name, text]] = parts;
     return h('div', { class: heading ? 'details' : '' }, heading || name !== t('รายละเอียด') ? h('h2', null, name) : null, longText(text, cls, brief));
   }
-  const panels = parts.map(([, text]) => h('div', { role: 'tabpanel' }, longText(text, cls, brief)));
+  const { bar, panels } = tabbed(parts.map(([name, text]) => [name, longText(text, cls, brief)]));
+  return h('div', { class: heading ? 'details' : '' }, bar, ...panels);
+}
+
+// Tabs over panels: parts are [name, content], first one shown unless start.
+// onShow(n) hears which one is shown; show(n) switches from outside.
+function tabbed(parts, start = 0, onShow) {
+  const panels = parts.map(([, content]) => h('div', { role: 'tabpanel' }, content));
   const tabs = parts.map(([name], i) =>
     h('button', { type: 'button', role: 'tab', class: 'text-tab', onclick: () => show(i), onkeydown: (e) => arrows(e, i) }, name),
   );
-  const show = (n) =>
+  const show = (n) => {
     tabs.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === n));
       tab.tabIndex = i === n ? 0 : -1;
       panels[i].hidden = i !== n;
     });
+    onShow?.(n);
+  };
   const arrows = (e, i) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const n = (i + 1) % tabs.length; // two tabs: either way is the other one
+    const n = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
     show(n);
     tabs[n].focus();
   };
-  show(0);
-  return h('div', { class: heading ? 'details' : '' }, h('div', { class: 'text-tabs', role: 'tablist' }, ...tabs), ...panels);
+  show(start);
+  return { bar: h('div', { class: 'text-tabs', role: 'tablist' }, ...tabs), panels, show };
 }
 
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -2190,6 +2199,7 @@ const HERE_MAX = 5; // places shown with their coupons
 const POSITION_MS = 3 * 60 * 1000; // people walk: ask the phone again after this
 const NEAR_ON = 'nearOn'; // their answer, in this phone: '1' yes (not asked again), '0' no, none yet
 const NEAR = '@near'; // a banner's campaign
+let nearTab = 0; // near me: 0 coupons near you, 1 other places; kept while the page updates
 
 function distanceKm(a, b) {
   const rad = Math.PI / 180;
@@ -2286,6 +2296,10 @@ async function nearView(failed = null) {
   const ask = rough && possible.length > 1 && !chosen;
   const choices = ask ? possible.slice(0, 3) : [];
   let here = chosen ? [chosen] : ask ? [] : possible.slice(0, HERE_MAX);
+  // In no place: the places within the admin's "near you" distance instead.
+  const nearbyKm = near?.nearbyKm || 0;
+  const nearby = !!pos && !here.length && !ask && nearbyKm > 0;
+  if (nearby) here = sorted.filter((p) => p.km <= nearbyKm + Math.min(off, SLACK_KM)).slice(0, HERE_MAX);
   // A distance from a rough position would say more than we know.
   const at = (p) => (rough ? p.name : whereOf(p));
   try {
@@ -2355,6 +2369,9 @@ async function nearView(failed = null) {
     );
   else if (pos)
     main = [
+      nearby && here.length
+        ? h('p', { class: 'notice' }, t('คุณยังไม่ได้อยู่ในสถานที่ที่มีคูปอง นี่คือคูปองในระยะ {distance} จากคุณ', { distance: fmtKm(nearbyKm) }))
+        : null,
       ...here.map((p) =>
         h(
           'section',
@@ -2377,7 +2394,12 @@ async function nearView(failed = null) {
           )
         : here.length
           ? null
-          : h('p', { class: 'notice' }, t('ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง')),
+          : h(
+              'div',
+              { class: 'notice stack' },
+              h('p', { style: 'margin:0' }, t('ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง')),
+              rest.length ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => tabs?.show(1) }, t('ดูสถานที่อื่น'))) : null,
+            ),
       chosen && rough && possible.length > 1 ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => choose(null) }, t('ไม่ได้อยู่ที่นี่ เลือกใหม่'))) : null,
       failed ? h('p', { class: 'err', role: 'alert' }, t('อัปเดตตำแหน่งไม่สำเร็จ ยังใช้ตำแหน่งเดิมอยู่')) : null,
       h('div', null, find(t('อัปเดตตำแหน่ง'), 'link')),
@@ -2403,21 +2425,33 @@ async function nearView(failed = null) {
       h('p', { class: 'muted small' }, t('มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ ถ้าไม่ใช้ตำแหน่ง เมนูนี้จะถูกซ่อน เปิดใหม่ได้ที่ปุ่มตั้งค่า')),
     );
 
+  const search = rest.length > 10 ? h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('ชื่อสถานที่หรือจังหวัด'), oninput: (e) => show(e.target.value) }) : null;
+  // Found: the coupons near them on one tab, every other place on the other.
+  let tabs = null;
+  if (pos && near && navigator.geolocation && rest.length) {
+    tabs = tabbed(
+      [
+        [t('คูปองใกล้ฉัน'), h('div', { class: 'stack' }, ...[main].flat())],
+        [t('สถานที่อื่น'), h('section', { class: 'stack' }, search, list)],
+      ],
+      nearTab,
+      (n) => (nearTab = n),
+    );
+  }
+
   alive = render(
     topbar(null),
     near && safeImage(near.imageUrl) ? h('div', { class: 'list-cover' }, framed(near.imageUrl, 'wide', { decoding: 'async' })) : null,
     h('h1', { style: 'margin:0' }, t(near?.name ?? 'คูปองใกล้ฉัน')),
     near?.description ? longText(near.description, '') : null,
-    ...[main].flat(),
-    rest.length
-      ? h(
-          'section',
-          { class: 'stack' },
-          h('h2', { style: 'margin:0' }, here.length || ask ? t('สถานที่อื่น') : pos ? t('สถานที่ใกล้ที่สุด') : t('เลือกสถานที่')),
-          rest.length > 10 ? h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('ชื่อสถานที่หรือจังหวัด'), oninput: (e) => show(e.target.value) }) : null,
-          list,
-        )
-      : null,
+    ...(tabs
+      ? [tabs.bar, ...tabs.panels]
+      : [
+          ...[main].flat(),
+          rest.length
+            ? h('section', { class: 'stack' }, h('h2', { style: 'margin:0' }, pos ? t('สถานที่ใกล้ที่สุด') : t('เลือกสถานที่')), search, list)
+            : null,
+        ]),
     bottomNav('near'),
   );
 }

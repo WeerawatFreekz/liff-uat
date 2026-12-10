@@ -221,6 +221,7 @@ export interface SeriesInfo {
 // The "near me" campaign: its coupons come from the shops' branches.
 export interface NearCampaign extends SeriesInfo {
   active: boolean;
+  nearbyKm: number; // in no place: places this close show their coupons; 0 = off
   coupons: { id: string; places: string[]; hidden: boolean }[]; // those with a place
 }
 export const NEAR = '@near'; // stands for it where a campaign's name is kept
@@ -705,7 +706,7 @@ export const api = {
   saveSeries: (was: string, body: SeriesInfo & { add: string[]; remove: string[] }) =>
     call<{ ok: boolean }>(was ? 'PUT' : 'POST', '/series', { ...body, was }),
   near: () => call<NearCampaign>('GET', '/near'),
-  saveNear: (body: SeriesInfo & { active: boolean; hide: string[]; show: string[] }) => call<{ ok: boolean }>('PUT', '/near', body),
+  saveNear: (body: SeriesInfo & { active: boolean; nearbyKm: number; hide: string[]; show: string[] }) => call<{ ok: boolean }>('PUT', '/near', body),
   deleteSeries: (name: string) => call<{ ok: boolean }>('DELETE', `/series?name=${encodeURIComponent(name)}`),
   homeDelete: (kind: 'banners' | 'shelves', id: string) => call<{ ok: boolean }>('DELETE', `/home/${kind}/${id}`),
   homeOrder: (kind: 'banners' | 'shelves', ids: string[]) => call<{ ok: boolean }>('PUT', `/home/${kind}/order`, { ids }),

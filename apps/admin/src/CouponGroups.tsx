@@ -603,6 +603,7 @@ function NearEditor({
   onAuthError: (e: unknown) => boolean;
 }) {
   const [active, setActive] = useState(near.active);
+  const [nearbyKm, setNearbyKm] = useState(String(near.nearbyKm ?? 5));
   const [name, setName] = useState(near.name);
   const [imageUrl, setImageUrl] = useState(near.imageUrl);
   const [description, setDescription] = useState(near.description);
@@ -642,6 +643,8 @@ function NearEditor({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return setErr('กรุณาใส่ชื่อแคมเปญ');
+    const km = Number(nearbyKm);
+    if (nearbyKm.trim() === '' || !(km >= 0 && km <= 50)) return setErr('ระยะใกล้คุณต้องเป็นตัวเลข 0–50 กม.');
     setBusy(true);
     setErr('');
     try {
@@ -651,6 +654,7 @@ function NearEditor({
         description,
         i18n,
         active,
+        nearbyKm: Math.round(km * 10) / 10,
         hide: list.filter((n) => !ticked(n) && !n.hidden).map((n) => n.id),
         show: list.filter((n) => ticked(n) && n.hidden).map((n) => n.id),
       });
@@ -687,6 +691,17 @@ function NearEditor({
           image={{ value: imageUrl, onChange: setImageUrl, hint: 'สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ', wide: true }}
           text={{ label: 'รายละเอียด', hint: 'แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)', value: description, onChange: setDescription, maxLength: 1000, rows: 3 }}
         />
+        <label className="field">
+          ระยะ "ใกล้คุณ" (กม.){' '}
+          <span className="hint">
+            ถ้าลูกค้าไม่ได้อยู่ในพื้นที่ของสถานที่ไหนเลย จะเห็นคูปองของสถานที่ที่อยู่ห่างไม่เกินระยะนี้ พร้อมบอกระยะทาง · ใส่ 0 = แสดงเฉพาะสถานที่ที่อยู่ตอนนั้น ·
+            ขนาดพื้นที่ของแต่ละสถานที่ตั้งที่เมนูร้านค้า / สาขา
+          </span>
+          <div className="row">
+            <input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={nearbyKm} onChange={(e) => setNearbyKm(e.target.value)} style={{ maxWidth: 120 }} />
+            <span className="muted">กม.</span>
+          </div>
+        </label>
         <div className="field">
           ลิงก์เข้าหน้านี้โดยตรง <span className="hint">ใส่ใน Rich menu หรือข้อความ LINE</span>
           <div className="row">

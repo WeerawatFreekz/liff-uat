@@ -26,8 +26,8 @@ func (s *Server) adminNear(w http.ResponseWriter, r *http.Request) {
 		Coupons []adminNearCoupon `json:"coupons"`
 	}{Coupons: []adminNearCoupon{}}
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT name, image_url, description, active, i18n FROM near_campaign`).
-			Scan(&out.Name, &out.ImageURL, &out.Description, &out.Active, &out.I18n); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name, image_url, description, active, i18n, nearby_km::float8 FROM near_campaign`).
+			Scan(&out.Name, &out.ImageURL, &out.Description, &out.Active, &out.I18n, &out.NearbyKm); err != nil {
 			return err
 		}
 		return inWorkspaces(ctx, tx, func(ws string) error {
@@ -73,6 +73,8 @@ func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 		msg = badSeries
 	case name == "":
 		msg = "กรุณาใส่ชื่อแคมเปญ"
+	case !(in.NearbyKm >= 0 && in.NearbyKm <= 50):
+		msg = "ระยะใกล้คุณต้องอยู่ระหว่าง 0–50 กม."
 	case utf8.RuneCountInString(in.Description) > 1000:
 		msg = "รายละเอียดยาวได้ไม่เกิน 1,000 ตัวอักษร"
 	case len(in.Hide) > maxSeriesChange || len(in.Show) > maxSeriesChange:
@@ -93,8 +95,8 @@ func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE near_campaign SET name = $1, image_url = $2, description = $3, active = $4, i18n = COALESCE($5::jsonb, i18n)`,
-			name, in.ImageURL, in.Description, in.Active, in.I18n); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE near_campaign SET name = $1, image_url = $2, description = $3, active = $4, i18n = COALESCE($5::jsonb, i18n), nearby_km = round($6::numeric, 1)`,
+			name, in.ImageURL, in.Description, in.Active, in.I18n, in.NearbyKm); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM near_hidden WHERE campaign_id = ANY ($1::uuid[])`, in.Show); err != nil {
@@ -108,6 +110,6 @@ func (s *Server) adminSaveNear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.home.forget()
-	s.auditAs(r, "near_save", name, map[string]any{"active": in.Active, "hidden": len(in.Hide), "shown": len(in.Show)})
+	s.auditAs(r, "near_save", name, map[string]any{"active": in.Active, "nearbyKm": in.NearbyKm, "hidden": len(in.Hide), "shown": len(in.Show)})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

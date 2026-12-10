@@ -766,6 +766,8 @@ function otpView(phoneInput, r, choice) {
 }
 
 // Your details: asked once after the first OTP; edit = from the settings.
+// Your details. edit: from the gear. Otherwise asked once, when they first
+// get a coupon (not when the app opens); then back to that coupon.
 async function profileView(edit = false) {
   let me = state.user;
   if (edit) {
@@ -785,6 +787,8 @@ async function profileView(edit = false) {
   const err = h('p', { class: 'err', role: 'alert' });
   const btn = h('button', { class: 'btn', type: 'submit' }, t('บันทึก'));
   state.again = () => profileView(edit);
+  const forCoupon = !edit && state.campaignId;
+  const back = edit ? homeView : forCoupon ? campaignView : homeView;
   first.oninput = () => first.removeAttribute('aria-invalid');
 
   async function submit(e) {
@@ -810,7 +814,8 @@ async function profileView(edit = false) {
         body: { firstName: first.value, lastName: last.value, birthDate, province: province.value },
       });
       Object.assign(state.user, { province: u.province, needProfile: false, name: state.user.line && state.user.name ? state.user.name : u.firstName });
-      edit ? homeView() : route();
+      if (forCoupon) state.branchNote = { campaignId: state.campaignId, text: t('บันทึกข้อมูลแล้ว กดรับคูปองได้เลย') };
+      back();
     } catch (x) {
       busy(btn, false);
       err.textContent = x.code === 'too_young' ? t('ต้องมีอายุ {n} ปีขึ้นไปจึงจะใช้งานได้', { n: x.extra?.minAge }) : x.message;
@@ -826,14 +831,15 @@ async function profileView(edit = false) {
     : t('ตรวจวันเกิดให้ถูกต้อง บันทึกแล้วจะแก้ไขเองไม่ได้');
 
   render(
-    topbar(edit ? { label: t('‹ หน้าแรก'), fn: homeView } : null),
+    topbar({ label: forCoupon ? t('‹ กลับ') : t('‹ หน้าแรก'), fn: back }),
     h(
       'form',
       { class: 'card stack profile', onsubmit: submit, novalidate: true },
       h(
         'div',
         null,
-        h('h1', null, t('ข้อมูลของคุณ')),
+        h('h1', null, forCoupon ? t('กรอกข้อมูลก่อนรับคูปอง') : t('ข้อมูลของคุณ')),
+        forCoupon ? h('p', { class: 'muted' }, t('กรอกครั้งเดียว ครั้งต่อไปรับคูปองได้ทันที')) : null,
         h('p', { class: 'muted' }, t('ใช้ยืนยันตัวตนเวลาติดต่อเจ้าหน้าที่ และรับสิทธิพิเศษวันเกิด')),
       ),
       edit ? pictureEditor(me) : null,
@@ -856,7 +862,7 @@ async function profileView(edit = false) {
       ),
       err,
       btn,
-      edit ? null : h('div', { class: 'center' }, h('button', { class: 'link', type: 'button', onclick: logout }, t('ใช้เบอร์อื่น'))),
+      edit || forCoupon ? null : h('div', { class: 'center' }, h('button', { class: 'link', type: 'button', onclick: logout }, t('ใช้เบอร์อื่น'))),
     ),
   );
   if (!edit) first.focus();
@@ -1149,6 +1155,8 @@ async function campaignView() {
       picker.querySelector('input:enabled')?.focus({ preventScroll: true });
       return;
     }
+    // Name and birth date are asked here, the first time, not when the app opens.
+    if (state.user?.needProfile) return profileView();
     busy(btn, true, c.claimMode === 'instant' ? t('กำลังรับสิทธิ์…') : t('กำลังเข้าคิว…'));
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
@@ -2744,7 +2752,6 @@ function searchView() {
 
 function route() {
   if (!state.user) return phoneView();
-  if (state.user.needProfile) return profileView();
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;

@@ -467,7 +467,7 @@ function settingsMenu() {
         type: 'button',
         onclick: () => {
           close();
-          profileView(true);
+          profileView();
         },
       },
       h('span', { class: 'muted' }, t('ข้อมูลของฉัน')),
@@ -768,17 +768,17 @@ function otpView(phoneInput, r, choice) {
 // Your details: asked once after the first OTP; edit = from the settings.
 // Your details. edit: from the gear. Otherwise asked once, when they first
 // get a coupon (not when the app opens); then back to that coupon.
-async function profileView(edit = false) {
-  let me = state.user;
-  if (edit) {
-    render(topbar(), spinner());
-    try {
-      me = await api('/me');
-    } catch (e) {
-      return errorView(e);
-    }
+// Your details, from the settings menu. Nothing here is needed to get a coupon.
+async function profileView() {
+  render(topbar(), spinner());
+  let me;
+  try {
+    me = await api('/me');
+  } catch (e) {
+    return errorView(e);
   }
-  const first = h('input', { type: 'text', autocomplete: 'given-name', enterkeyhint: 'next', maxLength: 60, value: me.firstName || '', required: true });
+  // Not saved yet: the name from LINE to start with.
+  const first = h('input', { type: 'text', autocomplete: 'given-name', enterkeyhint: 'next', maxLength: 60, value: me.firstName || (me.line ? me.name || '' : ''), required: true });
   const last = h('input', { type: 'text', autocomplete: 'family-name', enterkeyhint: 'next', maxLength: 60, value: me.lastName || '' });
   const minAge = Number(state.config.minAge) || 0;
   const locked = !!me.birthDate && !me.birthEdit;
@@ -786,9 +786,8 @@ async function profileView(edit = false) {
   const province = provinceSelect(t('เลือกจังหวัด'), me.province || '');
   const err = h('p', { class: 'err', role: 'alert' });
   const btn = h('button', { class: 'btn', type: 'submit' }, t('บันทึก'));
-  state.again = () => profileView(edit);
-  const forCoupon = !edit && state.campaignId;
-  const back = edit ? homeView : forCoupon ? campaignView : homeView;
+  state.again = profileView;
+  const back = homeView;
   first.oninput = () => first.removeAttribute('aria-invalid');
 
   async function submit(e) {
@@ -800,7 +799,7 @@ async function profileView(edit = false) {
       return first.focus();
     }
     const birthDate = locked ? me.birthDate : dob.value();
-    if (!locked) {
+    if (!locked && !dob.empty()) {
       const why = dob.check();
       if (why) {
         err.textContent = why;
@@ -814,7 +813,6 @@ async function profileView(edit = false) {
         body: { firstName: first.value, lastName: last.value, birthDate, province: province.value },
       });
       Object.assign(state.user, { province: u.province, needProfile: false, name: state.user.line && state.user.name ? state.user.name : u.firstName });
-      if (forCoupon) state.branchNote = { campaignId: state.campaignId, text: t('บันทึกข้อมูลแล้ว กดรับคูปองได้เลย') };
       back();
     } catch (x) {
       busy(btn, false);
@@ -828,27 +826,26 @@ async function profileView(edit = false) {
 
   const birthNote = locked
     ? t('วันเกิดแก้ไขเองไม่ได้ หากไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่')
-    : t('ตรวจวันเกิดให้ถูกต้อง บันทึกแล้วจะแก้ไขเองไม่ได้');
+    : t('ใช้รับสิทธิพิเศษวันเกิด บันทึกแล้วจะแก้ไขเองไม่ได้');
 
   render(
-    topbar({ label: forCoupon ? t('‹ กลับ') : t('‹ หน้าแรก'), fn: back }),
+    topbar({ label: t('‹ หน้าแรก'), fn: back }),
     h(
       'form',
       { class: 'card stack profile', onsubmit: submit, novalidate: true },
       h(
         'div',
         null,
-        h('h1', null, forCoupon ? t('กรอกข้อมูลก่อนรับคูปอง') : t('ข้อมูลของคุณ')),
-        forCoupon ? h('p', { class: 'muted' }, t('กรอกครั้งเดียว ครั้งต่อไปรับคูปองได้ทันที')) : null,
+        h('h1', null, t('ข้อมูลของคุณ')),
         h('p', { class: 'muted' }, t('ใช้ยืนยันตัวตนเวลาติดต่อเจ้าหน้าที่ และรับสิทธิพิเศษวันเกิด')),
       ),
-      edit ? pictureEditor(me) : null,
+      pictureEditor(me),
       h('label', { class: 'field' }, t('ชื่อ'), first),
       h('label', { class: 'field' }, t('นามสกุล (ไม่บังคับ)'), last),
       h(
         'fieldset',
         { class: 'field dob-field' },
-        h('legend', null, t('วันเกิด')),
+        h('legend', null, locked ? t('วันเกิด') : t('วันเกิด (ไม่บังคับ)')),
         locked ? h('p', { class: 'dob-locked' }, fmtBirth(me.birthDate)) : dob.el,
         locked ? null : dob.summary,
         h('p', { class: 'small muted' }, birthNote),
@@ -862,10 +859,8 @@ async function profileView(edit = false) {
       ),
       err,
       btn,
-      edit || forCoupon ? null : h('div', { class: 'center' }, h('button', { class: 'link', type: 'button', onclick: logout }, t('ใช้เบอร์อื่น'))),
     ),
   );
-  if (!edit) first.focus();
 }
 
 // A customer's picture; the logo when there is none or it does not load.
@@ -1000,6 +995,7 @@ function birthPicker(initial, minAge, onChange) {
   }
 
   const parts = () => [Number(year.value), Number(month.value), Number(day.value)];
+  const empty = () => !year.value && !month.value && !day.value;
   const value = () => {
     const [y, m, d] = parts();
     return y && m && d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
@@ -1035,7 +1031,7 @@ function birthPicker(initial, minAge, onChange) {
   // Day first in Thai and English; Chinese writes the year first.
   const order = lang() === 'zh' ? [year, month, day] : [day, month, year];
   const el = h('div', { class: `dob ${lang() === 'zh' ? 'ymd' : ''}` }, ...order);
-  return { el, summary, value, check, focus: () => (order.find((s) => !s.value) ?? order[0]).focus() };
+  return { el, summary, value, empty, check, focus: () => (order.find((s) => !s.value) ?? order[0]).focus() };
 }
 
 async function logout() {
@@ -1154,8 +1150,6 @@ async function campaignView() {
       picker.querySelector('input:enabled')?.focus({ preventScroll: true });
       return;
     }
-    // Name and birth date are asked here, the first time, not when the app opens.
-    if (state.user?.needProfile) return profileView();
     busy(btn, true, t('กำลังรับสิทธิ์…'));
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
@@ -1165,7 +1159,6 @@ async function campaignView() {
       resultView(c, st);
     } catch (x) {
       if (x.code === 'phone_required') return signIn();
-      if (x.code === 'profile_required') return profileView();
       busy(btn, false);
       err.textContent = x.message;
     }

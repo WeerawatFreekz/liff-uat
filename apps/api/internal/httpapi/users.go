@@ -48,7 +48,7 @@ type userView struct {
 	Phone         string `json:"phone,omitempty"`      // masked
 	Province      string `json:"province"`             // what they told us; "" = not yet
 	Offers        bool   `json:"offers"`               // agreed to offers
-	NeedProfile   bool   `json:"needProfile"`          // name and birth date not given yet
+	NeedProfile   bool   `json:"needProfile"`          // Your details never saved (not asked for: optional)
 	Line          bool   `json:"line"`                 // a LINE account is linked
 	OwnPicture    bool   `json:"ownPicture,omitempty"` // a picture they uploaded (not LINE's)
 	// GET /v1/me only, for editing them.
@@ -699,7 +699,8 @@ func parseBirth(s string, now time.Time) (time.Time, bool) {
 	return d, true
 }
 
-// PUT /v1/me/profile {firstName, lastName, birthDate, province?}
+// PUT /v1/me/profile {firstName, lastName, birthDate?, province?}
+// birthDate: optional; "" = not given (one already saved stays).
 // province: optional; left out = unchanged, "" = not saying.
 func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
@@ -723,13 +724,17 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	birth, ok := parseBirth(in.BirthDate, now)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "bad_birth_date", "กรุณาเลือกวันเกิดให้ถูกต้อง")
-		return
-	}
 	ctx := r.Context()
-	if min := s.loginRules(ctx).MinAge; min > 0 && age(birth, now.In(ict)) < min {
+	var birth time.Time
+	if in.BirthDate != "" {
+		var ok bool
+		if birth, ok = parseBirth(in.BirthDate, now); !ok {
+			writeErr(w, http.StatusBadRequest, "bad_birth_date", "กรุณาเลือกวันเกิดให้ถูกต้อง")
+			return
+		}
+	}
+	// The minimum age is checked when a birth date is given.
+	if min := s.loginRules(ctx).MinAge; min > 0 && in.BirthDate != "" && age(birth, now.In(ict)) < min {
 		writeJSON(w, http.StatusForbidden, apiError{
 			Error: "too_young", Message: "อายุยังไม่ถึงเกณฑ์ที่กำหนด จึงยังใช้งานไม่ได้",
 			Extra: map[string]int{"minAge": min},
@@ -742,8 +747,11 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "load profile", err)
 		return
 	}
-	date := birth.Format("2006-01-02")
-	changed := len(oldBirth) > 0 && s.decrypt(oldBirth) != date
+	date := ""
+	if in.BirthDate != "" {
+		date = birth.Format("2006-01-02")
+	}
+	changed := date != "" && len(oldBirth) > 0 && s.decrypt(oldBirth) != date
 	if changed && edits >= birthEditLimit {
 		writeErr(w, http.StatusConflict, "birth_locked", "วันเกิดแก้ไขเองไม่ได้ หากไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่")
 		return
@@ -761,7 +769,7 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 		encs[i] = e
 	}
 	if _, err := s.DB.Exec(ctx, `
-		UPDATE users SET first_name_enc = $2, last_name_enc = $3, birth_date_enc = $4,
+		UPDATE users SET first_name_enc = $2, last_name_enc = $3, birth_date_enc = COALESCE($4, birth_date_enc),
 		       birth_date_edits = birth_date_edits + CASE WHEN $5 THEN 1 ELSE 0 END,
 		       profile_at = COALESCE(profile_at, now()),
 		       province = COALESCE($6, province)

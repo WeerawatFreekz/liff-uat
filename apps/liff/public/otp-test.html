@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<!-- Temporary: tells apart a Safari problem from an app problem with the
-     iPhone code suggestion. A plain form, no script. Remove after testing. -->
+<!-- Temporary: finds which part of the app's OTP screen stops Safari from
+     offering the code from the SMS. Remove after testing. -->
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
@@ -8,17 +8,29 @@
     <meta name="robots" content="noindex" />
     <title>OTP test</title>
     <style>
-      body { font: 18px system-ui, sans-serif; margin: 24px 16px; }
-      input { font-size: 24px; width: 100%; box-sizing: border-box; padding: 12px; letter-spacing: 0.3em; text-align: center; }
-      button { font-size: 18px; margin-top: 16px; padding: 12px 20px; }
+      body { font: 17px system-ui, sans-serif; margin: 16px; }
+      section { border: 1px solid #ccc; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+      h2 { font-size: 18px; margin: 0 0 8px; }
+      input { font-size: 22px; width: 100%; box-sizing: border-box; padding: 10px; text-align: center; }
+      .tick { color: #a00; margin: 8px 0 0; }
     </style>
+    <script type="module" src="/otp-test.js"></script>
   </head>
   <body>
-    <h1>OTP test</h1>
-    <p>แตะช่องด้านล่าง แล้วรอ SMS</p>
-    <form action="#">
-      <input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" />
-      <button type="submit">OK</button>
-    </form>
+    <p>ขอรหัส 1 ครั้ง แล้วแตะช่อง A, B, C, D ทีละช่อง (ภายใน 3 นาที) จดว่าช่องไหนรหัสขึ้นเหนือคีย์บอร์ด</p>
+    <section>
+      <h2>A: ช่องธรรมดา (เหมือนรอบที่แล้ว)</h2>
+      <form action="#"><input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" /></form>
+    </section>
+    <section id="b"><h2>B: สร้างด้วย JS แบบแอปเรา</h2></section>
+    <section>
+      <h2>C: มีตัวนับถอยหลังในฟอร์ม</h2>
+      <form action="#"><input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" /><p class="tick" id="tc"></p></form>
+    </section>
+    <section>
+      <h2>D: มีตัวนับถอยหลังนอกฟอร์ม</h2>
+      <form action="#"><input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" /></form>
+      <p class="tick" id="td"></p>
+    </section>
   </body>
 </html>

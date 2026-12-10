@@ -8,3 +8,6 @@ dist/
 .DS_Store
 *.tsbuildinfo
 scripts/.sample-home.json
+
+# scripts/content-sync.sh export files (shop redeem codes inside)
+content-*.tar.gz

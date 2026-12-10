@@ -58,6 +58,9 @@ type myClaim struct {
 	// UseURL has the customer's code in it; see use_link.go.
 	UseMode string `json:"useMode"`
 	UseURL  string `json:"useUrl,omitempty"`
+	// The shop set no confirm code (none for the shop, no branches): staff
+	// confirm with a tap, no code asked.
+	NoCode bool `json:"noCode,omitempty"`
 }
 
 const myClaimSelect = `
@@ -67,7 +70,8 @@ const myClaimSelect = `
 	          AND b.id IN (SELECT cb.branch_id FROM campaign_branches cb WHERE cb.campaign_id = c.id)),
 	       c.provinces,
 	       cl.branch_id IS NOT NULL,
-	       c.use_mode, c.use_url
+	       c.use_mode, c.use_url,
+	       w.redeem_code = '' AND NOT EXISTS (SELECT 1 FROM branches b2 WHERE b2.workspace_id = w.id)
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -78,7 +82,7 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	var branches []campaignBranch
 	*m = myClaim{}
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode); err != nil {
 		return err
 	}
 	if title := tr.title(lang, m.Title); title != m.Title {
@@ -160,7 +164,7 @@ func usedAtSQL(arg string) string {
 }
 
 // POST /v1/me/claims/{campaignId}/redeem {"code": "..."} — staff confirm on
-// the customer's phone. The code is the branch's, which says where, or the
+// the customer's phone. A shop with no code at all: no code needed. The code is the branch's, which says where, or the
 // shop's for coupons that are not tied to branches. Once used it cannot be undone here (only by an admin).
 func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)

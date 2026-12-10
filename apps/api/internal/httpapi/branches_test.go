@@ -26,7 +26,7 @@ func TestWhereUsed(t *testing.T) {
 		{"wrong", "nope", "SHOP", list("1"), "", "wrong_code"},
 		{"letter case counts", "bkp1", "SHOP", list("1"), "", "wrong_code"},
 		{"empty is never the code of a shop without one", "", "", list(), "", "wrong_code"},
-		{"nothing set up", "x", "", nil, "", "no_code"},
+		{"nothing set up: used on a tap", "", "", nil, "", ""},
 	} {
 		if b, p, _ := whereUsed(c.code, c.shop, c.branches); b != c.branch || p != c.problem {
 			t.Errorf("%s: branch %q problem %q", c.what, b, p)

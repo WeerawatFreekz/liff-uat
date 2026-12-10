@@ -1221,17 +1221,20 @@ async function campaignView() {
 // Queue numbers count every branch together, so a coupon with seats per branch
 // shows none: "คิวที่ 120" means nothing for a branch with 50.
 function queueView(c, st) {
-  const ahead = h('p', { class: 'muted' });
+  const ahead = h('p', { class: 'qt-status' });
   const bar = h('span', { style: 'width:0%' });
+  // Inside the seats: as good as theirs; the worker only has to write it.
+  const likely = !c.byBranch && c.capacity > 0 && st.queueNo > 0 && st.queueNo <= c.capacity;
   const update = (s) => {
     const before = Math.max(s.queueNo - s.processed - 1, 0);
     ahead.textContent = c.byBranch
       ? t('กำลังจัดสรรสิทธิ์ของสาขานี้ตามลำดับที่กด')
       : before > 0
-        ? t('มีคิวก่อนหน้าคุณอีก {n} คิว', { n: fmtNum(before) })
-        : t('ถึงคิวของคุณแล้ว กำลังยืนยันสิทธิ์…');
+        ? t('ข้างหน้าคุณอีก {n} คิว', { n: fmtNum(before) })
+        : t('ถึงคิวคุณแล้ว กำลังใส่คูปองลงกระเป๋า…');
     bar.style.width = `${Math.min(100, (s.processed / Math.max(s.queueNo, 1)) * 100)}%`;
   };
+  const where = branchName(c, st) ? t('สาขา{name}', { name: branchName(c, st) }) : '';
 
   const alive = render(
     topbar(null),
@@ -1240,13 +1243,22 @@ function queueView(c, st) {
       { class: 'center' },
       h(
         'div',
-        { class: 'card stack', style: 'width:100%' },
-        h('p', { class: 'muted' }, c.title),
-        branchName(c, st) ? h('p', { class: 'muted' }, t('สาขา{name}', { name: branchName(c, st) })) : null,
-        c.byBranch ? h('p', null, t('อยู่ในคิวแล้ว')) : [h('p', null, t('คิวของคุณ')), h('div', { class: 'big-number' }, fmtNum(st.queueNo))],
-        h('div', { class: 'meter' }, bar),
-        ahead,
-        h('p', { class: 'small muted pulse' }, t('กรุณาอย่าปิดหน้านี้ ระบบกำลังจัดสรรสิทธิ์ตามลำดับคิว')),
+        { class: 'qticket', role: 'status' },
+        h(
+          'div',
+          { class: 'qt-top' },
+          h('p', { class: 'qt-kicker' }, likely ? t('ยินดีด้วย! คุณได้คิวแล้ว') : t('คุณอยู่ในคิวแล้ว')),
+          c.byBranch ? h('div', { class: 'qt-wait', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')) : h('div', { class: 'qt-no' }, h('small', null, t('คิวที่')), fmtNum(st.queueNo)),
+          h('p', { class: 'qt-title' }, c.title),
+          where ? h('p', { class: 'qt-where' }, where) : null,
+        ),
+        h(
+          'div',
+          { class: 'qt-bottom stack' },
+          h('div', { class: 'meter live' }, bar),
+          ahead,
+          h('p', { class: 'small muted' }, likely ? t('คูปองจะเข้ากระเป๋าของคุณในไม่ช้า ไม่ต้องกดซ้ำ ปิดหน้านี้ได้เลย') : t('ระบบจัดสรรตามลำดับคิว ไม่ต้องกดซ้ำ ถ้าได้คูปองจะเข้ากระเป๋าให้เอง')),
+        ),
       ),
     ),
   );
@@ -1296,14 +1308,13 @@ function resultView(c, st) {
       { class: 'center' },
       h(
         'div',
-        { class: 'card stack', style: 'width:100%' },
+        { class: `card stack result ${granted ? 'won' : ''}` },
         h('div', { class: `icon ${granted ? 'ok' : 'no'}` }, icon(granted ? 'check' : 'cross')),
-        h('h1', null, granted ? t('รับสิทธิ์สำเร็จ') : st.status === 'full' ? t('สิทธิ์เต็มแล้ว') : t('ไม่สามารถรับสิทธิ์ได้')),
-        h('p', { class: 'muted' }, c.title),
+        h('h1', null, granted ? t('ยินดีด้วย! ได้คูปองแล้ว') : st.status === 'full' ? t('สิทธิ์เต็มแล้ว') : t('ไม่สามารถรับสิทธิ์ได้')),
+        h('p', { class: 'result-title' }, c.title),
         granted && branchName(c, st) ? h('p', null, h('strong', null, t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }))) : null,
-        granted && st.queueNo && !c.byBranch ? h('p', null, t('คิวที่ {n}', { n: fmtNum(st.queueNo) })) : null,
         granted
-          ? h('p', { class: 'notice' }, t('สิทธิ์ถูกเก็บไว้ใน "สิทธิ์ของฉัน" แล้ว ใช้สิทธิ์โดยเปิดหน้านั้นให้พนักงานที่ร้านกดยืนยัน'))
+          ? h('p', { class: 'muted' }, t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'))
           : h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ติดตามคูปองถัดไปได้เร็วๆ นี้')),
         h('button', { class: granted ? 'btn' : 'btn secondary', type: 'button', onclick: walletView }, t('ดูสิทธิ์ของฉัน')),
         ask,
@@ -1548,7 +1559,9 @@ async function couponView(it) {
   const online = it.useMode !== 'qr' && !!it.useUrl;
   const open = online
     ? [h('button', { class: 'btn big', type: 'button', onclick: () => openUse(it) }, useLabel(it)), selfUsedButton(it)]
-    : h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
+    : it.noCode
+      ? h('button', { class: 'btn big', type: 'button', onclick: () => useNowView(it) }, t('ใช้คูปองนี้'))
+      : h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
   const details = h(
     'section',
     { class: 'card stack' },
@@ -1575,7 +1588,7 @@ async function couponView(it) {
         framed(img, 'hero low'),
         card,
         details,
-        h('p', { class: 'notice' }, t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
+        h('p', { class: 'notice' }, it.noCode ? t('แสดงหน้านี้ที่ร้าน แล้วกด “ใช้คูปองนี้” ตอนชำระเงิน') : t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
         open,
       );
   // Not in the list of coupons (it can be long). Kept for coming back here;
@@ -1634,6 +1647,36 @@ function selfUsedButton(it) {
     }
   };
   return h('div', { class: 'stack' }, b, err);
+}
+
+// A shop that set no confirm code: one tap at the counter uses the coupon.
+function useNowView(it) {
+  state.again = () => couponAgain(it);
+  const err = h('p', { class: 'err', 'aria-live': 'polite' });
+  const go = h('button', { class: 'btn big', type: 'button' }, t('ยืนยันใช้คูปอง'));
+  go.onclick = async () => {
+    err.textContent = '';
+    busy(go, true, t('กำลังยืนยัน…'));
+    try {
+      couponView(await api(`/me/claims/${encodeURIComponent(it.campaignId)}/redeem`, { method: 'POST', body: { code: '' } }));
+    } catch (x) {
+      busy(go, false);
+      err.textContent = x.message;
+    }
+  };
+  render(
+    topbar({ label: t('‹ กลับไปที่คูปอง'), fn: () => couponView(it) }),
+    h(
+      'section',
+      { class: 'card stack' },
+      h('h2', null, t('ใช้คูปองนี้ตอนนี้?')),
+      h('div', { class: 'staff-coupon' }, h('strong', null, it.title), h('span', { class: 'muted small' }, it.shopName), usableIn(it.places)),
+      h('p', { class: 'muted small' }, t('กดเมื่ออยู่ที่ร้าน คูปองจะถูกใช้ทันทีและย้อนกลับไม่ได้')),
+      err,
+      go,
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => couponView(it) }, t('ยังไม่ใช้')),
+    ),
+  );
 }
 
 // Staff confirm on its own screen: one code, which also says where (the server

@@ -452,7 +452,8 @@ func whereUsed(code, shopCode string, branches []codeBranch) (branch, problem, m
 	case isShop:
 		return "", "wrong_branch", "กรุณาใช้รหัสของสาขา" + strings.Join(usable, ", ")
 	case shopCode == "" && len(branches) == 0:
-		return "", "no_code", "ร้านยังไม่ได้ตั้งรหัสยืนยัน กรุณาติดต่อร้าน"
+		// The shop set no confirm code: the coupon is used on a tap.
+		return "", "", ""
 	}
 	return "", "wrong_code", "รหัสไม่ถูกต้อง"
 }

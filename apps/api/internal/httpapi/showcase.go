@@ -27,7 +27,7 @@ import (
 // claims of those campaigns; the shops themselves stay. Never on a
 // platform with real customers.
 
-//go:embed showcase/showcase.json showcase/fill.json showcase/img/*.jpg showcase/campaigns/*.jpg
+//go:embed showcase/showcase.json showcase/fill.json showcase/more.json showcase/img/*.jpg showcase/campaigns/*.jpg
 var showcaseFiles embed.FS
 
 // showcaseNotice ends every showcase campaign's text: brand names are real,

@@ -148,6 +148,16 @@ def movie():
     return corn + path("M890 420 H1290 L1250 800 H930Z", "#FFF6E9") + stripes + ticket
 
 
+def fine():
+    plate = circle(1180, 610, 300, "#EDE3D1") + circle(1180, 610, 232, "#FFFFFF") + circle(1180, 610, 232, "#EDE3D1", 'opacity=".35"')
+    cloche = (path("M960 590 A220 220 0 0 1 1400 590Z", "#C9A45C") + path("M995 560 A190 190 0 0 1 1110 420", extra='stroke="#F1DCA7" stroke-width="18" stroke-linecap="round" fill="none"')
+              + rect(930, 585, 500, 34, "#B08D47", 17) + circle(1180, 352, 32, "#B08D47"))
+    fork = line("M800 380 v420 M770 380 v110 q30 40 60 0 v-110", "#EDE3D1", 18)
+    knife = path("M1560 380 q48 120 0 240 v180", extra='stroke="#EDE3D1" stroke-width="22" stroke-linecap="round" fill="none"')
+    stars = star(1080, 190, 40, "#F1C96B") + star(1180, 160, 48, "#F1C96B") + star(1280, 190, 40, "#F1C96B")
+    return plate + cloche + fork + knife + stars
+
+
 # file name, two lines of text, background, text colour, drawing
 COVERS = [
     ("new-year", "ส่งท้ายปี", "ฉลองปีใหม่", "#1F2A5A", "#FFE9B8", new_year),
@@ -159,6 +169,7 @@ COVERS = [
     ("self-care", "พักบ้าง", "ดูแลตัวเอง", "#BFD8C8", "#25443A", care),
     ("home-family", "บ้านน่าอยู่", "ทั้งครอบครัว", "#BFE3F2", "#17445A", home),
     ("movies", "วันหยุดนี้", "ดูหนังกัน", "#23233B", "#FFE9B8", movie),
+    ("fine-dining", "อร่อยระดับ", "ดาวมิชลิน", "#2E1F1A", "#F1DCA7", fine),
 ]
 
 

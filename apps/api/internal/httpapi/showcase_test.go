@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,17 +58,45 @@ func TestShowcaseData(t *testing.T) {
 	}
 }
 
-// Every sample campaign has its cover.
+// Every sample campaign has its cover, those of more.json too.
 func TestDemoCovers(t *testing.T) {
-	if len(demoCovers) != len(demoLabels) {
-		t.Errorf("%d covers for %d campaigns", len(demoCovers), len(demoLabels))
+	b, err := showcaseFiles.ReadFile("showcase/more.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, c := range demoCovers {
-		if c.series != demoLabels[i].series || c.text == "" {
-			t.Errorf("cover %d: %q for %q", i, c.series, demoLabels[i].series)
+	var more moreData
+	if err := json.Unmarshal(b, &more); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for _, l := range demoLabels {
+		want[l.series] = true
+	}
+	for name := range more.Series {
+		want[name] = true
+	}
+	for _, c := range demoCovers {
+		if !want[c.series] || c.text == "" {
+			t.Errorf("cover %q: no such sample campaign, or no text", c.series)
 		}
+		delete(want, c.series)
 		if _, err := showcaseFiles.ReadFile("showcase/campaigns/" + c.picture + ".jpg"); err != nil {
 			t.Errorf("%s: %v (run scripts/campaign_covers.py)", c.series, err)
+		}
+	}
+	for name := range want {
+		t.Errorf("campaign %q has no cover", name)
+	}
+	// Each extra coupon: a picture, both languages, and a campaign that exists.
+	for _, c := range more.Coupons {
+		if _, err := showcaseFiles.ReadFile("showcase/img/" + c.Key + ".jpg"); err != nil {
+			t.Errorf("%s: %v (run scripts/showcase_images.py --more)", c.Key, err)
+		}
+		if c.En.Title == "" || c.Zh.Title == "" || len(c.En.Cond) != len(c.Cond) || len(c.Zh.Cond) != len(c.Cond) {
+			t.Errorf("%s: English or Chinese missing", c.Key)
+		}
+		if !slices.ContainsFunc(demoCovers, func(d struct{ series, picture, text string }) bool { return d.series == c.Series }) {
+			t.Errorf("%s: campaign %q is not a sample campaign", c.Key, c.Series)
 		}
 	}
 }

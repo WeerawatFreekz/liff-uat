@@ -73,7 +73,10 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	// coupon is not about.
 	rows, err := s.DB.Query(ctx, `
 		SELECT c.id::text, c.title, left(c.description, 2000), c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
-		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota, `+couponI18n+`, w.i18n
+		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota, `+couponI18n+`, w.i18n,
+		       (SELECT string_agg(DISTINCT concat_ws(' ', p.name, p.i18n->'en'->>'title', p.i18n->'zh'->>'title'), ' ')
+		        FROM branches b JOIN places p ON p.id = b.place_id
+		        WHERE b.workspace_id = c.workspace_id AND `+nearBranch+`)
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id
 		WHERE`+cardLive+` AND c.show_on_home AND c.granted_count < c.capacity
 		ORDER BY c.closes_at LIMIT 5000`)
@@ -84,8 +87,12 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 		d := &search.Doc{}
 		var granted int
 		var t docI18n
+		var places *string
 		err := r.Scan(&d.ID, &d.Title, &d.Description, &d.ImageURL, &d.Shop, &d.ShopID, &d.Category, &d.Tags,
-			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding, &d.ByBranch, &t.coupon, &t.shop)
+			&d.Capacity, &granted, &d.OpensAt, &d.ClosesAt, &d.Embedding, &d.ByBranch, &t.coupon, &t.shop, &places)
+		if places != nil {
+			d.Places = *places
+		}
 		d.Also, d.I18n = strings.TrimSpace(t.coupon.titles()+" "+t.shop.titles()), t
 		d.Remaining = max(d.Capacity-granted, 0)
 		return d, err

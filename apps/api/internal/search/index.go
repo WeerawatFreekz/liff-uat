@@ -19,10 +19,12 @@ type Doc struct {
 	ByBranch                         bool // seats per branch
 	OpensAt, ClosesAt                time.Time
 	Also                             string    // title and shop in other languages: found by them like by tags
+	Places                           string    // the places (malls, areas) where it can be used, in every language
 	I18n                             any       // the caller's: not used here
 	Embedding                        []float32 // unit length; nil = not made yet
 
 	title, desc, shop, tags string   // normalized
+	places                  string   // normalized
 	fz                      []string // letter pairs of title + shop + tags, in order
 	shown, all              string   // compact title+shop+tags; every text with its spaces
 }
@@ -98,9 +100,10 @@ func NewSnapshotGroups(docs []*Doc, synonyms []Group, clicks map[string]map[stri
 func (d *Doc) prepare() {
 	d.title, d.desc, d.shop = Normalize(d.Title), Normalize(d.Description), Normalize(d.Shop)
 	d.tags = Normalize(strings.Join(d.Tags, " ") + " " + d.Also)
+	d.places = Normalize(d.Places)
 	d.fz = pairSeq(d.title + " " + d.shop + " " + d.tags)
-	d.shown = compact(d.title + d.shop + d.tags)
-	d.all = d.title + " " + d.shop + " " + d.tags + " " + d.desc
+	d.shown = compact(d.title + d.shop + d.tags + d.places)
+	d.all = d.title + " " + d.shop + " " + d.tags + " " + d.places + " " + d.desc
 }
 
 func (s *Snapshot) Doc(id string) *Doc { return s.byID[id] }
@@ -357,7 +360,8 @@ func (s *Snapshot) Search(q Query) Result {
 			al := alt{groups: s.groups(a, nil, &res)}
 			// Text typed with the keyboard on English: searched as Thai too,
 			// but only used for campaigns the text itself does not find.
-			if c, kb := FromEnglishKeyboard(a); kb {
+			// A word people search ("bogo") is not Thai on the wrong keyboard.
+			if c, kb := FromEnglishKeyboard(a); kb && !s.inGroup(a) {
 				var ignore Result
 				al.kb, conv = s.groups(c, nil, &ignore), c
 			}
@@ -582,7 +586,9 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 	extra := map[string]bool{}
 	var out [][]variant
 	for i, w := range words {
-		g := []variant{{text: w, w: 1, fuzz: true, direct: true}}
+		// A word some campaign shows as typed is not a typo: no near misses
+		// ("เคเอฟซี" is KFC, not "เอสเอฟ ซีเนม่า").
+		g := []variant{{text: w, w: 1, fuzz: !s.shown(w), direct: true}}
 		if i == 0 && len(words) > 1 {
 			g = append(g, variant{text: text, w: 1.2, direct: true}) // the whole text, as typed
 		}
@@ -625,6 +631,33 @@ func (s *Snapshot) groups(text string, hint *Interpretation, res *Result) [][]va
 	return out
 }
 
+// shown: some campaign has w in its title, shop, tags or places, as typed.
+func (s *Snapshot) shown(w string) bool {
+	cw := compact(Normalize(w))
+	if utf8.RuneCountInString(cw) < 2 {
+		return false
+	}
+	for _, d := range s.Docs {
+		if strings.Contains(d.shown, cw) {
+			return true
+		}
+	}
+	return false
+}
+
+// inGroup: the text is a word of a synonym group as it stands.
+func (s *Snapshot) inGroup(text string) bool {
+	ct := compact(Normalize(text))
+	for _, g := range s.synonyms {
+		for _, w := range g {
+			if compact(w) == ct {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // leftovers: what is left of a one-word text around a synonym-group word
 // inside it (3+ letters each, like the rule in synonymsOf), so "อาหารคลีน"
 // gives "คลีน". Nothing when the text is that word or has spaces.
@@ -632,6 +665,9 @@ func (s *Snapshot) leftovers(text string) []string {
 	ct := compact(text)
 	if ct != Normalize(text) {
 		return nil // has spaces: words are already separate
+	}
+	if s.inGroup(text) {
+		return nil // the text is a word of its own ("โรงหนัง"), not two
 	}
 	var best string
 	for _, g := range s.synonyms {
@@ -719,7 +755,9 @@ func lexical(d *Doc, groups [][]variant) lexMatch {
 		for _, v := range g {
 			f, fuzzy := field(d, v)
 			if sc := v.w * f; sc > best {
-				best, bestDirect, bestBroad = sc, v.direct && !fuzzy && f >= 2.5, f == categoryScore || v.related
+				// Another word for it found only in a description ("ขนม" in
+				// a dog groomer's text) is not a match of what was typed.
+				best, bestDirect, bestBroad = sc, v.direct && !fuzzy && f >= 2.5, f == categoryScore || v.related || (!v.direct && f == descScore)
 			}
 		}
 		// Only the campaign's category ("ทำเล็บ" is beauty, so is a
@@ -762,8 +800,32 @@ func inside(s, w string) bool {
 	}
 }
 
+// latinIn: w starts a word of s ("tea" is in "tea time" and "teatime",
+// not in "steamed").
+func latinIn(s, w string) bool {
+	for from := 0; ; {
+		i := strings.Index(s[from:], w)
+		if i < 0 {
+			return false
+		}
+		i += from
+		prev, _ := utf8.DecodeLastRuneInString(s[:i])
+		if i == 0 || !(prev >= 'a' && prev <= 'z' || prev >= '0' && prev <= '9') {
+			return true
+		}
+		from = i + len(w)
+	}
+}
+
 // categoryScore: the word only names the campaign's category.
 const categoryScore = 1.0
+
+// placeScore: the word names a place where the campaign can be used.
+// descScore: the word is only in its description.
+const (
+	placeScore = 2.0
+	descScore  = 1.2
+)
 
 // field: where v is in the campaign, as a score; fuzzy says it was a near miss.
 func field(d *Doc, v variant) (float64, bool) {
@@ -773,23 +835,47 @@ func field(d *Doc, v variant) (float64, bool) {
 		return 0, false // one Thai letter matches everything
 	}
 	ct := compact(t)
+	// A two-letter Thai synonym ("ชา") is in too many other words ("ชาบู",
+	// "ชาม"): only a tag that is exactly it counts.
+	if !v.direct && n < 3 && !isLatinWord(t) {
+		for _, tag := range d.Tags {
+			if compact(Normalize(tag)) == ct {
+				return 2.5, false
+			}
+		}
+		return 0, false
+	}
+	in := func(s string) bool { return inside(compact(s), ct) }
+	if !v.direct && isLatinWord(t) {
+		// An English word for it starts a word: "tea" is not in "steamed".
+		in = func(s string) bool { return latinIn(s, Normalize(t)) }
+	}
 	switch {
-	case inside(compact(d.title), ct):
+	case in(d.title):
 		return 3, false
-	case inside(compact(d.shop), ct):
+	case in(d.shop):
 		return 2.5, false
-	case inside(compact(d.tags), ct):
+	case in(d.tags):
 		return 2.5, false
-	case inside(compact(d.desc), ct):
-		return 1.2, false
+	case in(d.places):
+		return placeScore, false
+	case in(d.desc):
+		return descScore, false
 	}
 	for _, w := range Categories[d.Category] {
 		if w == t {
 			return categoryScore, false
 		}
 	}
-	if v.fuzz && n >= 4 {
-		if f := d.fuzzy(t); f >= 0.4 {
+	// Near misses only for words long enough to tell apart: a short one
+	// shares its few letters with too much ("แอร์" with "แคร์", "ชาไทย"
+	// with "ทั่วไทย").
+	if v.fuzz && n >= 5 {
+		need := 0.4
+		if n == 5 {
+			need = 0.6
+		}
+		if f := d.fuzzy(t); f >= need {
 			return 2.4 * f, true
 		}
 	}

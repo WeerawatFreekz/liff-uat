@@ -37,16 +37,24 @@ var demoPlaces = []demoPlace{
 
 // demoShopPlaces: which sample shop has a branch at which place (by key).
 var demoShopPlaces = map[string][]string{
-	"demo-starbucks":   {"PARAGON", "CTW", "ICONSIAM", "CMFEST", "PHUKET"},
-	"demo-cafe-amazon": {"MEGA", "JJ", "NIMMAN", "PATTAYA"},
-	"demo-mk":          {"LADPRAO", "MEGA", "CMFEST", "PHUKET", "PATTAYA"},
-	"demo-kfc":         {"LADPRAO", "ICONSIAM", "MEGA"},
-	"demo-watsons":     {"PARAGON", "CTW", "LADPRAO", "PATTAYA"},
-	"demo-after-you":   {"PARAGON", "ICONSIAM", "CMFEST"},
-	"demo-swensens":    {"CTW", "MEGA", "PHUKET"},
-	"sample-cafe":      {"NIMMAN"},
-	"sample-tea":       {"JJ", "CTW"},
-	"sample-bakery":    {"JJ"},
+	"demo-starbucks":      {"PARAGON", "CTW", "ICONSIAM", "CMFEST", "PHUKET"},
+	"demo-cafe-amazon":    {"MEGA", "JJ", "NIMMAN", "PATTAYA"},
+	"demo-mk":             {"LADPRAO", "MEGA", "CMFEST", "PHUKET", "PATTAYA"},
+	"demo-kfc":            {"LADPRAO", "ICONSIAM", "MEGA"},
+	"demo-watsons":        {"PARAGON", "CTW", "LADPRAO", "PATTAYA"},
+	"demo-after-you":      {"PARAGON", "ICONSIAM", "CMFEST"},
+	"demo-swensens":       {"CTW", "MEGA", "PHUKET"},
+	"demo-chatramue":      {"JJ", "CTW", "MEGA"},
+	"demo-central":        {"CTW", "LADPRAO", "CMFEST", "PATTAYA"},
+	"demo-major":          {"PARAGON", "ICONSIAM", "MEGA"},
+	"demo-sf":             {"CTW", "LADPRAO"},
+	"demo-bbq-plaza":      {"LADPRAO", "MEGA"},
+	"demo-pizza-company":  {"LADPRAO", "PATTAYA"},
+	"demo-fuji":           {"PARAGON", "CTW"},
+	"demo-gourmet-market": {"PARAGON", "ICONSIAM"},
+	"sample-cafe":         {"NIMMAN"},
+	"sample-tea":          {"JJ", "CTW"},
+	"sample-bakery":       {"JJ"},
 }
 
 // DemoPlacesDone: what DemoPlaces added.

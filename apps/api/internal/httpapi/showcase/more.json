@@ -1,0 +1,172 @@
+{
+  "note": "More sample coupons for the pitch, for words people search that had no coupon (บิงซู, ชาไทย, มิชลิน, ทีวี, รองเท้า, คริสต์มาส, ราเมง ...). Added by `api -demo-more` to shops that do not have them yet; pictures are drawn by scripts/showcase_images.py. Sample data, not real promotions.",
+  "series": {
+    "อร่อยระดับมิชลิน": {
+      "desc": "ร้านอร่อยที่มิชลินไกด์แนะนำ และเมนูพิเศษจากเชฟ",
+      "en": {"title": "MICHELIN-worthy bites", "desc": "Restaurants the MICHELIN Guide recommends, and dishes from the chefs."},
+      "zh": {"title": "米其林级美味", "desc": "米其林指南推荐的餐厅及主厨特色菜。"}
+    }
+  },
+  "coupons": [
+    {
+      "key": "afteryou-mango", "shop": "demo-after-you", "series": "แก้วโปรดคลายร้อน",
+      "title": "มะม่วงบิงซู ลด 60 บาท", "category": "dessert", "tags": ["บิงซู", "มะม่วง"],
+      "capacity": 300, "opens": -1, "days": 45, "mode": "instant",
+      "desc": "บิงซูเนื้อนุ่มราดมะม่วงน้ำดอกไม้สุกหวานฉ่ำ ท็อปด้วยข้าวเหนียวมูนและซอสกะทิ เมนูประจำฤดูร้อน",
+      "cond": ["เฉพาะมะม่วงบิงซูขนาดปกติ", "ทานที่ร้านเท่านั้น", "1 สิทธิ์ต่อ 1 ถ้วย"],
+      "art": {"emoji": "🥭", "headline": "ลด 60.-", "sub": "มะม่วงบิงซู", "colors": ["#F4A62A", "#C9541A"]},
+      "en": {"title": "Mango bingsu, 60 baht off", "desc": "Soft shaved ice with sweet, juicy Nam Dok Mai mango, topped with sticky rice and coconut sauce. A summer favourite.", "cond": ["Regular-size mango bingsu only.", "Dine-in only.", "One per bowl."]},
+      "zh": {"title": "芒果雪冰立减 60 泰铢", "desc": "绵密雪冰配香甜多汁的金煌芒果，再加糯米饭和椰浆。夏季人气甜品。", "cond": ["仅限常规份芒果雪冰。", "仅限堂食。", "每碗限用一次。"]}
+    },
+    {
+      "key": "chatramue-frappe", "shop": "demo-chatramue", "series": "แก้วโปรดคลายร้อน",
+      "title": "ชาไทยปั่น 2 แก้ว ลด 20 บาท", "category": "drink", "tags": ["ชาไทย", "ชาปั่น"],
+      "capacity": 400, "opens": -1, "days": 40, "mode": "instant",
+      "desc": "ชาไทยสูตรต้นตำรับปั่นละเอียดกับนมสด หอมเข้มข้น เย็นชื่นใจ สั่ง 2 แก้วลดทันที 20 บาท",
+      "cond": ["เมื่อสั่งชาไทยปั่น 2 แก้วในใบเสร็จเดียว", "ใช้ได้ทั้งหน้าร้านและเคาน์เตอร์ในห้าง", "1 สิทธิ์ต่อ 1 ใบเสร็จ"],
+      "art": {"emoji": "🧋", "headline": "2 แก้ว ลด 20.-", "sub": "ชาไทยปั่น", "colors": ["#E8731C", "#9C3D10"]},
+      "en": {"title": "Thai tea frappé: 20 baht off two", "desc": "The original Thai tea blended with fresh milk: rich, fragrant and icy. Order two and get 20 baht off.", "cond": ["With two Thai tea frappés on one receipt.", "At shops and mall counters.", "One per receipt."]},
+      "zh": {"title": "泰式冰沙奶茶两杯减 20 泰铢", "desc": "正宗泰式奶茶加鲜奶打成冰沙，浓郁清凉。点两杯立减 20 泰铢。", "cond": ["同一张收据购买两杯泰式冰沙奶茶。", "门店及商场柜台均可使用。", "每张收据限用一次。"]}
+    },
+    {
+      "key": "starbucks-latte", "shop": "demo-starbucks", "series": "1 แถม 1 ชวนเพื่อนมาคุ้ม",
+      "title": "กาแฟลาเต้ แก้วที่ 2 ลด 50%", "category": "drink", "tags": ["กาแฟ", "ลาเต้"],
+      "capacity": 500, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "ลาเต้ร้อนหรือเย็นจากเมล็ดคั่วเข้ม นมนุ่ม สั่ง 2 แก้ว แก้วที่ 2 ลดครึ่งราคา ชวนเพื่อนมาคุยงานหรือพักเบรกบ่าย",
+      "cond": ["ลดจากแก้วที่ราคาต่ำกว่า", "ทุกขนาด ทั้งร้อนและเย็น", "1 สิทธิ์ต่อ 1 ใบเสร็จ"],
+      "art": {"emoji": "☕", "headline": "แก้วที่ 2 ลด 50%", "sub": "กาแฟลาเต้", "colors": ["#00704A", "#3E2A1E"]},
+      "en": {"title": "Latte: second cup 50% off", "desc": "Hot or iced latte with dark-roast beans and smooth milk. Order two and the second is half price. Bring a friend for a chat or an afternoon break.", "cond": ["The discount is on the lower-priced cup.", "Any size, hot or iced.", "One per receipt."]},
+      "zh": {"title": "拿铁第二杯 5 折", "desc": "深烘咖啡豆配顺滑牛奶，冷热皆可。点两杯，第二杯半价。约朋友聊天或下午小憩。", "cond": ["折扣按较低价的一杯计算。", "任何杯型，冷热皆可。", "每张收据限用一次。"]}
+    },
+    {
+      "key": "kfc-pop", "shop": "demo-kfc", "series": "อิ่มคุ้มทั้งแก๊ง",
+      "title": "ไก่ป๊อปถังใหญ่ ลด 40 บาท", "category": "food", "tags": ["ไก่ทอด", "ไก่ป๊อป"],
+      "capacity": 400, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "ไก่ทอดชิ้นพอดีคำ กรอบนอกนุ่มใน ถังใหญ่แบ่งกันกินได้ทั้งแก๊ง ลดทันที 40 บาท",
+      "cond": ["เฉพาะไก่ป๊อปถังใหญ่", "ทานที่ร้านหรือสั่งกลับบ้าน ไม่รวมเดลิเวอรี", "1 คูปองต่อ 1 ถัง"],
+      "art": {"emoji": "🍗", "headline": "ลด 40.-", "sub": "ไก่ป๊อปถังใหญ่", "colors": ["#D62B2B", "#7A1010"]},
+      "en": {"title": "Large popcorn chicken bucket, 40 baht off", "desc": "Bite-size fried chicken, crispy outside and juicy inside. A large bucket to share with the gang, 40 baht off.", "cond": ["Large popcorn chicken bucket only.", "Dine-in or takeaway; not for delivery.", "One coupon per bucket."]},
+      "zh": {"title": "大桶鸡米花立减 40 泰铢", "desc": "一口一块的炸鸡，外酥里嫩。大桶分享装，朋友一起吃，立减 40 泰铢。", "cond": ["仅限大桶鸡米花。", "堂食或外带，不含外送。", "每桶限用一张优惠券。"]}
+    },
+    {
+      "key": "michelin-bib", "shop": "demo-michelin", "series": "อร่อยระดับมิชลิน",
+      "title": "มื้อกลางวันร้านบิบ กูร์มองด์ ลด 20%", "category": "food", "tags": ["มิชลิน", "บิบกูร์มองด์", "อาหารไทย"],
+      "capacity": 150, "opens": -1, "days": 45, "mode": "queue",
+      "desc": "อาหารไทยรสมือจัดจ้านจากร้านที่ได้รางวัลบิบ กูร์มองด์ ทั้งแกงเขียวหวาน ต้มยำ และผัดกะเพรา เฉพาะมื้อกลางวัน",
+      "cond": ["วันจันทร์ถึงศุกร์ 11:00–14:00", "ร้านที่ร่วมรายการใน EM Market Hall ชั้น 6", "ลดสูงสุด 300 บาทต่อบิล"],
+      "art": {"emoji": "🍛", "headline": "ลด 20%", "sub": "มื้อกลางวันบิบ กูร์มองด์", "colors": ["#B8202F", "#5B0F17"]},
+      "en": {"title": "20% off lunch at a Bib Gourmand restaurant", "desc": "Bold Thai flavours from a Bib Gourmand restaurant: green curry, tom yum and holy basil stir-fry. Lunch only.", "cond": ["Monday to Friday, 11:00–14:00.", "Participating restaurants at EM Market Hall, 6th floor.", "Up to 300 baht off per bill."]},
+      "zh": {"title": "必比登推介餐厅午餐 8 折", "desc": "必比登推介餐厅的地道泰味：绿咖喱、冬阴功和打抛炒。仅限午餐。", "cond": ["周一至周五 11:00–14:00。", "EM Market Hall 6 楼参与活动的餐厅。", "每单最多减 300 泰铢。"]}
+    },
+    {
+      "key": "michelin-chef", "shop": "demo-michelin", "series": "อร่อยระดับมิชลิน",
+      "title": "เชฟส์เทเบิล 5 คอร์ส ลด 1,000 บาท", "category": "food", "tags": ["มิชลิน", "ไฟน์ไดนิ่ง", "ดินเนอร์"],
+      "capacity": 40, "opens": 3, "days": 30, "mode": "queue",
+      "desc": "ดินเนอร์ 5 คอร์สจากเชฟร้านมิชลินสตาร์ วัตถุดิบตามฤดูกาลจากเกษตรกรไทย นั่งเคาน์เตอร์ดูเชฟทำสด ๆ",
+      "cond": ["สำหรับ 2 ท่านขึ้นไป จองล่วงหน้าอย่างน้อย 3 วัน", "ดินเนอร์รอบ 18:00 และ 20:30", "ไม่รวมเครื่องดื่ม"],
+      "art": {"emoji": "🍽️", "headline": "ลด 1,000.-", "sub": "เชฟส์เทเบิล 5 คอร์ส", "colors": ["#2B2B2B", "#8C6A2F"]},
+      "en": {"title": "5-course chef's table, 1,000 baht off", "desc": "A 5-course dinner by a MICHELIN-starred chef, with seasonal produce from Thai farmers. Sit at the counter and watch it made.", "cond": ["For 2 or more; book at least 3 days ahead.", "Dinner at 18:00 and 20:30.", "Drinks not included."]},
+      "zh": {"title": "五道菜主厨餐桌立减 1,000 泰铢", "desc": "米其林星级主厨的五道菜晚餐，采用泰国农户的当季食材，坐在吧台看主厨现场烹制。", "cond": ["两人及以上，至少提前 3 天预订。", "晚餐 18:00 及 20:30 两场。", "不含饮料。"]}
+    },
+    {
+      "key": "swensens-cake", "shop": "demo-swensens", "series": "บ้านและครอบครัว",
+      "title": "ไอศกรีมเค้ก 1 ปอนด์ ลด 100 บาท", "category": "dessert", "tags": ["ไอศกรีม", "เค้ก", "วันเกิด"],
+      "capacity": 200, "opens": -1, "days": 45, "mode": "instant",
+      "desc": "เค้กไอศกรีมสำหรับวันเกิดหรือวันพิเศษ เลือกได้ 6 รสชาติ เขียนข้อความบนหน้าเค้กฟรี",
+      "cond": ["สั่งล่วงหน้าอย่างน้อย 1 วัน", "รับเองที่ร้าน", "1 สิทธิ์ต่อ 1 ปอนด์"],
+      "art": {"emoji": "🎂", "headline": "ลด 100.-", "sub": "ไอศกรีมเค้ก 1 ปอนด์", "colors": ["#E2445C", "#7B1E3C"]},
+      "en": {"title": "1-pound ice cream cake, 100 baht off", "desc": "An ice cream cake for a birthday or a special day. Six flavours, and a free message on top.", "cond": ["Order at least 1 day ahead.", "Pick up at the shop.", "One per pound."]},
+      "zh": {"title": "1 磅冰淇淋蛋糕立减 100 泰铢", "desc": "生日或特别日子的冰淇淋蛋糕，6 种口味可选，蛋糕上免费写祝福语。", "cond": ["至少提前 1 天预订。", "到店自取。", "每磅限用一次。"]}
+    },
+    {
+      "key": "central-shoes", "shop": "demo-central", "series": "ส่งท้ายปี ต้อนรับปีใหม่ 2570",
+      "title": "รองเท้าและกระเป๋า ลดเพิ่ม 15%", "category": "fashion", "tags": ["รองเท้า", "กระเป๋า", "แฟชั่น"],
+      "capacity": 600, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "รองเท้าผ้าใบ รองเท้าหนัง และกระเป๋าแบรนด์ดังกว่า 50 แบรนด์ ลดเพิ่มอีก 15% จากราคาป้าย",
+      "cond": ["ลดจากราคาป้าย ไม่รวมสินค้าลดราคาพิเศษ", "แบรนด์ที่ร่วมรายการตามที่ห้างประกาศ", "1 สิทธิ์ต่อ 1 ใบเสร็จ"],
+      "art": {"emoji": "👟", "headline": "ลดเพิ่ม 15%", "sub": "รองเท้าและกระเป๋า", "colors": ["#1F3A93", "#0B1A4A"]},
+      "en": {"title": "Shoes and bags: extra 15% off", "desc": "Sneakers, leather shoes and bags from over 50 well-known brands: an extra 15% off the tag price.", "cond": ["Off the tag price; excludes special-price items.", "Participating brands as announced by the store.", "One per receipt."]},
+      "zh": {"title": "鞋履及手袋额外 85 折", "desc": "50 多个知名品牌的运动鞋、皮鞋和手袋，在标价基础上额外 85 折。", "cond": ["以标价为准，特价商品除外。", "参与品牌以商场公告为准。", "每张收据限用一次。"]}
+    },
+    {
+      "key": "mall-xmas", "shop": "demo-the-mall", "series": "ส่งท้ายปี ต้อนรับปีใหม่ 2570",
+      "title": "ช้อปคริสต์มาสครบ 3,000 บาท รับบัตรกำนัล 300 บาท", "category": "fashion", "tags": ["คริสต์มาส", "christmas", "ของขวัญ"],
+      "capacity": 500, "opens": -1, "days": 20, "mode": "instant",
+      "desc": "เลือกของขวัญคริสต์มาสให้คนที่คุณรัก ช้อปครบ 3,000 บาทรับบัตรกำนัล 300 บาท ใช้ได้ทุกแผนกในห้าง",
+      "cond": ["ยอดซื้อรวมครบ 3,000 บาท ภายในวันเดียวกัน", "แลกที่จุดบริการลูกค้า", "บัตรกำนัลใช้ได้ถึงสิ้นเดือนมกราคม"],
+      "art": {"emoji": "🎄", "headline": "รับ 300.-", "sub": "ช้อปคริสต์มาสครบ 3,000", "colors": ["#1E7A46", "#B3202E"]},
+      "en": {"title": "Christmas shopping: 300 baht gift voucher for 3,000 baht", "desc": "Pick Christmas gifts for the people you love. Spend 3,000 baht and get a 300 baht gift voucher for any department.", "cond": ["3,000 baht or more in one day.", "Redeem at customer service.", "The voucher can be used until the end of January."]},
+      "zh": {"title": "圣诞购物满 3,000 泰铢送 300 泰铢礼券", "desc": "为爱的人挑选圣诞礼物。消费满 3,000 泰铢送 300 泰铢礼券，商场各部门通用。", "cond": ["当天累计消费满 3,000 泰铢。", "到客服中心兑换。", "礼券有效期至一月底。"]}
+    },
+    {
+      "key": "watsons-cream", "shop": "demo-watsons", "series": "1 แถม 1 ชวนเพื่อนมาคุ้ม",
+      "title": "ครีมบำรุงผิว ซื้อ 1 แถม 1", "category": "beauty", "tags": ["ครีม", "สกินแคร์", "1 แถม 1"],
+      "capacity": 300, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "ครีมบำรุงผิวหน้าและผิวกายจากแบรนด์ที่ร่วมรายการ ซื้อ 1 ชิ้นรับฟรีอีก 1 ชิ้นในราคาเท่ากันหรือน้อยกว่า",
+      "cond": ["ชิ้นที่แถมต้องราคาเท่ากันหรือน้อยกว่า", "เฉพาะสินค้าที่มีป้ายร่วมรายการ", "1 สิทธิ์ต่อ 1 ใบเสร็จ"],
+      "art": {"emoji": "🧴", "headline": "1 แถม 1", "sub": "ครีมบำรุงผิว", "colors": ["#16A3A9", "#0B5A6E"]},
+      "en": {"title": "Skin cream: buy 1 get 1", "desc": "Face and body creams from participating brands. Buy one and get a second of the same or lower price free.", "cond": ["The free item must be the same price or lower.", "Only items with the promotion label.", "One per receipt."]},
+      "zh": {"title": "护肤霜买一送一", "desc": "参与品牌的面霜及身体乳，买一件送一件同价或更低价商品。", "cond": ["赠品须同价或更低价。", "仅限贴有活动标签的商品。", "每张收据限用一次。"]}
+    },
+    {
+      "key": "homepro-tv", "shop": "demo-homepro", "series": "บ้านและครอบครัว",
+      "title": "ทีวี 55 นิ้วขึ้นไป ลด 2,000 บาท", "category": "other", "tags": ["ทีวี", "เครื่องใช้ไฟฟ้า"],
+      "capacity": 150, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "สมาร์ททีวีจอใหญ่ 55 นิ้วขึ้นไป ดูหนังและบอลเต็มตา ลดทันที 2,000 บาท ส่งและติดตั้งฟรีในกรุงเทพฯ และปริมณฑล",
+      "cond": ["เฉพาะทีวีขนาด 55 นิ้วขึ้นไป", "ใช้ที่สาขาเท่านั้น ไม่รวมออนไลน์", "1 สิทธิ์ต่อ 1 เครื่อง"],
+      "art": {"emoji": "📺", "headline": "ลด 2,000.-", "sub": "ทีวี 55 นิ้วขึ้นไป", "colors": ["#F28C1F", "#9E3D0B"]},
+      "en": {"title": "55-inch TVs and up, 2,000 baht off", "desc": "Big smart TVs from 55 inches for films and football: 2,000 baht off, with free delivery and installation in Bangkok and nearby.", "cond": ["TVs of 55 inches or more only.", "In store only; not online.", "One per TV."]},
+      "zh": {"title": "55 英寸及以上电视立减 2,000 泰铢", "desc": "55 英寸及以上大屏智能电视，看电影看球更过瘾。立减 2,000 泰铢，曼谷及周边免费送货安装。", "cond": ["仅限 55 英寸及以上电视。", "仅限门店使用，不含网购。", "每台限用一次。"]}
+    },
+    {
+      "key": "major-kids", "shop": "demo-major", "series": "หนังดีวันหยุด",
+      "title": "ตั๋วหนังเด็ก ฟรีป๊อปคอร์น", "category": "lifestyle", "tags": ["หนัง", "เด็ก", "ครอบครัว"],
+      "capacity": 300, "opens": -1, "days": 40, "mode": "instant",
+      "desc": "พาลูก ๆ ดูหนังการ์ตูนวันหยุด ซื้อตั๋วเด็ก รับป๊อปคอร์นขนาดกลางฟรี 1 ถ้วย",
+      "cond": ["เด็กอายุไม่เกิน 12 ปี", "วันเสาร์ อาทิตย์ และวันหยุดนักขัตฤกษ์", "1 สิทธิ์ต่อ 1 ตั๋ว"],
+      "art": {"emoji": "🍿", "headline": "ฟรีป๊อปคอร์น", "sub": "เมื่อซื้อตั๋วหนังเด็ก", "colors": ["#7B2FBE", "#2A0F55"]},
+      "en": {"title": "Kids' movie ticket with free popcorn", "desc": "Take the kids to a weekend cartoon. Buy a child's ticket and get a free medium popcorn.", "cond": ["Children up to 12.", "Saturdays, Sundays and public holidays.", "One per ticket."]},
+      "zh": {"title": "儿童电影票送爆米花", "desc": "周末带孩子看动画片。购买儿童票送中杯爆米花一份。", "cond": ["12 岁及以下儿童。", "周六、周日及法定节假日。", "每张票限用一次。"]}
+    },
+    {
+      "key": "centara-countdown", "shop": "demo-centara", "series": "เที่ยวให้สุด",
+      "title": "แพ็กเกจเคาท์ดาวน์ปีใหม่ ลด 25%", "category": "travel", "tags": ["ปีใหม่", "เคาท์ดาวน์", "โรงแรม"],
+      "capacity": 80, "opens": -1, "days": 18, "mode": "queue",
+      "desc": "ฉลองปีใหม่ริมทะเล ห้องพัก 2 คืน พร้อมดินเนอร์เคาท์ดาวน์และชมพลุเที่ยงคืน สำหรับ 2 ท่าน",
+      "cond": ["เข้าพัก 30 ธันวาคม ถึง 1 มกราคม", "รวมอาหารเช้าและดินเนอร์เคาท์ดาวน์สำหรับ 2 ท่าน", "ห้องมีจำนวนจำกัด"],
+      "art": {"emoji": "🎆", "headline": "ลด 25%", "sub": "แพ็กเกจเคาท์ดาวน์", "colors": ["#14213D", "#7A4FB8"]},
+      "en": {"title": "New Year countdown package, 25% off", "desc": "Welcome the new year by the sea: two nights with a countdown dinner and midnight fireworks, for two.", "cond": ["Stays from 30 December to 1 January.", "Breakfast and countdown dinner for two included.", "Limited rooms."]},
+      "zh": {"title": "新年倒数套餐 75 折", "desc": "在海边迎接新年：两晚住宿，含倒数晚宴和午夜烟花，两人同行。", "cond": ["入住 12 月 30 日至 1 月 1 日。", "含两人早餐及倒数晚宴。", "房间数量有限。"]}
+    },
+    {
+      "key": "fuji-ramen", "shop": "demo-fuji", "series": "อิ่มคุ้มทั้งแก๊ง",
+      "title": "ราเมงชุดใหญ่ ลด 50 บาท", "category": "food", "tags": ["ราเมง", "อาหารญี่ปุ่น"],
+      "capacity": 300, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "ราเมงน้ำซุปกระดูกหมูเคี่ยว 12 ชั่วโมง พร้อมเกี๊ยวซ่าและชาเขียว ลดทันที 50 บาท",
+      "cond": ["เฉพาะชุดราเมงพร้อมเกี๊ยวซ่า", "ทานที่ร้านเท่านั้น", "1 สิทธิ์ต่อ 1 ชุด"],
+      "art": {"emoji": "🍜", "headline": "ลด 50.-", "sub": "ราเมงชุดใหญ่", "colors": ["#C0392B", "#4A1410"]},
+      "en": {"title": "Ramen set, 50 baht off", "desc": "Ramen in pork bone broth simmered for 12 hours, with gyoza and green tea: 50 baht off.", "cond": ["Ramen set with gyoza only.", "Dine-in only.", "One per set."]},
+      "zh": {"title": "拉面套餐立减 50 泰铢", "desc": "熬煮 12 小时的猪骨汤拉面，配煎饺和绿茶，立减 50 泰铢。", "cond": ["仅限含煎饺的拉面套餐。", "仅限堂食。", "每套限用一次。"]}
+    },
+    {
+      "key": "pizza-tuesday", "shop": "demo-pizza-company", "series": "1 แถม 1 ชวนเพื่อนมาคุ้ม",
+      "title": "พิซซ่า 1 แถม 1 ทุกวันอังคาร", "category": "food", "tags": ["พิซซ่า", "1 แถม 1"],
+      "capacity": 400, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "สั่งพิซซ่าถาดกลางหน้าใดก็ได้ รับฟรีอีก 1 ถาดในราคาเท่ากันหรือน้อยกว่า ทุกวันอังคาร",
+      "cond": ["ทุกวันอังคาร", "ถาดที่แถมต้องราคาเท่ากันหรือน้อยกว่า", "ทานที่ร้านและรับเองที่ร้าน ไม่รวมเดลิเวอรี"],
+      "art": {"emoji": "🍕", "headline": "1 แถม 1", "sub": "พิซซ่าทุกวันอังคาร", "colors": ["#E03A1E", "#2E7D32"]},
+      "en": {"title": "Pizza buy 1 get 1 every Tuesday", "desc": "Order any medium pizza and get a second of the same or lower price free, every Tuesday.", "cond": ["Every Tuesday.", "The free pizza must be the same price or lower.", "Dine-in and pick-up only; not for delivery."]},
+      "zh": {"title": "每周二披萨买一送一", "desc": "点任意中号披萨，免费再送一个同价或更低价的披萨，每周二。", "cond": ["每周二。", "赠送披萨须同价或更低价。", "仅限堂食及到店自取，不含外送。"]}
+    },
+    {
+      "key": "gourmet-fruit", "shop": "demo-gourmet-market", "series": "บ้านและครอบครัว",
+      "title": "ผลไม้นำเข้า ลด 15%", "category": "food", "tags": ["ผลไม้", "ซูเปอร์มาร์เก็ต"],
+      "capacity": 300, "opens": -1, "days": 30, "mode": "instant",
+      "desc": "สตรอว์เบอร์รีญี่ปุ่น องุ่นไชน์มัสแคท และเชอร์รีนำเข้า คัดลูกสวยส่งตรงทุกสัปดาห์ ลด 15%",
+      "cond": ["เฉพาะผลไม้นำเข้าที่ร่วมรายการ", "ซื้อขั้นต่ำ 500 บาท", "1 สิทธิ์ต่อ 1 ใบเสร็จ"],
+      "art": {"emoji": "🍓", "headline": "ลด 15%", "sub": "ผลไม้นำเข้า", "colors": ["#C2185B", "#5D1049"]},
+      "en": {"title": "Imported fruit, 15% off", "desc": "Japanese strawberries, Shine Muscat grapes and imported cherries, picked and flown in every week: 15% off.", "cond": ["Participating imported fruit only.", "Minimum spend 500 baht.", "One per receipt."]},
+      "zh": {"title": "进口水果 85 折", "desc": "日本草莓、阳光玫瑰葡萄和进口樱桃，每周精选直送，85 折。", "cond": ["仅限参与活动的进口水果。", "最低消费 500 泰铢。", "每张收据限用一次。"]}
+    }
+  ]
+}

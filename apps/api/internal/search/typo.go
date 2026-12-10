@@ -216,7 +216,7 @@ func buildVocab(docs []*Doc, synonyms [][]string) []vocabWord {
 		for _, t := range d.Tags {
 			add(t, true)
 		}
-		for _, w := range split(d.Title + " " + d.Shop + " " + d.Also) {
+		for _, w := range split(d.Title + " " + d.Shop + " " + d.Also + " " + d.Places) {
 			add(w, false)
 		}
 	}

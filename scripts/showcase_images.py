@@ -9,6 +9,10 @@ Run from the repository root after changing showcase.json:
 
     python scripts/showcase_images.py
 
+The extra coupons of more.json only (keeps the others):
+
+    python scripts/showcase_images.py --more
+
 Original graphics only: no brand logos, no pictures taken from other sites.
 """
 
@@ -96,7 +100,25 @@ def shoot(exe, tmp, name, markup, w, h):
     Image.open(png).convert("RGB").crop((0, 0, w, h)).save(OUT / (name + ".jpg"), "JPEG", quality=84, optimize=True)
 
 
+def more():
+    """Only the coupons of more.json (api -demo-more), next to the others."""
+    data = json.loads((DATA / "showcase.json").read_text(encoding="utf-8"))
+    names = {s["slug"]: s["name"].split(" (")[0] for s in data["shops"]}
+    extra = json.loads((DATA / "more.json").read_text(encoding="utf-8"))
+    exe = chrome()
+    OUT.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        for c in extra["coupons"]:
+            shoot(exe, tmp, c["key"], page(c["art"], names.get(c["shop"], ""), 1080, 1080), 1080, 1080)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(len(extra["coupons"]), "pictures in", OUT)
+
+
 def main():
+    if "--more" in sys.argv:
+        return more()
     data = json.loads((DATA / "showcase.json").read_text(encoding="utf-8"))
     exe = chrome()
     if OUT.exists():

@@ -190,3 +190,30 @@ func demoFillCLI() error {
 		done.Conditions, done.Translated, done.Names)
 	return nil
 }
+
+// demoMoreCLI adds the extra sample coupons and reopens ended ones (see
+// httpapi.DemoMore).
+func demoMoreCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	store := imageStore(cfg)
+	done, err := httpapi.DemoMore(ctx, db, store)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d sample coupons added, %d ended ones open again for 30 days, %d sample branches added, %d campaign covers added; nothing deleted\n",
+		done.Coupons, done.Renewed, done.Places.Branches, done.Campaigns.Covers)
+	if store == nil {
+		fmt.Println("no picture bucket set (R2_BUCKET): the pictures show only in the development app")
+	}
+	return nil
+}

@@ -439,9 +439,10 @@ function provinceSheet(done = () => {}) {
   });
 }
 
-// The gear: the language, the verified number, the province and logging out (verify a
-// number again, as when changing it).
-function settingsMenu() {
+// The gear: the language, the verified number, the province, Near me and
+// logging out (verify a number again, as when changing it).
+// highlightNear: opened from the Near me menu while it is off.
+function settingsMenu({ highlightNear = false } = {}) {
   const phone = h('span', { class: 'value' }, t('กำลังโหลด…'));
   sheet((close) => [
     h('h2', null, t('ตั้งค่า')),
@@ -486,22 +487,7 @@ function settingsMenu() {
       h('span', { class: 'muted' }, t('จังหวัดของคุณ')),
       h('span', { class: 'value' }, `${t(state.user.province || 'ยังไม่ระบุ')} ›`),
     ),
-    state.near && navigator.geolocation
-      ? h(
-          'button',
-          {
-            class: 'menu-row',
-            type: 'button',
-            onclick: () => {
-              close();
-              if (nearAnswer() === '1') refuseNear();
-              else nearView();
-            },
-          },
-          h('span', { class: 'muted' }, t('คูปองใกล้ฉัน')),
-          h('span', { class: 'value' }, nearAnswer() === '1' ? t('ใช้ตำแหน่งอยู่ · แตะเพื่อปิด') : t('ปิดอยู่ · แตะเพื่อเปิด')),
-        )
-      : null,
+    state.near && navigator.geolocation ? nearSwitch(close, highlightNear) : null,
     h(
       'button',
       {
@@ -520,6 +506,60 @@ function settingsMenu() {
     .then((me) => (phone.textContent = me.phone || '-'))
     .catch(() => (phone.textContent = '-'));
 }
+
+// Near me on / off. On asks the phone for the position (the phone may ask
+// them first), then shows the coupons near them.
+function nearSwitch(close, highlight) {
+  const on = () => nearAnswer() === '1';
+  const sw = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-label': t('คูปองใกล้ฉัน') });
+  const note = h('span', { class: 'small muted' });
+  const show = (msg) => {
+    sw.setAttribute('aria-checked', String(on()));
+    note.textContent = msg || (on() ? t('ใช้ตำแหน่งของคุณอยู่') : t('เปิดเพื่อดูคูปองในที่ที่คุณอยู่'));
+    note.classList.toggle('err', !!msg);
+  };
+  sw.onclick = async () => {
+    if (on()) {
+      storeNear(false);
+      show();
+      if (document.querySelector('.nav-near.on')) {
+        close();
+        homeView();
+      }
+      return;
+    }
+    sw.disabled = true;
+    sw.setAttribute('aria-busy', 'true');
+    note.textContent = t('กำลังหาตำแหน่ง…');
+    const x = await locate().then(() => null, (e) => e);
+    sw.disabled = false;
+    sw.removeAttribute('aria-busy');
+    if (!x) {
+      close();
+      return nearView();
+    }
+    show(x.code === 1 ? t('มือถือไม่อนุญาตให้ใช้ตำแหน่ง เปิดสิทธิ์ตำแหน่งของแอป LINE ในการตั้งค่ามือถือ แล้วลองอีกครั้ง') : t('หาตำแหน่งไม่สำเร็จ ลองอีกครั้ง'));
+  };
+  show();
+  const row = h(
+    'div',
+    { class: `menu-row near-row${highlight ? ' hl' : ''}` },
+    h(
+      'span',
+      { class: 'near-text' },
+      h('span', { class: highlight ? '' : 'muted' }, t('คูปองใกล้ฉัน')),
+      note,
+      h('span', { class: 'small muted' }, t('มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ')),
+    ),
+    sw,
+  );
+  if (highlight) requestAnimationFrame(() => sw.focus());
+  return row;
+}
+
+// The Near me menu, banners and links: the coupons when it is on, otherwise
+// the switch in the settings, highlighted.
+const openNear = () => (nearAnswer() === '1' ? nearView() : settingsMenu({ highlightNear: true }));
 
 function confirmLogout() {
   sheet((close) => [
@@ -1771,7 +1811,7 @@ function bottomNav(active, above) {
       h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
       h('span', null, label),
     );
-  const near = item('near', icon('pin'), t('ใกล้ฉัน'), () => nearView());
+  const near = item('near', icon('pin'), t('ใกล้ฉัน'), openNear);
   near.classList.add('nav-near');
   near.hidden = !nearShown();
   const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), t('หน้าแรก'), homeView),
@@ -1791,7 +1831,7 @@ function bannerCarousel(banners) {
     const go = {
       coupon: () => openCampaign(b.campaignId, 'banner'),
       coupons: () => listView({ banner: b.id, source: 'banner' }),
-      series: () => (b.series === NEAR ? nearView() : listView({ series: b.series, source: 'banner' })),
+      series: () => (b.series === NEAR ? openNear() : listView({ series: b.series, source: 'banner' })),
     }[b.target];
     const slide = h(
       go ? 'button' : 'div',
@@ -1879,7 +1919,7 @@ const seriesCard = (g, shelf) =>
       type: 'button',
       onclick: () => {
         shelfTap(shelf);
-        if (g.near) nearView();
+        if (g.near) openNear();
         else listView({ series: g.name, source: 'shelf' });
       },
     },
@@ -1903,7 +1943,7 @@ function shelfButton(b, shelf) {
       state.search = { q: '', category: b.value };
       searchView();
     },
-    series: () => (b.value === NEAR ? nearView() : listView({ series: b.value, source: 'shelf' })),
+    series: () => (b.value === NEAR ? openNear() : listView({ series: b.value, source: 'shelf' })),
     coupon: () => openCampaign(b.value, 'shelf'),
     search: () => {
       state.search = { q: b.value, category: '' };
@@ -2769,7 +2809,7 @@ function route() {
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;
-  if (to?.near) return nearView();
+  if (to?.near) return nearAnswer() === '1' ? nearView() : (homeView(), settingsMenu({ highlightNear: true }));
   if (to?.series) return listView({ series: to.series, source: 'link' });
   return homeView();
 }

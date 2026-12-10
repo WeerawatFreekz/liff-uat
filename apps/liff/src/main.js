@@ -482,8 +482,9 @@ function provinceSheet(done = () => {}) {
   });
 }
 
-// The gear: the language, the verified number, the province, Near me and
-// logging out (verify a number again, as when changing it).
+// The gear: the language, the verified number, My details (with the
+// province), Near me, offers over LINE and logging out (verify a number
+// again, as when changing it).
 // highlightNear: opened from the Near me menu while it is off.
 function settingsMenu({ highlightNear = false } = {}) {
   const phone = h('span', { class: 'value' }, t('กำลังโหลด…'));
@@ -515,22 +516,10 @@ function settingsMenu({ highlightNear = false } = {}) {
         },
       },
       h('span', { class: 'muted' }, t('ข้อมูลของฉัน')),
-      h('span', { class: 'value' }, `${t('รูปและชื่อ')} ›`),
-    ),
-    h(
-      'button',
-      {
-        class: 'menu-row',
-        type: 'button',
-        onclick: () => {
-          close();
-          provinceSheet();
-        },
-      },
-      h('span', { class: 'muted' }, t('จังหวัดของคุณ')),
-      h('span', { class: 'value' }, `${t(state.user.province || 'ยังไม่ระบุ')} ›`),
+      h('span', { class: 'value' }, `${t('รูป ชื่อ และจังหวัด')} ›`),
     ),
     state.near && navigator.geolocation ? nearSwitch(close, highlightNear) : null,
+    offersSwitch(),
     h(
       'button',
       {
@@ -598,6 +587,39 @@ function nearSwitch(close, highlight) {
   );
   if (highlight) requestAnimationFrame(() => sw.focus());
   return row;
+}
+
+// Offers over LINE on / off: the consent the province sheet asks for, here
+// to change or take back at any time. The province stays as it is.
+function offersSwitch() {
+  const sw = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-label': t('รับข่าวโปรโมชั่นทาง LINE') });
+  const note = h('span', { class: 'small muted' });
+  const show = (msg) => {
+    sw.setAttribute('aria-checked', String(!!state.user.offers));
+    note.textContent = msg || t('ดูจากจังหวัดที่อยู่ และสาขาหรือสถานที่ที่รับหรือใช้คูปอง ปิดได้ทุกเมื่อ');
+    note.classList.toggle('err', !!msg);
+  };
+  sw.onclick = async () => {
+    const offers = !state.user.offers;
+    sw.disabled = true;
+    sw.setAttribute('aria-busy', 'true');
+    try {
+      const r = await api('/me/province', { method: 'PUT', body: { province: state.user.province || '', offers } });
+      Object.assign(state.user, r);
+      show();
+    } catch (x) {
+      show(x.message);
+    }
+    sw.disabled = false;
+    sw.removeAttribute('aria-busy');
+  };
+  show();
+  return h(
+    'div',
+    { class: 'menu-row near-row' },
+    h('span', { class: 'near-text' }, h('span', { class: 'muted' }, t('รับข่าวโปรโมชั่นทาง LINE')), note),
+    sw,
+  );
 }
 
 // The Near me menu, banners and links: the coupons when it is on, otherwise

@@ -125,3 +125,25 @@ func showcaseCLI() error {
 	fmt.Printf("%d campaigns ready, with banners and shelves; search finds them within a minute\n", n)
 	return nil
 }
+
+// demoShopsCLI fills the empty fields of the sample shops (see httpapi.DemoShops).
+func demoShopsCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	done, err := httpapi.DemoShops(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("sample shops: %d got a shop code, %d got English/Chinese names; %d places and %d branches filled; nothing else changed\n",
+		done.Codes, done.Names, done.Places, done.Branches)
+	return nil
+}

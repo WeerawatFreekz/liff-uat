@@ -381,6 +381,9 @@ export interface CustomerDetail extends Customer {
   profileAt: string | null;
   lineFriend: boolean | null; // friend of the Official Account, when LINE last said; null = not known
   lastLoginAt: string | null;
+  joinedVia: '' | 'line' | 'web'; // the first way in
+  lineSeenAt: string | null; // last sign-in in LINE; null = never
+  webSeenAt: string | null; // last sign-in on the web app; null = never
   sessions: number; // signed in on this many devices now
   otp: { cooldownLeft: number; sentToday: number; dailyLimit: number; changesToday: number; changeLimit: number; locked: boolean };
   claims: CustomerClaim[];

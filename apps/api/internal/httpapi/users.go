@@ -83,19 +83,21 @@ func (s *Server) loadUser(ctx context.Context, userID string, details bool) (u u
 	var first, last, birth, enc []byte
 	var edits int
 	var hasProfile bool
-	var avatar string
+	var avatar, lineAvatar string
 	err = s.DB.QueryRow(ctx, `
-		SELECT display_name, picture_url, avatar_url, phone_verified_at IS NOT NULL, phone_enc, province, offers_consent_at IS NOT NULL,
+		SELECT display_name, picture_url, avatar_url, line_avatar_url, phone_verified_at IS NOT NULL, phone_enc, province, offers_consent_at IS NOT NULL,
 		       profile_at IS NOT NULL, line_user_id IS NOT NULL, first_name_enc, last_name_enc, birth_date_enc, birth_date_edits,
 		       blocked_at IS NOT NULL
 		FROM users WHERE id = $1 AND deleted_at IS NULL`, userID,
-	).Scan(&u.Name, &u.Picture, &avatar, &u.PhoneVerified, &enc, &u.Province, &u.Offers, &hasProfile, &u.Line, &first, &last, &birth, &edits, &blocked)
+	).Scan(&u.Name, &u.Picture, &avatar, &lineAvatar, &u.PhoneVerified, &enc, &u.Province, &u.Offers, &hasProfile, &u.Line, &first, &last, &birth, &edits, &blocked)
 	if err != nil {
 		return u, false, err
 	}
 	u.NeedProfile = !hasProfile
 	if avatar != "" {
 		u.Picture, u.OwnPicture = avatar, true
+	} else if lineAvatar != "" {
+		u.Picture = lineAvatar // our copy of the LINE picture: shown on the web too
 	}
 	if len(enc) > 0 {
 		if e164, err := s.Phone.Decrypt(enc); err == nil {
@@ -175,7 +177,7 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil && !sess.Web && sess.Line == id.UserID {
 			tag, err := s.DB.Exec(ctx, `
-				UPDATE users SET display_name = $3, picture_url = $4, line_friend = COALESCE($5, line_friend)
+				UPDATE users SET display_name = $3, picture_url = $4, line_friend = COALESCE($5, line_friend), line_seen_at = now()
 				WHERE id = $1 AND line_user_id = $2`, sess.UserID, id.UserID, id.Name, id.Picture, in.Friend)
 			if err != nil {
 				s.internal(w, "update line profile", err)
@@ -193,6 +195,7 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				writeJSON(w, http.StatusOK, sessionView{Token: token, User: &u, TurnstileSiteKey: s.turnstileSiteKey()})
+				s.copyLinePicture(sess.UserID)
 				return
 			}
 			s.closeSession(ctx, sess) // the LINE account moved to another wallet
@@ -457,7 +460,7 @@ func (s *Server) linkWallet(ctx context.Context, in walletLink) (out walletLinke
 					}
 					out.MovedFrom = otherID
 				}
-				if _, err := tx.Exec(ctx, `UPDATE users SET line_user_id = NULL WHERE id = $1`, otherID); err != nil {
+				if _, err := tx.Exec(ctx, `UPDATE users SET line_user_id = NULL, line_avatar_url = '' WHERE id = $1`, otherID); err != nil {
 					return err
 				}
 			}
@@ -473,8 +476,10 @@ func (s *Server) linkWallet(ctx context.Context, in walletLink) (out walletLinke
 			out.Created = true
 			return tx.QueryRow(ctx, `
 				INSERT INTO users (line_user_id, display_name, picture_url, line_friend, phone_hash, phone_enc, phone_verified_at,
-				                   pdpa_consent_at, terms_version, offers_consent_at, last_login_at)
-				VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, now(), now(), $7, CASE WHEN $8 THEN now() END, now())
+				                   pdpa_consent_at, terms_version, offers_consent_at, last_login_at, joined_via, line_seen_at, web_seen_at)
+				VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, now(), now(), $7, CASE WHEN $8 THEN now() END, now(),
+				        CASE WHEN $1 <> '' THEN 'line' ELSE 'web' END,
+				        CASE WHEN $1 <> '' THEN now() END, CASE WHEN $1 = '' THEN now() END)
 				RETURNING id::text`, line, name, picture, in.Friend, in.Hash, in.Enc, termsVersion, in.Offers).Scan(&out.UserID)
 		}
 
@@ -496,7 +501,10 @@ func (s *Server) linkWallet(ctx context.Context, in walletLink) (out walletLinke
 			  pdpa_consent_at = CASE WHEN $8 THEN now() ELSE pdpa_consent_at END,
 			  terms_version   = CASE WHEN $8 THEN $9 ELSE terms_version END,
 			  offers_consent_at = CASE WHEN $10 THEN COALESCE(offers_consent_at, now()) ELSE offers_consent_at END,
-			  last_login_at = now()
+			  last_login_at = now(),
+			  line_seen_at = CASE WHEN $4 <> '' THEN now() ELSE line_seen_at END,
+			  web_seen_at  = CASE WHEN $4 = '' THEN now() ELSE web_seen_at END,
+			  joined_via   = CASE WHEN joined_via = '' THEN CASE WHEN $4 <> '' THEN 'line' ELSE 'web' END ELSE joined_via END
 			WHERE id = $1`, out.UserID, in.Hash, in.Enc, line, name, picture, in.Friend, in.Terms, termsVersion, in.Offers)
 		return err
 	})
@@ -635,6 +643,9 @@ func (s *Server) loginVerify(w http.ResponseWriter, r *http.Request) {
 		out.Token = token
 	}
 	writeJSON(w, http.StatusOK, out)
+	if !web {
+		s.copyLinePicture(res.UserID)
+	}
 }
 
 // POST /v1/auth/logout — this device only.

@@ -95,7 +95,7 @@ func (s *Server) dropAvatar(ctx context.Context, url string) {
 		return
 	}
 	var used bool
-	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE avatar_url = $1)`, url).Scan(&used); err != nil || used {
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE avatar_url = $1 OR line_avatar_url = $1)`, url).Scan(&used); err != nil || used {
 		return
 	}
 	key := strings.TrimPrefix(url, strings.TrimRight(s.Images.PublicURL, "/")+"/")

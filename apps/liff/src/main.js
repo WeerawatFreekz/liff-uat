@@ -724,7 +724,7 @@ function otpView(phoneInput, r, choice) {
     inputmode: 'numeric',
     autocomplete: 'one-time-code',
     pattern: '[0-9]*',
-    maxLength: 8,
+    maxLength: 16, // room for the doubled code below, so it can be undone
     required: true,
   });
   const err = h('p', { class: 'err' });
@@ -760,6 +760,20 @@ function otpView(phoneInput, r, choice) {
       if (x.extra?.retryAfter) left = x.extra.retryAfter;
     }
     tick();
+  };
+
+  // The code from the SMS, offered above the keyboard (iPhone) or by the
+  // keyboard (Android), comes in one go: digits only, and sent at once.
+  // Some iPhones put it in twice ("123456123456"): taken once.
+  let before = '';
+  input.oninput = (e) => {
+    let v = input.value.replace(/\D/g, '');
+    const half = v.length / 2;
+    if (v.length >= 8 && v.length % 2 === 0 && v.slice(0, half) === v.slice(half)) v = v.slice(0, half);
+    if (v !== input.value) input.value = v;
+    const filled = e.inputType === 'insertReplacementText' || e.inputType === 'insertFromPaste' || v.length - before.length >= 4;
+    before = v;
+    if (filled && v.length >= 4 && v.length <= 8 && !btn.disabled) btn.click();
   };
 
   async function submit(e) {
@@ -805,9 +819,6 @@ function otpView(phoneInput, r, choice) {
   input.focus();
 }
 
-// Your details: asked once after the first OTP; edit = from the settings.
-// Your details. edit: from the gear. Otherwise asked once, when they first
-// get a coupon (not when the app opens); then back to that coupon.
 // Your details, from the settings menu. Nothing here is needed to get a coupon.
 async function profileView() {
   render(topbar(), spinner());

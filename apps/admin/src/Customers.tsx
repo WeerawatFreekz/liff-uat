@@ -310,6 +310,22 @@ function Detail({
             </dd>
           </div>
           <div>
+            <dt className="muted">ช่องทางที่เข้าใช้</dt>
+            <dd className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {c.lineSeenAt && (
+                <span className="pill" title={`เข้าผ่าน LINE ล่าสุด ${fmt(c.lineSeenAt)}`}>
+                  LINE{c.joinedVia === 'line' ? ' · เข้าครั้งแรก' : ''}
+                </span>
+              )}
+              {c.webSeenAt && (
+                <span className="pill" title={`เข้าผ่านเว็บล่าสุด ${fmt(c.webSeenAt)}`}>
+                  Web{c.joinedVia === 'web' ? ' · เข้าครั้งแรก' : ''}
+                </span>
+              )}
+              {!c.lineSeenAt && !c.webSeenAt && '–'}
+            </dd>
+          </div>
+          <div>
             <dt className="muted">ชื่อ-นามสกุล / วันเกิด</dt>
             <dd>
               {fullName || '–'} /{' '}

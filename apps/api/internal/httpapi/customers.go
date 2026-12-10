@@ -205,7 +205,10 @@ type customerDetail struct {
 	ProfileAt       *time.Time       `json:"profileAt"`
 	LineFriend      *bool            `json:"lineFriend"`
 	LastLoginAt     *time.Time       `json:"lastLoginAt"`
-	Sessions        int              `json:"sessions"` // signed in on this many devices
+	JoinedVia       string           `json:"joinedVia"`  // line | web: the first way in
+	LineSeenAt      *time.Time       `json:"lineSeenAt"` // last sign-in in LINE; nil = never
+	WebSeenAt       *time.Time       `json:"webSeenAt"`  // last sign-in on the web app; nil = never
+	Sessions        int              `json:"sessions"`   // signed in on this many devices
 	OTP             otpState         `json:"otp"`
 	Claims          []customerClaim  `json:"claims"`
 	Actions         []customerAction `json:"actions"`
@@ -216,7 +219,8 @@ type customerDetail struct {
 func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, error) {
 	var d customerDetail
 	err := s.scanCustomerDetail(s.DB.QueryRow(ctx, `SELECT `+customerCols+`, u.phone_verified_at, u.pdpa_consent_at, u.offers_consent_at, u.province,
-		       u.first_name_enc, u.last_name_enc, u.birth_date_enc, u.profile_at, u.line_friend, u.last_login_at
+		       u.first_name_enc, u.last_name_enc, u.birth_date_enc, u.profile_at, u.line_friend, u.last_login_at,
+		       u.joined_via, u.line_seen_at, u.web_seen_at
 		FROM users u WHERE u.id = $1`, id), &d)
 	if err != nil {
 		return d, err
@@ -283,7 +287,8 @@ func (s *Server) scanCustomerDetail(row pgx.Row, d *customerDetail) error {
 	c := &d.customerRow
 	if err := row.Scan(&c.ID, &c.Name, &c.Picture, &c.phoneEnc, &c.lineIDFull, &c.CreatedAt, &c.BlockedAt, &c.DeletedAt,
 		&d.PhoneVerifiedAt, &d.ConsentAt, &d.OffersAt, &d.Province,
-		&d.firstEnc, &d.lastEnc, &d.birthEnc, &d.ProfileAt, &d.LineFriend, &d.LastLoginAt); err != nil {
+		&d.firstEnc, &d.lastEnc, &d.birthEnc, &d.ProfileAt, &d.LineFriend, &d.LastLoginAt,
+		&d.JoinedVia, &d.LineSeenAt, &d.WebSeenAt); err != nil {
 		return err
 	}
 	d.FirstName, d.LastName, d.BirthDate = s.decrypt(d.firstEnc), s.decrypt(d.lastEnc), s.decrypt(d.birthEnc)
@@ -528,9 +533,9 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	keys := s.otpKeys(ctx, id, enc)
-	var avatar string
-	_ = s.DB.QueryRow(ctx, `SELECT avatar_url FROM users WHERE id = $1`, id).Scan(&avatar)
-	if _, err := s.DB.Exec(ctx, `UPDATE users SET line_user_id = NULL, email = NULL, display_name = '', picture_url = '', avatar_url = '',
+	var avatar, lineAvatar string
+	_ = s.DB.QueryRow(ctx, `SELECT avatar_url, line_avatar_url FROM users WHERE id = $1`, id).Scan(&avatar, &lineAvatar)
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET line_user_id = NULL, email = NULL, display_name = '', picture_url = '', avatar_url = '', line_avatar_url = '',
 		phone_hash = NULL, phone_enc = NULL, phone_verified_at = NULL, pdpa_consent_at = NULL, offers_consent_at = NULL,
 		province = '', first_name_enc = NULL, last_name_enc = NULL, birth_date_enc = NULL, profile_at = NULL,
 		line_friend = NULL, blocked_at = NULL, deleted_at = now() WHERE id = $1`, id); err != nil {
@@ -539,6 +544,7 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Redis.Del(ctx, keys...)
 	s.dropAvatar(ctx, avatar)
+	s.dropAvatar(ctx, lineAvatar)
 	if err := s.endSessions(ctx, id); err != nil {
 		s.Log.Error("cut sessions", "err", err)
 	}

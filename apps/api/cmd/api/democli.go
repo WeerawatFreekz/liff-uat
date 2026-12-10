@@ -147,3 +147,24 @@ func demoShopsCLI() error {
 		done.Codes, done.Names, done.Places, done.Branches)
 	return nil
 }
+
+// demoPlacesCLI adds sample places with positions and branches (see httpapi.DemoPlaces).
+func demoPlacesCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	done, err := httpapi.DemoPlaces(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("sample places: %d added, %d got a position; %d branches added; nothing else changed\n", done.Places, done.Positions, done.Branches)
+	return nil
+}

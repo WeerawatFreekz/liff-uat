@@ -46,7 +46,7 @@ import {
   type BranchStore,
 } from './Branches';
 import { ImageField } from './ImageField';
-import { TextTabs, TranslationFields } from './Translations';
+import { LangFields, LangSwitch, TextTabs, type Lang } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { UseFields, validateUse } from './UseFields';
 import { noImage, noImageOnError } from './noImage';
@@ -457,6 +457,7 @@ function CampaignForm({
   const [description, setDescription] = useState(campaign?.description ?? '');
   const [conditions, setConditions] = useState(campaign?.conditions ?? '');
   const [textTab, setTextTab] = useState<'details' | 'conditions'>('details');
+  const [lang, setLang] = useState<Lang>('th');
   const [imageUrl, setImageUrl] = useState(campaign?.imageUrl ?? '');
   const [i18n, setI18n] = useState(campaign?.i18n ?? {});
   const [capacity, setCapacity] = useState(String(campaign?.capacity ?? 100));
@@ -655,7 +656,7 @@ function CampaignForm({
     { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
     ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
-    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-lang' },
+    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-what' },
   ];
   const closeAfter = (days: number) => {
     const d = new Date(opensAt);
@@ -710,12 +711,39 @@ function CampaignForm({
                 setNewName={setNewName}
               />
             )}
-            <label className="field">
-              ชื่อคูปอง <span className="hint">บอกสิ่งที่ลูกค้าได้ เช่น ลด 50 บาท เมนูเย็นทุกแก้ว · {num(title.length)} / 120</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-            </label>
-            <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 เช่น 1080×1080 · รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
+            <LangSwitch lang={lang} setLang={setLang} done={(l) => !!i18n[l]?.title} />
+            {lang === 'th' ? (
+              <>
+                <label className="field">
+                  ชื่อคูปอง <span className="hint">บอกสิ่งที่ลูกค้าได้ เช่น ลด 50 บาท เมนูเย็นทุกแก้ว · {num(title.length)} / 120</span>
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+                </label>
+                <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 เช่น 1080×1080 · รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
+              </>
+            ) : (
+              <>
+                <label className="field">
+                  <span>
+                    ชื่อคูปอง ({lang === 'en' ? 'อังกฤษ' : 'จีนตัวย่อ'}) <span className="hint">ภาษาไทย: {title.trim() || '–'}</span>
+                  </span>
+                  <input
+                    key={lang}
+                    lang={lang}
+                    value={i18n[lang]?.title ?? ''}
+                    onChange={(e) => setI18n({ ...i18n, [lang]: { ...i18n[lang], title: e.target.value } })}
+                    maxLength={200}
+                  />
+                </label>
+                <ImageField
+                  key={lang}
+                  value={i18n[lang]?.imageUrl ?? ''}
+                  onChange={(url) => setI18n({ ...i18n, [lang]: { ...i18n[lang], imageUrl: url } })}
+                  hint="ไม่บังคับ ใส่เมื่อรูปภาษาไทยมีตัวหนังสือไทย · ไม่ใส่ = ใช้รูปเดิม"
+                />
+              </>
+            )}
             <TextTabs
+              lang={lang}
               tab={textTab}
               setTab={setTextTab}
               details={description}
@@ -873,10 +901,6 @@ function CampaignForm({
             )}
           </FormSection>
 
-          <section className="card form fsec" id="sec-lang">
-            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" image="square" note="รายละเอียดและเงื่อนไขแปลในช่องของแต่ละแท็บด้านบน" />
-          </section>
-
           <SaveBar problem={problem} err={err} loud={tried}>
             {!editing && (
               <button type="button" className="btn ghost" disabled={busy} onClick={() => save('draft')}>
@@ -889,7 +913,16 @@ function CampaignForm({
           </SaveBar>
         </form>
         <aside className="form-rail">
-          <CouponPreview shop={shopName} title={title} imageUrl={imageUrl} description={description} conditions={conditions} seats={seats} opensAt={opensAt} closesAt={closesAt} />
+          <CouponPreview
+            shop={shopName}
+            title={(lang !== 'th' && i18n[lang]?.title) || title}
+            imageUrl={(lang !== 'th' && i18n[lang]?.imageUrl) || imageUrl}
+            description={(lang !== 'th' && i18n[lang]?.description) || description}
+            conditions={(lang !== 'th' && i18n[lang]?.conditions) || conditions}
+            seats={seats}
+            opensAt={opensAt}
+            closesAt={closesAt}
+          />
           <Checklist items={checks} />
         </aside>
       </div>
@@ -1285,7 +1318,11 @@ function ShopCode({
           {busy ? 'กำลังบันทึก…' : 'บันทึกรหัสกลาง'}
         </button>
       </form>
-      <TranslationFields value={i18n} onChange={setI18n} name="ชื่อร้าน" />
+      <LangFields
+        i18n={i18n}
+        setI18n={setI18n}
+        title={{ label: 'ชื่อร้าน', hint: 'ชื่อภาษาไทยตั้งตอนสร้างร้าน', value: shop.name }}
+      />
       {renamed && (
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn small" disabled={busy} onClick={() => save({ i18n })}>

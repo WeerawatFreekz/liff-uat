@@ -1,8 +1,7 @@
 // Every shop's coupons added up by category or by campaign (series in the code).
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, seriesLink, type Campaign, type NearCampaign, type SeriesInfo, type ShopCoupon } from './api';
-import { ImageField } from './ImageField';
-import { TranslationFields } from './Translations';
+import { LangFields, type Lang } from './Translations';
 import { CampaignPreview, Checklist, FormSection, SaveBar, type Check } from './FormParts';
 import { BoostPanel } from './Boost';
 import { noImage, noImageOnError } from './noImage';
@@ -384,6 +383,7 @@ function CampaignEditor({
   const [name, setName] = useState(was);
   const [imageUrl, setImageUrl] = useState(info?.imageUrl ?? '');
   const [description, setDescription] = useState(info?.description ?? '');
+  const [lang, setLang] = useState<Lang>('th');
   const [i18n, setI18n] = useState(info?.i18n ?? {});
   const [coupons, setCoupons] = useState<Campaign[] | null>(null);
   const [changed, setChanged] = useState<Record<string, boolean>>({}); // ticked or unticked here
@@ -463,7 +463,7 @@ function CampaignEditor({
     { label: 'ชื่อแคมเปญ', done: !!name.trim(), to: 'sec-info', must: true },
     { label: 'รูปแคมเปญ', done: !!imageUrl, to: 'sec-info' },
     { label: 'คูปองในแคมเปญ', done: total > 0, to: 'sec-coupons' },
-    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-lang' },
+    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-info' },
   ];
 
   return (
@@ -480,15 +480,29 @@ function CampaignEditor({
       <div className="form-layout">
         <form className="form-main" onSubmit={save} noValidate>
           <FormSection id="sec-info" title="แคมเปญนี้คืออะไร" text="ลูกค้าเห็นชื่อ รูป และรายละเอียดบนการ์ดและหน้าแคมเปญ">
-            <label className="field">
-              ชื่อแคมเปญ <span className="hint">เช่น ส่งท้ายปี ต้อนรับปีใหม่ 2570 · {num(name.length)} / 60</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!was} />
-            </label>
-            <ImageField value={imageUrl} onChange={setImageUrl} hint="แนวนอน 16:9 เช่น 1920×1080 · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ" wide />
-            <label className="field">
-              รายละเอียด <span className="hint">ไม่บังคับ · แสดงเหนือรายการคูปอง · {num(description.length)} / 1,000</span>
-              <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
-            </label>
+            <LangFields
+              i18n={i18n}
+              setI18n={setI18n}
+              lang={lang}
+              setLang={setLang}
+              title={{
+                label: 'ชื่อแคมเปญ',
+                hint: `เช่น ส่งท้ายปี ต้อนรับปีใหม่ 2570 · ${num(name.length)} / 60`,
+                value: name,
+                onChange: setName,
+                maxLength: 60,
+                autoFocus: !was,
+              }}
+              image={{ value: imageUrl, onChange: setImageUrl, hint: 'แนวนอน 16:9 เช่น 1920×1080 · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ', wide: true }}
+              text={{
+                label: 'รายละเอียด',
+                hint: `ไม่บังคับ · แสดงเหนือรายการคูปอง · ${num(description.length)} / 1,000`,
+                value: description,
+                onChange: setDescription,
+                maxLength: 1000,
+                rows: 3,
+              }}
+            />
           </FormSection>
 
           <FormSection
@@ -549,10 +563,6 @@ function CampaignEditor({
             )}
           </FormSection>
 
-          <section className="card form fsec" id="sec-lang">
-            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
-          </section>
-
           <SaveBar problem={problem} err={err} loud={tried}>
             {was && (
               <button type="button" className="btn danger" disabled={busy} onClick={remove}>
@@ -565,7 +575,11 @@ function CampaignEditor({
           </SaveBar>
         </form>
         <aside className="form-rail">
-          <CampaignPreview name={name} imageUrl={imageUrl} description={description} titles={chosen.map((c) => ({ title: c.title, image: c.imageUrl }))} />
+          <CampaignPreview
+            name={(lang !== 'th' && i18n[lang]?.title) || name}
+            imageUrl={(lang !== 'th' && i18n[lang]?.imageUrl) || imageUrl}
+            description={(lang !== 'th' && i18n[lang]?.description) || description}
+            titles={chosen.map((c) => ({ title: c.title, image: c.imageUrl }))} />
           <Checklist items={checks} />
         </aside>
       </div>
@@ -665,16 +679,13 @@ function NearEditor({
             <span className="hint">ปิดแล้ว ปุ่ม "ใกล้ฉัน" ในเมนูล่าง แบนเนอร์ และการ์ดที่มาที่นี่จะหายไปทุกคน</span>
           </span>
         </label>
-        <label className="field">
-          ชื่อแคมเปญ <span className="hint">ลูกค้าเห็นบนการ์ดและหัวหน้าจอ</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
-        </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ" wide />
-        <label className="field">
-          รายละเอียด <span className="hint">แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)</span>
-          <textarea rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อแคมเปญ" text={3} image="wide" />
+        <LangFields
+          i18n={i18n}
+          setI18n={setI18n}
+          title={{ label: 'ชื่อแคมเปญ', hint: 'ลูกค้าเห็นบนการ์ดและหัวหน้าจอ', value: name, onChange: setName, maxLength: 60 }}
+          image={{ value: imageUrl, onChange: setImageUrl, hint: 'สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ', wide: true }}
+          text={{ label: 'รายละเอียด', hint: 'แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)', value: description, onChange: setDescription, maxLength: 1000, rows: 3 }}
+        />
         <div className="field">
           ลิงก์เข้าหน้านี้โดยตรง <span className="hint">ใส่ใน Rich menu หรือข้อความ LINE</span>
           <div className="row">

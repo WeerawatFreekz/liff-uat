@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, categories, NEAR, type BannerTarget, type Campaign, type HomeBanner, type HomeButton, type HomeShelf, type HomeStat, type ShelfKind } from './api';
 import { ShelfButtons } from './ShelfButtons';
 import { BoostOverview } from './Boost';
-import { ImageField } from './ImageField';
-import { TranslationFields } from './Translations';
+import { LangFields } from './Translations';
 import { noImage, noImageOnError } from './noImage';
 
 const num = (n: number) => n.toLocaleString('th-TH');
@@ -577,12 +576,18 @@ function BannerForm({
         </button>
       </div>
       <form className="card form" onSubmit={save}>
-        <label className="field">
-          ชื่อ <span className="hint">{target === 'coupons' ? 'ลูกค้าเห็นเป็นหัวข้อของหน้ารวมคูปอง' : 'ใช้ในหน้านี้และเป็นข้อความแทนรูป'}</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-        </label>
-        <ImageField value={imageUrl} onChange={setImageUrl} hint="สัดส่วน 16:9 (เช่น 1920×1080)" wide />
-        <TranslationFields value={i18n} onChange={setI18n} name="ชื่อ" image="wide" />
+        <LangFields
+          i18n={i18n}
+          setI18n={setI18n}
+          title={{
+            label: 'ชื่อ',
+            hint: target === 'coupons' ? 'ลูกค้าเห็นเป็นหัวข้อของหน้ารวมคูปอง' : 'ใช้ในหน้านี้และเป็นข้อความแทนรูป',
+            value: title,
+            onChange: setTitle,
+            maxLength: 120,
+          }}
+          image={{ value: imageUrl, onChange: setImageUrl, hint: 'สัดส่วน 16:9 (เช่น 1920×1080)', wide: true }}
+        />
         <label className="field">
           แตะแล้วไปที่
           <select value={target} onChange={(e) => setTarget(e.target.value as BannerTarget)}>
@@ -708,11 +713,11 @@ function ShelfForm({
         </button>
       </div>
       <form className="card form" onSubmit={save}>
-        <label className="field">
-          หัวข้อ <span className="hint">ลูกค้าเห็นเหนือแถว เช่น "คัดมาให้คุณ"</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-        </label>
-        <TranslationFields value={i18n} onChange={setI18n} name="หัวข้อ" />
+        <LangFields
+          i18n={i18n}
+          setI18n={setI18n}
+          title={{ label: 'หัวข้อ', hint: 'ลูกค้าเห็นเหนือแถว เช่น "คัดมาให้คุณ"', value: title, onChange: setTitle, maxLength: 120 }}
+        />
         <div className="grid2">
           <label className="field">
             ประเภท

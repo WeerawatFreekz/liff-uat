@@ -467,7 +467,23 @@ p.ok { color: var(--ok); }
 .tt-tabs button[aria-selected='true'] { color: var(--brand-deep); border-bottom-color: var(--brand-deep); }
 .tt-tabs button:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
 .tt-empty { font-weight: 400; font-size: 0.8rem; }
-.tt-langs button { min-height: 30px; padding: 2px 12px; font-size: 0.82rem; }
 .pv-tabs { display: flex; gap: 14px; font-size: 0.78rem; border-bottom: 1px solid var(--line); margin: 4px 0 0; }
 .pv-tabs b { color: var(--brand-deep); border-bottom: 2px solid var(--brand-deep); padding-bottom: 3px; }
 .pv-tabs span { color: var(--muted); }
+/* shops / branches: a form for people who do not do this every day */
+.form-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.form-steps > li { counter-increment: step; display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; }
+.form-steps > li::before { content: counter(step); grid-row: 1 / span 2; width: 24px; height: 24px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-deep); font-weight: 700; font-size: 0.8rem; display: grid; place-items: center; margin-top: 1px; }
+.form-steps > li > * { grid-column: 2; }
+.new-place { display: flex; flex-direction: column; gap: 12px; border-left: 3px solid var(--brand-soft); padding: 4px 0 4px 12px; margin-top: 8px; }
+.location .steps { margin: 0; padding-left: 1.3em; font-weight: 400; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.location .steps a { font-weight: 600; }
+.location .ok { color: var(--ok); font-weight: 600; margin: 0; }
+.location .err { margin: 0; }
+.pill.wrap { white-space: normal; }
+.lang-switch { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--bg); border-radius: 10px; }
+.lang-switch .hint { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.thai-ref { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.thai-ref p { white-space: pre-line; margin: 6px 0 0; max-height: 10em; overflow: auto; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.field .readonly { margin: 0; font-weight: 400; padding: 8px 0; }
+.stack-tight { display: flex; flex-direction: column; gap: 8px; }

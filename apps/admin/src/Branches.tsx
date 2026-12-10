@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { api, type Branch, type BranchesData, type Campaign, type I18n, type Place, type Workspace } from './api';
 import { downloadCSV } from './Codes';
-import { TranslationFields } from './Translations';
+import { LangFields } from './Translations';
 import { ProvinceOptions, useRegions } from './Places';
 
 const num = (n: number) => n.toLocaleString('th-TH');
@@ -76,7 +76,7 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
       <div className="head">
         <div>
           <h2>สถานที่</h2>
-          <p className="muted small">ห้าง ย่าน หรือร้านเดี่ยวนอกห้างก็ได้ ใช้ร่วมกันได้ทุกร้าน ชื่อ จังหวัด และ tag ใช้จัดกลุ่มลูกค้าตามที่ที่เขารับหรือใช้คูปอง</p>
+          <p className="muted small">ห้าง ย่าน หรือร้านเดี่ยวนอกห้าง เพิ่มครั้งเดียว ทุกร้านเลือกใช้ร่วมกันได้ ใส่ตำแหน่งบนแผนที่ด้วย ลูกค้าที่กด "ใกล้ฉัน" จะเจอ</p>
         </div>
         {editing !== '' && (
           <button className="btn small" onClick={() => setEditing('')}>
@@ -99,8 +99,18 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
               <div className="grow">
                 <strong>{p.name}</strong>
                 <p className="muted small">
-                  {[p.province, ...p.tags].join(', ')} · {num(count(p.id))} สาขา{p.lat == null ? ' · ยังไม่มีพิกัด ไม่ขึ้นตามตำแหน่งใน "ใกล้ฉัน"' : ` · ระยะ ${metres(p.radius)}`}
+                  {[p.province, ...p.tags].join(', ')} · {num(count(p.id))} สาขา
+                  {p.lat != null && (
+                    <>
+                      {' · '}
+                      <a href={mapsAt(p.lat, p.lng!)} target="_blank" rel="noreferrer">
+                        ดูบนแผนที่
+                      </a>
+                      {` · รัศมี ${metres(p.radius)}`}
+                    </>
+                  )}
                 </p>
+                {p.lat == null && <span className="pill draft wrap">ยังไม่มีตำแหน่ง ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอ</span>}
               </div>
               <button className="btn ghost small" aria-label={`แก้ไข ${p.name}`} onClick={() => setEditing(p.id)}>
                 แก้ไข
@@ -130,13 +140,29 @@ const radii: [number, string][] = [
   [200, 'ร้านค้า / Store นอกห้าง'],
 ];
 
-// "13.766, 100.642", as Google Maps copies it. undefined = cannot be read.
+// "13.766, 100.642", as Google Maps copies it, or a Google Maps link with the
+// position in it. undefined = cannot be read.
 export function parsePosition(s: string): { lat: number | null; lng: number | null } | undefined {
-  if (!s.trim()) return { lat: null, lng: null };
-  const m = s.trim().match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
-  if (!m || Math.abs(+m[1]) > 90 || Math.abs(+m[2]) > 180) return undefined;
-  return { lat: +m[1], lng: +m[2] };
+  const text = s.trim();
+  if (!text) return { lat: null, lng: null };
+  const n = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  const ways = [
+    new RegExp(`^\\(?\\s*${n}\\s*,\\s*${n}\\s*\\)?$`), // 13.766, 100.642
+    new RegExp(`!3d${n}!4d${n}`), // the pin of a place's link
+    new RegExp(`[?&](?:q|query|ll|destination|center)=${n}(?:,|%2C)\\s*${n}`, 'i'),
+    new RegExp(`@${n},${n}`), // where the map was looking
+  ];
+  for (const re of ways) {
+    const m = text.match(re);
+    if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: +m[1], lng: +m[2] };
+  }
+  return undefined;
 }
+
+// A short link (maps.app.goo.gl) has no position in it until it is opened.
+const isShortMapLink = (s: string) => /goo\.gl\/|g\.co\/kgs/i.test(s);
+const mapsSearch = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+const mapsAt = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
 // A small form that can sit inside the campaign form, where a real <form>
 // may not: Enter saves this one, not the campaign.
@@ -210,22 +236,42 @@ function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
   const at = parsePosition(d.position);
   if (!d.name.trim()) return 'กรุณาใส่ชื่อสถานที่';
   if (!d.province) return 'กรุณาเลือกจังหวัด';
-  if (!at) return 'พิกัดต้องเป็นตัวเลขสองตัวคั่นด้วยจุลภาค เช่น 13.766, 100.642';
+  if (!at)
+    return isShortMapLink(d.position)
+      ? 'ลิงก์แบบย่อ (maps.app.goo.gl) ไม่มีตำแหน่งในลิงก์ ให้เปิดลิงก์ก่อน แล้วคัดลอกลิงก์จากช่องที่อยู่ด้านบนของเบราว์เซอร์มาวางแทน'
+      : 'อ่านตำแหน่งไม่ได้ วางลิงก์จาก Google Maps หรือตัวเลขสองตัว เช่น 13.766, 100.642';
   const radius = Number(d.radius);
   if (!(Number.isInteger(radius) && radius >= 50 && radius <= 5000)) return 'ระยะต้องเป็นตัวเลข 50–5,000 เมตร';
   return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n };
 }
 
-function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChange: (d: PlaceDraft) => void; autoFocus?: boolean }) {
+// inBranch: inside a new branch, whose own names in other languages are under
+// it; the place's can be added later in "สถานที่".
+function PlaceFields({
+  value,
+  onChange,
+  autoFocus,
+  inBranch,
+}: {
+  value: PlaceDraft;
+  onChange: (d: PlaceDraft) => void;
+  autoFocus?: boolean;
+  inBranch?: boolean;
+}) {
   const regions = useRegions();
   const set = (k: Exclude<keyof PlaceDraft, 'custom' | 'i18n'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const name = { label: 'ชื่อสถานที่', value: value.name, maxLength: 80, placeholder: 'เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง', autoFocus };
   return (
     <>
-      <div className="grid2">
+      {inBranch ? (
         <label className="field">
-          ชื่อสถานที่
-          <input value={value.name} onChange={set('name')} maxLength={80} placeholder="เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง" autoFocus={autoFocus} />
+          {name.label}
+          <input value={value.name} onChange={set('name')} maxLength={80} placeholder={name.placeholder} />
         </label>
+      ) : (
+        <LangFields i18n={value.i18n} setI18n={(i18n) => onChange({ ...value, i18n })} title={{ ...name, onChange: (v) => onChange({ ...value, name: v }) }} />
+      )}
+      <div className="grid2">
         <label className="field">
           จังหวัด
           <select value={value.province} onChange={set('province')}>
@@ -236,19 +282,16 @@ function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChan
         </label>
         <label className="field">
           <span>
-            tag อื่นๆ <span className="hint">เขต ย่าน หรือถนน คั่นด้วยจุลภาค</span>
+            เขต / ย่าน / ถนน <span className="hint">ไม่บังคับ ใส่ได้หลายคำ คั่นด้วยจุลภาค ใช้ค้นหาและจัดกลุ่มลูกค้า</span>
           </span>
           <input value={value.tags} onChange={set('tags')} placeholder="บางกะปิ, รามคำแหง" />
         </label>
+      </div>
+      <LocationField value={value.position} onChange={(position) => onChange({ ...value, position })} search={[value.name, value.province].filter(Boolean).join(' ')} />
+      <div className="grid2">
         <label className="field">
           <span>
-            พิกัด <span className="hint">คัดลอกจาก Google Maps · ไม่ใส่ = ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอสถานที่นี้ตามตำแหน่ง</span>
-          </span>
-          <input value={value.position} onChange={set('position')} placeholder="13.766, 100.642" />
-        </label>
-        <label className="field">
-          <span>
-            ระยะรอบพิกัด <span className="hint">ลูกค้าในระยะนี้นับว่าอยู่ที่นี่ · สถานที่ที่อยู่ติดกันควรตั้งให้แคบ</span>
+            ขนาดพื้นที่ <span className="hint">ลูกค้าที่อยู่ในระยะนี้นับว่าอยู่ที่นี่ · ถ้าอยู่ติดกับสถานที่อื่น ให้เลือกแคบลง</span>
           </span>
           <select
             value={value.custom ? '' : value.radius}
@@ -271,8 +314,61 @@ function PlaceFields({ value, onChange, autoFocus }: { value: PlaceDraft; onChan
           </label>
         )}
       </div>
-      <TranslationFields value={value.i18n} onChange={(i18n) => onChange({ ...value, i18n })} name="ชื่อสถานที่" />
     </>
+  );
+}
+
+// Where the place is: a Google Maps link or the two numbers, pasted. Opens
+// Google Maps at the place's name to find it, and shows what was read so it
+// can be checked on the map.
+function LocationField({ value, onChange, search }: { value: string; onChange: (v: string) => void; search: string }) {
+  const id = useId();
+  const at = parsePosition(value);
+  const read = at && at.lat != null && at.lng != null ? { lat: at.lat, lng: at.lng } : null;
+  return (
+    <div className="field location">
+      <label htmlFor={id}>
+        ตำแหน่งบนแผนที่ <span className="hint">ไม่ใส่ = ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอที่นี่</span>
+      </label>
+      <ol className="steps small">
+        <li>
+          กด{' '}
+          <a href={mapsSearch(search || 'ประเทศไทย')} target="_blank" rel="noreferrer">
+            เปิด Google Maps{search ? ` ค้นหา "${search}"` : ''}
+          </a>{' '}
+          แล้วกดเลือกสถานที่ให้ถูกที่
+        </li>
+        <li>คัดลอกลิงก์จากช่องที่อยู่ด้านบนของเบราว์เซอร์ (หรือคลิกขวาที่จุดบนแผนที่ แล้วกดตัวเลขบรรทัดแรก)</li>
+        <li>วางในช่องด้านล่าง ระบบอ่านตำแหน่งให้เอง</li>
+      </ol>
+      <input
+        id={id}
+        value={value}
+        onChange={(e) => {
+          // A link becomes its two numbers, so what is saved can be read.
+          const p = parsePosition(e.target.value);
+          onChange(p && p.lat != null && /[a-z]/i.test(e.target.value) ? `${p.lat}, ${p.lng}` : e.target.value);
+        }}
+        placeholder="วางลิงก์ Google Maps หรือ 13.766, 100.642"
+        inputMode="url"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      {read ? (
+        <p className="ok small">
+          ได้ตำแหน่งแล้ว{' '}
+          <a href={mapsAt(read.lat, read.lng)} target="_blank" rel="noreferrer">
+            ตรวจบนแผนที่
+          </a>
+        </p>
+      ) : value.trim() && !at ? (
+        <p className="err small">
+          {isShortMapLink(value)
+            ? 'ลิงก์แบบย่อใช้ไม่ได้ ให้เปิดลิงก์ก่อน แล้วคัดลอกลิงก์จากช่องที่อยู่ของเบราว์เซอร์มาวาง'
+            : 'อ่านตำแหน่งไม่ได้ วางลิงก์จาก Google Maps หรือตัวเลขสองตัวคั่นด้วยจุลภาค'}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -349,6 +445,19 @@ export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store:
 
 const NEW_PLACE = '__new__';
 
+// Easy to read out and type: no 0/O or 1/I/L.
+function newBranchCode() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint32Array(6));
+  return Array.from(r, (n) => abc[n % abc.length]).join('');
+}
+
+const byProvince = (places: Place[]) => {
+  const m = new Map<string, Place[]>();
+  for (const p of [...places].sort((a, b) => a.name.localeCompare(b.name, 'th'))) m.set(p.province, [...(m.get(p.province) ?? []), p]);
+  return [...m].sort(([a], [b]) => (a === 'กรุงเทพมหานคร' ? -1 : b === 'กรุงเทพมหานคร' ? 1 : a.localeCompare(b, 'th')));
+};
+
 // The place can be a new one, filled in right here.
 function BranchForm({
   branch,
@@ -366,16 +475,29 @@ function BranchForm({
 } & PageProps) {
   const places = store.data?.places ?? [];
   const [name, setName] = useState(branch?.name ?? '');
-  const [placeId, setPlaceId] = useState(branch?.placeId ?? (places.length ? '' : NEW_PLACE));
+  const [named, setNamed] = useState(!!branch); // typed by hand: choosing a place leaves it alone
+  const [placeId, setPlaceIdRaw] = useState(branch?.placeId ?? (places.length ? '' : NEW_PLACE));
+  const setPlaceId = (id: string) => {
+    setPlaceIdRaw(id);
+    const p = places.find((x) => x.id === id);
+    if (named) return;
+    setName(p ? p.name : '');
+    // Its names in other languages follow the place's too.
+    setI18n((cur) => ({
+      en: { ...cur.en, title: p?.i18n.en?.title ?? '' },
+      zh: { ...cur.zh, title: p?.i18n.zh?.title ?? '' },
+    }));
+  };
   const [draft, setDraft] = useState(() => placeDraft());
-  const [code, setCode] = useState(branch?.redeemCode ?? '');
+  const [code, setCode] = useState(branch?.redeemCode ?? (() => newBranchCode()));
   const [i18n, setI18n] = useState(branch?.i18n ?? {});
   const { busy, err, setErr, run } = useSave(store, page);
+  const codeId = useId();
 
   async function save() {
+    if (!placeId) return setErr('กรุณาเลือกว่าสาขานี้อยู่ที่ไหน');
     if (!name.trim()) return setErr('กรุณาใส่ชื่อสาขา');
     if (code.length < 4 || /\s/.test(code)) return setErr('รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง');
-    if (!placeId) return setErr('กรุณาเลือกสถานที่');
     const place = placeId === NEW_PLACE ? placeBody(draft) : null;
     if (typeof place === 'string') return setErr(place);
     const done = await run(async () => {
@@ -393,34 +515,81 @@ function BranchForm({
 
   return (
     <SubForm label={branch ? `แก้ไขสาขา ${branch.name}` : 'สาขาใหม่'} saveLabel="บันทึกสาขา" busy={busy} err={err} onSave={save} onCancel={close}>
-      <div className="grid2">
-        <label className="field">
-          <span>
-            ชื่อสาขา <span className="hint">ลูกค้าเห็นเป็น "สาขา{name.trim() || '…'}"</span>
-          </span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="บางกะปิ" autoFocus />
-        </label>
-        <label className="field">
-          <span>
-            รหัสยืนยันของสาขา <span className="hint">พนักงานใช้กรอก ห้ามซ้ำในร้าน</span>
-          </span>
-          <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={32} autoComplete="off" spellCheck={false} />
-        </label>
-      </div>
-      <TranslationFields value={i18n} onChange={setI18n} name="ชื่อสาขา" />
-      <label className="field">
-        สถานที่
-        <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
-          <option value="">เลือกสถานที่</option>
-          <option value={NEW_PLACE}>+ สถานที่ใหม่</option>
-          {places.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.province})
-            </option>
-          ))}
-        </select>
-      </label>
-      {placeId === NEW_PLACE && <PlaceFields value={draft} onChange={setDraft} />}
+      <ol className="form-steps">
+        <li>
+          <label className="field">
+            <span>
+              สาขานี้อยู่ที่ไหน <span className="hint">ห้าง ย่าน หรือตึก ไม่มีในรายการ เลือก "+ เพิ่มสถานที่ใหม่"</span>
+            </span>
+            <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} autoFocus={!branch}>
+              <option value="">เลือกสถานที่</option>
+              <option value={NEW_PLACE}>+ เพิ่มสถานที่ใหม่</option>
+              {byProvince(places).map(([province, list]) => (
+                <optgroup key={province} label={province}>
+                  {list.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.lat == null ? ' (ยังไม่มีตำแหน่ง)' : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          {placeId === NEW_PLACE && (
+            <div className="new-place">
+              <PlaceFields
+                value={draft}
+                onChange={(d) => {
+                  setDraft(d);
+                  if (!named) setName(d.name);
+                }}
+                inBranch
+              />
+            </div>
+          )}
+        </li>
+        <li>
+          <div className="stack-tight">
+            <LangFields
+              i18n={i18n}
+              setI18n={setI18n}
+              title={{
+                label: 'ชื่อสาขา',
+                hint: `ลูกค้าเห็นเป็น "สาขา${name.trim() || '…'}" · ตั้งให้อัตโนมัติจากสถานที่ แก้ได้`,
+                value: name,
+                onChange: (v) => {
+                  setName(v);
+                  setNamed(!!v);
+                },
+                maxLength: 80,
+                placeholder: 'เช่น บางกะปิ',
+              }}
+            />
+          </div>
+        </li>
+        <li>
+          <div className="field">
+            <label htmlFor={codeId}>
+              รหัสยืนยันของสาขา <span className="hint">พนักงานกรอกรหัสนี้บนมือถือลูกค้าตอนใช้คูปอง · ระบบสุ่มให้แล้ว เปลี่ยนเป็นรหัสที่จำง่ายได้</span>
+            </label>
+            <div className="row">
+              <input
+                id={codeId}
+                className="grow mono"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\s/g, ''))}
+                maxLength={32}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="button" className="btn ghost small" onClick={() => setCode(newBranchCode())}>
+                สุ่มใหม่
+              </button>
+            </div>
+          </div>
+        </li>
+      </ol>
     </SubForm>
   );
 }

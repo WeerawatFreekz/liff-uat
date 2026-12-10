@@ -1,5 +1,5 @@
-// What customers read in English and Chinese: folded away under the Thai
-// fields of a form. What is left empty is shown in Thai.
+// What customers read in English and Chinese, next to the Thai it translates.
+// What is left empty is shown in Thai.
 import type { I18n, Translation } from './api';
 import { useState } from 'react';
 import { ImageField } from './ImageField';
@@ -9,61 +9,38 @@ const LANGS = [
   ['zh', 'จีนตัวย่อ'],
 ] as const;
 
-export function TranslationFields({
-  value,
-  onChange,
-  name,
-  text,
-  image,
-  note,
-}: {
-  value: I18n;
-  onChange: (v: I18n) => void;
-  name: string; // what the title is called in this form
-  text?: number; // rows of the description; none = it has no description
-  image?: 'square' | 'wide'; // can have its own picture
-  note?: string; // where the other texts are translated
-}) {
-  const done = LANGS.filter(([id]) => value[id]?.title).map(([, label]) => label);
+// The language a form is showing; its fields change with it, so each text and
+// its translations are in one place.
+export type Lang = 'th' | 'en' | 'zh';
+const LANG_NAMES = [['th', 'ไทย'], ...LANGS] as const;
+
+export function LangSwitch({ lang, setLang, done }: { lang: Lang; setLang: (l: Lang) => void; done: (l: 'en' | 'zh') => boolean }) {
   return (
-    <details className="i18n">
-      <summary>
-        ภาษาอังกฤษ / จีน{' '}
-        <span className="hint">{done.length ? `มีชื่อภาษา${done.join('และ')}แล้ว` : 'ยังไม่แปล ลูกค้าต่างชาติเห็นภาษาไทย'}</span>
-      </summary>
-      <p className="muted small">ช่องที่เว้นว่างจะแสดงภาษาไทย · แก้ข้อความไทยแล้ว อย่าลืมแก้คำแปลด้วย{note ? ` · ${note}` : ''}</p>
-      {LANGS.map(([id, label]) => {
-        const w = value[id] ?? {};
-        const set = (part: Translation) => onChange({ ...value, [id]: { ...w, ...part } });
-        return (
-          <fieldset key={id} className="codes">
-            <legend>{label}</legend>
-            <label className="field">
-              {name}
-              <input lang={id} aria-label={`${name} (${label})`} value={w.title ?? ''} maxLength={200} onChange={(e) => set({ title: e.target.value })} />
-            </label>
-            {text && (
-              <label className="field">
-                รายละเอียด
-                <textarea lang={id} aria-label={`รายละเอียด (${label})`} rows={text} value={w.description ?? ''} onChange={(e) => set({ description: e.target.value })} />
-              </label>
-            )}
-            {image && <ImageField value={w.imageUrl ?? ''} onChange={(imageUrl) => set({ imageUrl })} hint="ใส่เมื่อรูปเดิมมีตัวหนังสือไทย ไม่ใส่ = ใช้รูปเดิม" wide={image === 'wide'} />}
-          </fieldset>
-        );
-      })}
-    </details>
+    <div className="lang-switch">
+      <div className="chips" role="group" aria-label="ภาษาที่กำลังกรอก">
+        {LANG_NAMES.map(([id, name]) => (
+          <button key={id} type="button" aria-pressed={lang === id} onClick={() => setLang(id)}>
+            {name}
+            {id !== 'th' && <span>{done(id) ? ' ✓' : ''}</span>}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        {lang === 'th'
+          ? 'กรอกภาษาไทยก่อน แล้วกดอังกฤษ / จีน เพื่อแปล ช่องที่เว้นว่างลูกค้าต่างชาติเห็นภาษาไทย'
+          : 'ช่องที่เว้นว่างแสดงภาษาไทย · แก้ข้อความไทยแล้ว อย่าลืมแก้คำแปลด้วย'}
+      </p>
+    </div>
   );
 }
 
-// A coupon's two long texts, on the tabs customers see, each in Thai and its
-// translations in one place: no going down to the language section.
+// A coupon's two long texts, on the tabs customers see, in the language the
+// form is showing.
 type TextTab = 'details' | 'conditions';
 const TEXT_TABS: [TextTab, string, string][] = [
   ['details', 'รายละเอียด', 'ข้อเสนอคืออะไร ได้อะไร ใช้กับเมนูหรือสินค้าไหน'],
   ['conditions', 'เงื่อนไข', 'ข้อจำกัดการใช้ เช่น 1 สิทธิ์ต่อคน ใช้ร่วมกับโปรอื่นไม่ได้'],
 ];
-const TEXT_LANGS = [['th', 'ไทย'], ...LANGS] as const;
 
 export function TextTabs({
   tab,
@@ -74,7 +51,9 @@ export function TextTabs({
   setConditions,
   i18n,
   setI18n,
+  lang,
 }: {
+  lang: Lang;
   tab: TextTab;
   setTab: (t: TextTab) => void;
   details: string;
@@ -84,7 +63,6 @@ export function TextTabs({
   i18n: I18n;
   setI18n: (v: I18n) => void;
 }) {
-  const [lang, setLang] = useState<'th' | 'en' | 'zh'>('th');
   const key = tab === 'details' ? 'description' : 'conditions';
   const thai = tab === 'details' ? details : conditions;
   const textOf = (l: string) => (l === 'th' ? thai : (i18n[l as 'en' | 'zh']?.[key] ?? ''));
@@ -104,25 +82,117 @@ export function TextTabs({
           </button>
         ))}
       </div>
-      <div className="chips tt-langs" aria-label="ภาษา">
-        {TEXT_LANGS.map(([id, name]) => (
-          <button key={id} type="button" aria-pressed={lang === id} onClick={() => setLang(id)}>
-            {name}
-            {id !== 'th' && <span>{textOf(id).trim() ? ' ✓' : ''}</span>}
-          </button>
-        ))}
-      </div>
       <span className="hint">
-        {lang === 'th' ? hint : 'เว้นว่าง = ลูกค้าเห็นภาษาไทย · แก้ข้อความไทยแล้ว อย่าลืมแก้คำแปลด้วย'} · {value.length.toLocaleString('th-TH')} / 30,000
+        {lang === 'th' ? hint : 'เว้นว่าง = ลูกค้าเห็นภาษาไทย'} · {value.length.toLocaleString('th-TH')} / 30,000
       </span>
+      {lang !== 'th' && thai.trim() && (
+        <details className="thai-ref">
+          <summary>ดูข้อความภาษาไทย</summary>
+          <p>{thai}</p>
+        </details>
+      )}
       {/* no maxLength: it would cut a pasted text without a word */}
       <textarea
         rows={7}
         lang={lang}
-        aria-label={`${label} (${TEXT_LANGS.find(([id]) => id === lang)![1]})`}
+        aria-label={`${label} (${LANG_NAMES.find(([id]) => id === lang)![1]})`}
         value={value}
         onChange={(e) => set(e.target.value)}
       />
     </div>
+  );
+}
+
+interface LangText {
+  label: string;
+  hint?: string; // Thai only
+  value: string; // Thai
+  onChange?: (v: string) => void; // none = the Thai is set elsewhere: shown, not typed
+  maxLength?: number;
+  rows?: number; // a textarea
+  autoFocus?: boolean;
+  placeholder?: string; // Thai only
+}
+
+// A form's name, picture and text with the language switch above them: each
+// thing and its translations in one place. Thai is typed first; the switch
+// shows the same fields in English or Chinese, with the Thai beside them.
+export function LangFields({
+  i18n,
+  setI18n,
+  title,
+  image,
+  text,
+  lang: shown,
+  setLang: setShown,
+}: {
+  i18n: I18n;
+  setI18n: (v: I18n) => void;
+  title: LangText;
+  image?: { value: string; onChange: (url: string) => void; hint: string; wide?: boolean };
+  text?: LangText;
+  lang?: Lang; // to follow it outside, e.g. in a preview
+  setLang?: (l: Lang) => void;
+}) {
+  const [own, setOwn] = useState<Lang>('th');
+  const lang = shown ?? own;
+  const setLang = setShown ?? setOwn;
+  const other = lang !== 'th' ? lang : null;
+  const set = (part: Translation) => other && setI18n({ ...i18n, [other]: { ...i18n[other], ...part } });
+  const langName = LANG_NAMES.find(([id]) => id === lang)![1];
+
+  const field = (f: LangText, key: 'title' | 'description') => {
+    const value = other ? (i18n[other]?.[key] ?? '') : f.value;
+    const change = other ? (v: string) => set({ [key]: v }) : f.onChange;
+    const props = {
+      lang: other ?? undefined,
+      value,
+      maxLength: other && key === 'title' ? Math.max(f.maxLength ?? 0, 200) : f.maxLength,
+      autoFocus: !other && f.autoFocus,
+      placeholder: other ? undefined : f.placeholder,
+      'aria-label': other ? `${f.label} (${langName})` : undefined,
+    };
+    return (
+      <label className="field" key={`${key}-${lang}`}>
+        <span>
+          {f.label}
+          {other && ` (${langName})`}{' '}
+          <span className="hint">{other ? `ภาษาไทย: ${f.value.trim() ? (f.rows ? 'ดูด้านล่าง' : f.value) : '–'}` : f.hint}</span>
+        </span>
+        {other && f.rows && f.value.trim() ? (
+          <details className="thai-ref">
+            <summary>ดูข้อความภาษาไทย</summary>
+            <p>{f.value}</p>
+          </details>
+        ) : null}
+        {!change ? (
+          <p className="readonly">{value || '–'}</p>
+        ) : f.rows ? (
+          <textarea rows={f.rows} {...props} onChange={(e) => change(e.target.value)} />
+        ) : (
+          <input {...props} onChange={(e) => change(e.target.value)} />
+        )}
+      </label>
+    );
+  };
+
+  return (
+    <>
+      <LangSwitch lang={lang} setLang={setLang} done={(l) => !!i18n[l]?.title} />
+      {field(title, 'title')}
+      {image &&
+        (other ? (
+          <ImageField
+            key={other}
+            value={i18n[other]?.imageUrl ?? ''}
+            onChange={(imageUrl) => set({ imageUrl })}
+            hint="ไม่บังคับ ใส่เมื่อรูปภาษาไทยมีตัวหนังสือไทย · ไม่ใส่ = ใช้รูปเดิม"
+            wide={image.wide}
+          />
+        ) : (
+          <ImageField value={image.value} onChange={image.onChange} hint={image.hint} wide={image.wide} />
+        ))}
+      {text && field(text, 'description')}
+    </>
   );
 }

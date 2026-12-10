@@ -138,11 +138,13 @@ func (s *Server) claimDetails(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var out struct {
 		Description string `json:"description"`
+		Conditions  string `json:"conditions"`
 	}
 	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT COALESCE(c.i18n->$3::text->>'description', c.description) FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
+		return tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(c.i18n->$3::text->>'description', ''), c.description),
+			COALESCE(NULLIF(c.i18n->$3::text->>'conditions', ''), c.conditions) FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
 			WHERE cl.user_id = $1 AND cl.campaign_id = $2 AND cl.status = 'granted'`,
-			sess.UserID, r.PathValue("campaignId"), langOf(r)).Scan(&out.Description)
+			sess.UserID, r.PathValue("campaignId"), langOf(r)).Scan(&out.Description, &out.Conditions)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบสิทธิ์นี้")

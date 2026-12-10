@@ -27,7 +27,8 @@ func langOf(r *http.Request) string {
 type words struct {
 	Title       string `json:"title,omitempty"` // or name
 	Description string `json:"description,omitempty"`
-	ImageURL    string `json:"imageUrl,omitempty"` // a picture with its text in this language
+	Conditions  string `json:"conditions,omitempty"` // a coupon's conditions
+	ImageURL    string `json:"imageUrl,omitempty"`   // a picture with its text in this language
 }
 
 // translations by language (an i18n column).
@@ -42,6 +43,7 @@ func or(s, thai string) string {
 
 func (t translations) title(lang, thai string) string       { return or(t[lang].Title, thai) }
 func (t translations) description(lang, thai string) string { return or(t[lang].Description, thai) }
+func (t translations) conditions(lang, thai string) string  { return or(t[lang].Conditions, thai) }
 func (t translations) image(lang, thai string) string       { return or(t[lang].ImageURL, thai) }
 
 // titles: every translated title, to be found by in search.
@@ -60,13 +62,13 @@ func (t translations) Value() (driver.Value, error) {
 const maxI18nTitle = 200
 
 // couponI18n: a coupon's (c) translations without the long texts.
-const couponI18n = `jsonb_build_object('en', (c.i18n->'en') - 'description', 'zh', (c.i18n->'zh') - 'description')`
+const couponI18n = `jsonb_build_object('en', (c.i18n->'en') - 'description' - 'conditions', 'zh', (c.i18n->'zh') - 'description' - 'conditions')`
 
 // cleanI18n drops what is empty; it returns a message for the admin.
 func (s *Server) cleanI18n(t translations, maxTitle, maxText int) string {
 	for lang, w := range t {
 		name := languages[lang]
-		w.Title, w.Description = strings.TrimSpace(w.Title), strings.TrimSpace(w.Description)
+		w.Title, w.Description, w.Conditions = strings.TrimSpace(w.Title), strings.TrimSpace(w.Description), strings.TrimSpace(w.Conditions)
 		switch {
 		case name == "":
 			return "ไม่รู้จักภาษานี้"
@@ -74,6 +76,8 @@ func (s *Server) cleanI18n(t translations, maxTitle, maxText int) string {
 			return "ชื่อภาษา" + name + "ยาวเกินไป"
 		case utf8.RuneCountInString(w.Description) > maxText:
 			return "รายละเอียดภาษา" + name + "ยาวเกินไป"
+		case utf8.RuneCountInString(w.Conditions) > maxText:
+			return "เงื่อนไขภาษา" + name + "ยาวเกินไป"
 		case !s.validImageURL(w.ImageURL):
 			return s.imageURLMessage()
 		}

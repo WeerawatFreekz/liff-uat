@@ -54,6 +54,7 @@ type importCoupon struct {
 	} `json:"shop"`
 	Title       string       `json:"title"`
 	Description string       `json:"description"`
+	Conditions  string       `json:"conditions"`
 	ImageURL    string       `json:"imageUrl"`
 	I18n        translations `json:"i18n"` // English and Chinese
 	Category    string       `json:"category"`
@@ -182,6 +183,9 @@ func (s *Server) prepareImport(in *importCoupon, res *importResult) newCampaign 
 	if utf8.RuneCountInString(in.Description) > maxDescription {
 		res.fail("รายละเอียด (description) ยาวได้ไม่เกิน %d ตัวอักษร", maxDescription)
 	}
+	if utf8.RuneCountInString(in.Conditions) > maxDescription {
+		res.fail("เงื่อนไข (conditions) ยาวได้ไม่เกิน %d ตัวอักษร", maxDescription)
+	}
 	in.Shop.Slug, in.Shop.Name = strings.ToLower(strings.TrimSpace(in.Shop.Slug)), oneLine(in.Shop.Name)
 	if res.Shop = in.Shop.Name; res.Shop == "" {
 		res.Shop = in.Shop.Slug
@@ -269,7 +273,7 @@ func (s *Server) prepareImport(in *importCoupon, res *importResult) newCampaign 
 		res.fail("จำนวนสิทธิ์ (capacity) ต้องไม่เกิน %d", maxImportSeats)
 	}
 
-	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), ImageURL: in.ImageURL, I18n: in.I18n, Capacity: res.Seats,
+	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), Conditions: strings.TrimSpace(in.Conditions), ImageURL: in.ImageURL, I18n: in.I18n, Capacity: res.Seats,
 		OpensAt: opens, ClosesAt: closes, Status: "draft", RedeemDays: in.RedeemDays, ShowOnHome: in.ShowOnHome,
 		Category: in.Category, ClaimMode: in.ClaimMode, Tags: in.Tags, Series: in.Campaign, Provinces: in.Provinces,
 		codeSettings: codeSettings{Mode: in.Code.Mode, Prefix: in.Code.Prefix, Length: in.Code.Length,

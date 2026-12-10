@@ -46,7 +46,7 @@ import {
   type BranchStore,
 } from './Branches';
 import { ImageField } from './ImageField';
-import { TranslationFields } from './Translations';
+import { TextTabs, TranslationFields } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { UseFields, validateUse } from './UseFields';
 import { noImage, noImageOnError } from './noImage';
@@ -455,6 +455,8 @@ function CampaignForm({
   const [newName, setNewName] = useState('');
   const [title, setTitle] = useState(campaign?.title ?? '');
   const [description, setDescription] = useState(campaign?.description ?? '');
+  const [conditions, setConditions] = useState(campaign?.conditions ?? '');
+  const [textTab, setTextTab] = useState<'details' | 'conditions'>('details');
   const [imageUrl, setImageUrl] = useState(campaign?.imageUrl ?? '');
   const [i18n, setI18n] = useState(campaign?.i18n ?? {});
   const [capacity, setCapacity] = useState(String(campaign?.capacity ?? 100));
@@ -579,6 +581,7 @@ function CampaignForm({
         const body: Record<string, unknown> = {};
         if (title !== campaign.title) body.title = title.trim();
         if (description !== campaign.description) body.description = description;
+        if (conditions !== (campaign.conditions ?? '')) body.conditions = conditions;
         if (imageUrl !== campaign.imageUrl) body.imageUrl = imageUrl.trim();
         if (JSON.stringify(i18n) !== JSON.stringify(campaign.i18n)) body.i18n = i18n;
         if (!locked && importSeats == null && branchTotal == null && Number(capacity) !== campaign.capacity) body.capacity = Number(capacity);
@@ -608,6 +611,7 @@ function CampaignForm({
           workspaceName: ws ? ws.name : newName.trim() || newSlug,
           title: title.trim(),
           description,
+          conditions,
           imageUrl: imageUrl.trim(),
           i18n,
           capacity: seats,
@@ -646,7 +650,8 @@ function CampaignForm({
     ...(editing ? [] : [{ label: 'ร้าน', done: !!shopName, to: 'sec-what', must: true }]),
     { label: 'ชื่อคูปอง', done: !!title.trim(), to: 'sec-what', must: true },
     { label: imageUrl && !imageOk ? 'รูป: ลิงก์ต้องขึ้นต้นด้วย https://' : 'รูป', done: !!imageUrl && imageOk, to: 'sec-what', must: !!imageUrl && !imageOk },
-    { label: 'รายละเอียด / เงื่อนไข', done: !!description.trim(), to: 'sec-what' },
+    { label: 'รายละเอียด', done: !!description.trim(), to: 'sec-what' },
+    { label: 'เงื่อนไข', done: !!conditions.trim(), to: 'sec-what' },
     { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
     ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
@@ -710,12 +715,16 @@ function CampaignForm({
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
             </label>
             <ImageField value={imageUrl} onChange={setImageUrl} hint="สี่เหลี่ยมจัตุรัส 1:1 เช่น 1080×1080 · รูปสัดส่วนอื่นแสดงเต็มรูปบนพื้นเบลอ" />
-            <label className="field">
-              รายละเอียด / เงื่อนไข{' '}
-              <span className="hint">ใส่เรื่องสำคัญไว้ต้น ๆ ข้อความยาวจะย่อไว้ให้ลูกค้ากดอ่านต่อ · {num(description.length)} / 30,000</span>
-              {/* no maxLength: it would cut a pasted text without a word */}
-              <textarea rows={6} value={description} onChange={(e) => setDescription(e.target.value)} />
-            </label>
+            <TextTabs
+              tab={textTab}
+              setTab={setTextTab}
+              details={description}
+              setDetails={setDescription}
+              conditions={conditions}
+              setConditions={setConditions}
+              i18n={i18n}
+              setI18n={setI18n}
+            />
           </FormSection>
 
           <FormSection id="sec-when" title="จำนวนสิทธิ์และเวลา" text="แจกกี่สิทธิ์ กดรับได้ช่วงไหน และใช้ได้นานเท่าไร">
@@ -865,7 +874,7 @@ function CampaignForm({
           </FormSection>
 
           <section className="card form fsec" id="sec-lang">
-            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" text={6} image="square" />
+            <TranslationFields value={i18n} onChange={setI18n} name="ชื่อคูปอง" image="square" note="รายละเอียดและเงื่อนไขแปลในช่องของแต่ละแท็บด้านบน" />
           </section>
 
           <SaveBar problem={problem} err={err} loud={tried}>
@@ -880,7 +889,7 @@ function CampaignForm({
           </SaveBar>
         </form>
         <aside className="form-rail">
-          <CouponPreview shop={shopName} title={title} imageUrl={imageUrl} description={description} seats={seats} opensAt={opensAt} closesAt={closesAt} />
+          <CouponPreview shop={shopName} title={title} imageUrl={imageUrl} description={description} conditions={conditions} seats={seats} opensAt={opensAt} closesAt={closesAt} />
           <Checklist items={checks} />
         </aside>
       </div>

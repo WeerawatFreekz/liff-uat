@@ -87,6 +87,7 @@ export function CouponPreview({
   title,
   imageUrl,
   description,
+  conditions = '',
   seats,
   opensAt,
   closesAt,
@@ -95,6 +96,7 @@ export function CouponPreview({
   title: string;
   imageUrl: string;
   description: string;
+  conditions?: string;
   seats: number;
   opensAt: string;
   closesAt: string;
@@ -116,6 +118,12 @@ export function CouponPreview({
           <div className="pv-bar" />
           <h3 className={title.trim() ? '' : 'empty'}>{title.trim() || 'ชื่อคูปอง'}</h3>
           <p className={`pv-shop${shop ? '' : ' empty'}`}>{shop || 'ชื่อร้าน'}</p>
+          {conditions.trim() && (
+            <p className="pv-tabs">
+              <b>รายละเอียด</b>
+              <span>เงื่อนไข</span>
+            </p>
+          )}
           {description.trim() && <p className="pv-desc">{description.trim()}</p>}
           <p className="pv-dates">
             เปิด {fmtLocal(opensAt)} · ปิด {fmtLocal(closesAt)}

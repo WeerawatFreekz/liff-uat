@@ -40,6 +40,7 @@ type adminCampaign struct {
 	WorkspaceName string    `json:"workspaceName"`
 	Title         string    `json:"title"`
 	Description   string    `json:"description"`
+	Conditions    string    `json:"conditions"`
 	ImageURL      string    `json:"imageUrl"`
 	Capacity      int       `json:"capacity"`
 	Granted       int       `json:"granted"`
@@ -104,7 +105,7 @@ func (s *Server) adminWorkspaces(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ws)
 }
 
-const adminCampaignCols = `id::text, workspace_id::text, title, description, image_url, capacity,
+const adminCampaignCols = `id::text, workspace_id::text, title, description, conditions, image_url, capacity,
 	granted_count, opens_at, closes_at, status, created_at, redeem_days,
 	(SELECT count(*) FROM claims x WHERE x.campaign_id = campaigns.id AND x.redeemed_at IS NOT NULL),
 	code_mode, code_prefix, code_length, shared_code, code_display,
@@ -116,7 +117,7 @@ func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var level int
 	var until *time.Time
 	var by string
-	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.ImageURL, &c.Capacity,
+	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.Conditions, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.RedeemDays, &c.Redeemed,
 		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL,
 		&level, &until, &by, &c.Branches)
@@ -192,6 +193,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Title       *string      `json:"title"`
 		Description *string      `json:"description"`
+		Conditions  *string      `json:"conditions"`
 		ImageURL    *string      `json:"imageUrl"`
 		Capacity    *int         `json:"capacity"`
 		OpensAt     *time.Time   `json:"opensAt"`
@@ -223,6 +225,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.Description != nil && utf8.RuneCountInString(*in.Description) > maxDescription:
 		writeErr(w, http.StatusBadRequest, "bad_request", longDescription)
+		return
+	case in.Conditions != nil && utf8.RuneCountInString(*in.Conditions) > maxDescription:
+		writeErr(w, http.StatusBadRequest, "bad_request", longConditions)
 		return
 	case in.ImageURL != nil && !s.validImageURL(*in.ImageURL):
 		writeErr(w, http.StatusBadRequest, "bad_request", s.imageURLMessage())
@@ -357,12 +362,13 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  provinces    = COALESCE($21, provinces),
 			  i18n         = COALESCE($22::jsonb, i18n),
 			  use_mode     = COALESCE($23, use_mode),
-			  use_url      = COALESCE($24, use_url)
+			  use_url      = COALESCE($24, use_url),
+			  conditions   = COALESCE($25, conditions)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.RedeemDays,
 			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
-			in.Series, provinces, in.I18n, useMode, useURL), &c); err != nil {
+			in.Series, provinces, in.I18n, useMode, useURL, in.Conditions), &c); err != nil {
 			return err
 		}
 
@@ -441,6 +447,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.I18n != nil {
 		extra = append(extra, "i18n")
+	}
+	if in.Conditions != nil {
+		extra = append(extra, "conditions")
 	}
 	if in.Branches != nil {
 		extra = append(extra, "branches")

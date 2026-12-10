@@ -8,6 +8,7 @@
       "properties": {
         "title": { "type": "string", "maxLength": 200 },
         "description": { "type": "string", "maxLength": 30000 },
+        "conditions": { "type": "string", "maxLength": 30000 },
         "imageUrl": { "type": "string", "description": "ปกติไม่ต้องใส่" }
       }
     }
@@ -54,7 +55,8 @@
             }
           },
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "description": { "type": "string", "maxLength": 30000, "description": "รายละเอียดและเงื่อนไขที่ลูกค้าเห็น" },
+          "description": { "type": "string", "maxLength": 30000, "description": "รายละเอียดของข้อเสนอที่ลูกค้าเห็น (แท็บรายละเอียด)" },
+          "conditions": { "type": "string", "maxLength": 30000, "description": "เงื่อนไขการใช้ที่ลูกค้าเห็น (แท็บเงื่อนไข)" },
           "imageUrl": { "type": "string", "description": "ปกติเว้นเป็น \"\" แล้วอัปโหลดรูปในหน้าแก้ไขหลังนำเข้า" },
           "i18n": {
             "type": "object",

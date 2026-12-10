@@ -9,6 +9,7 @@ import (
 // campaignRow is the public part of a campaign, as the campaign page needs it.
 type campaignRow struct {
 	ID, Title, Description, ImageURL string
+	Conditions                       string
 	Capacity, Granted                int
 	OpensAt, ClosesAt                time.Time
 	Status                           string

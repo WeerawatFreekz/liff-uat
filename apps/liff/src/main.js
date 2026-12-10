@@ -113,6 +113,40 @@ function longText(text, cls, brief = false) {
   return box;
 }
 
+// A coupon's details and conditions: two tabs when it has both, so the page
+// stays short. Coupons from before conditions had their own field keep it
+// all in the details: one heading, as before. heading = false: the section
+// already has one.
+function textTabs(details, conditions, cls, brief = false, heading = true) {
+  const parts = [
+    [t('รายละเอียด'), details],
+    [t('เงื่อนไข'), conditions],
+  ].filter(([, text]) => text);
+  if (!parts.length) return null;
+  if (parts.length === 1) {
+    const [[name, text]] = parts;
+    return h('div', { class: heading ? 'details' : '' }, heading || name !== t('รายละเอียด') ? h('h2', null, name) : null, longText(text, cls, brief));
+  }
+  const panels = parts.map(([, text]) => h('div', { role: 'tabpanel' }, longText(text, cls, brief)));
+  const tabs = parts.map(([name], i) =>
+    h('button', { type: 'button', role: 'tab', class: 'text-tab', onclick: () => show(i), onkeydown: (e) => arrows(e, i) }, name),
+  );
+  const show = (n) =>
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === n));
+      tab.tabIndex = i === n ? 0 : -1;
+      panels[i].hidden = i !== n;
+    });
+  const arrows = (e, i) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const n = (i + 1) % tabs.length; // two tabs: either way is the other one
+    show(n);
+    tabs[n].focus();
+  };
+  show(0);
+  return h('div', { class: heading ? 'details' : '' }, h('div', { class: 'text-tabs', role: 'tablist' }, ...tabs), ...panels);
+}
+
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 const every = (ms, fn) => timers.push(setInterval(fn, ms));
 
@@ -1246,7 +1280,7 @@ async function campaignView() {
       c.byBranch ? seats : null,
       c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => t('สาขา{name}', { name: b.name })) : c.provinces),
       h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
-      c.description ? h('div', { class: 'details' }, h('h2', null, t('รายละเอียด')), longText(c.description, 'muted')) : null,
+      textTabs(c.description, c.conditions, 'muted'),
     ),
     h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
     bottomNav(null, h('div', { class: 'claim-bar' }, err, btn)),
@@ -1616,12 +1650,15 @@ async function couponView(it) {
   // without it the coupon still works.
   if (it.description == null) {
     try {
-      it.description = (await api(`/me/claims/${encodeURIComponent(it.campaignId)}/details`)).description;
+      const d = await api(`/me/claims/${encodeURIComponent(it.campaignId)}/details`);
+      it.description = d.description;
+      it.conditions = d.conditions ?? '';
     } catch {
       return;
     }
   }
-  if (alive() && it.description) details.append(longText(it.description, 'muted', true));
+  const text = textTabs(it.description, it.conditions, 'muted', true, false);
+  if (alive() && text) details.append(text);
 }
 
 // What the coupon's button does: at the shop (QR), on the shop's website, or

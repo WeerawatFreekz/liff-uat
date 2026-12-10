@@ -460,3 +460,14 @@ p.ok { color: var(--ok); }
   .report-edit { grid-template-columns: minmax(0, 1fr); }
   .report-preview { position: static; }
 }
+/* a coupon's details / conditions, as the app's two tabs */
+.text-tabs { gap: 8px; }
+.tt-tabs { display: flex; border-bottom: 1px solid var(--line); gap: 4px; }
+.tt-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tt-tabs button[aria-selected='true'] { color: var(--brand-deep); border-bottom-color: var(--brand-deep); }
+.tt-tabs button:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
+.tt-empty { font-weight: 400; font-size: 0.8rem; }
+.tt-langs button { min-height: 30px; padding: 2px 12px; font-size: 0.82rem; }
+.pv-tabs { display: flex; gap: 14px; font-size: 0.78rem; border-bottom: 1px solid var(--line); margin: 4px 0 0; }
+.pv-tabs b { color: var(--brand-deep); border-bottom: 2px solid var(--brand-deep); padding-bottom: 3px; }
+.pv-tabs span { color: var(--muted); }

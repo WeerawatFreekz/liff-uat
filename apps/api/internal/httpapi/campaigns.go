@@ -21,6 +21,7 @@ type campaignView struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
+	Conditions  string    `json:"conditions"`
 	ImageURL    string    `json:"imageUrl"`
 	Capacity    int       `json:"capacity"`
 	Remaining   int       `json:"remaining"`
@@ -129,7 +130,8 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := langOf(r)
 	c := campaignView{
-		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description), ImageURL: row.I18n.image(lang, row.ImageURL),
+		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description),
+		Conditions: row.I18n.conditions(lang, row.Conditions), ImageURL: row.I18n.image(lang, row.ImageURL),
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
 		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)),
 	}
@@ -174,10 +176,10 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n,
+		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n,
 		       `+campaignBranchesSQL+`
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.Branches)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.Branches)
 	return r, err
 }
 
@@ -312,11 +314,13 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 }
 
 const longDescription = "รายละเอียดยาวได้ไม่เกิน 30,000 ตัวอักษร"
+const longConditions = "เงื่อนไขยาวได้ไม่เกิน 30,000 ตัวอักษร"
 
 // newCampaign: a coupon to create, from the form, a script or an import.
 type newCampaign struct {
 	Title       string       `json:"title"`
 	Description string       `json:"description"`
+	Conditions  string       `json:"conditions"`
 	ImageURL    string       `json:"imageUrl"`
 	I18n        translations `json:"i18n"`
 	Capacity    int          `json:"capacity"`
@@ -418,6 +422,9 @@ func (c *newCampaign) check(s *Server) string {
 	if utf8.RuneCountInString(c.Description) > maxDescription {
 		return longDescription
 	}
+	if utf8.RuneCountInString(c.Conditions) > maxDescription {
+		return longConditions
+	}
 	if !s.validImageURL(c.ImageURL) {
 		return s.imageURLMessage()
 	}
@@ -436,12 +443,12 @@ func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id st
 	err = tx.QueryRow(ctx, `
 		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-		                       series, provinces, i18n, use_mode, use_url)
+		                       series, provinces, i18n, use_mode, use_url, conditions)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}'),
-		        COALESCE($22, 'qr'), COALESCE($23, '')) RETURNING id::text`,
+		        COALESCE($22, 'qr'), COALESCE($23, ''), $24) RETURNING id::text`,
 		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.RedeemDays,
 		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
-		c.useMode, c.useURL,
+		c.useMode, c.useURL, c.Conditions,
 	).Scan(&id)
 	if err != nil {
 		return "", err

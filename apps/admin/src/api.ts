@@ -8,6 +8,7 @@ export type Status = 'draft' | 'open' | 'closed';
 export interface Translation {
   title?: string;
   description?: string;
+  conditions?: string; // a coupon's
   imageUrl?: string;
 }
 export type I18n = Partial<Record<'en' | 'zh', Translation>>;
@@ -41,6 +42,7 @@ export interface Campaign {
   workspaceName: string;
   title: string;
   description: string;
+  conditions: string;
   imageUrl: string;
   i18n: I18n;
   capacity: number;

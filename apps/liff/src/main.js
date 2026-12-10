@@ -724,7 +724,7 @@ function otpView(phoneInput, r, choice) {
     inputmode: 'numeric',
     autocomplete: 'one-time-code',
     pattern: '[0-9]*',
-    maxLength: 16, // room for the doubled code below, so it can be undone
+    maxLength: 8,
     required: true,
   });
   const err = h('p', { class: 'err' });
@@ -763,17 +763,14 @@ function otpView(phoneInput, r, choice) {
   };
 
   // The code from the SMS, offered above the keyboard (iPhone) or by the
-  // keyboard (Android), comes in one go: digits only, and sent at once.
-  // Some iPhones put it in twice ("123456123456"): taken once.
-  let before = '';
+  // keyboard (Android), comes in one go: sent at once. The field itself is
+  // left as iOS expects it (the code suggestion depends on its attributes).
+  let before = 0;
   input.oninput = (e) => {
-    let v = input.value.replace(/\D/g, '');
-    const half = v.length / 2;
-    if (v.length >= 8 && v.length % 2 === 0 && v.slice(0, half) === v.slice(half)) v = v.slice(0, half);
-    if (v !== input.value) input.value = v;
-    const filled = e.inputType === 'insertReplacementText' || e.inputType === 'insertFromPaste' || v.length - before.length >= 4;
-    before = v;
-    if (filled && v.length >= 4 && v.length <= 8 && !btn.disabled) btn.click();
+    const n = input.value.replace(/\D/g, '').length;
+    const filled = e.inputType === 'insertReplacementText' || e.inputType === 'insertFromPaste' || n - before >= 4;
+    before = n;
+    if (filled && n >= 4 && !btn.disabled) btn.click();
   };
 
   async function submit(e) {

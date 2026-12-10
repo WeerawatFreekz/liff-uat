@@ -4,12 +4,39 @@
 import type { ReactNode } from 'react';
 import { noImage, noImageOnError } from './noImage';
 
-export function FormSection({ id, title, text, children }: { id: string; title: string; text?: string; children: ReactNode }) {
+// need: how much the section asks of the person filling the form.
+// locked: it cannot change once customers have claimed.
+const needLabel = { must: 'ต้องกรอก', show: 'ต้องมีก่อนลูกค้าเห็น', default: 'มีค่าเริ่มต้นแล้ว', optional: 'ไม่บังคับ', later: 'ทำหลังบันทึก' } as const;
+export type Need = keyof typeof needLabel;
+
+export function FormSection({
+  id,
+  title,
+  text,
+  need,
+  locked,
+  children,
+}: {
+  id: string;
+  title: string;
+  text?: string;
+  need?: Need;
+  locked?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className="card form fsec" id={id} aria-labelledby={`${id}-h`}>
       <header>
-        <h2 id={`${id}-h`}>{title}</h2>
+        <div className="fsec-title">
+          <h2 id={`${id}-h`}>{title}</h2>
+          {need && <span className={`need ${need}`}>{needLabel[need]}</span>}
+        </div>
         {text && <p className="muted small">{text}</p>}
+        {locked && (
+          <p className="lock-note small">
+            <span aria-hidden>🔒</span> แก้ไม่ได้หลังมีลูกค้ากดรับ ตรวจให้ถูกก่อนเผยแพร่
+          </p>
+        )}
       </header>
       {children}
     </section>

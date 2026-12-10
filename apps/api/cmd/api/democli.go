@@ -168,3 +168,25 @@ func demoPlacesCLI() error {
 	fmt.Printf("sample places: %d added, %d got a position; %d branches added; nothing else changed\n", done.Places, done.Positions, done.Branches)
 	return nil
 }
+
+// demoFillCLI completes the sample coupons' text (see httpapi.DemoFill).
+func demoFillCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	done, err := httpapi.DemoFill(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("sample coupons: %d got conditions, %d got English/Chinese text; %d campaigns, banners and shelves got English/Chinese names; nothing else changed\n",
+		done.Conditions, done.Translated, done.Names)
+	return nil
+}

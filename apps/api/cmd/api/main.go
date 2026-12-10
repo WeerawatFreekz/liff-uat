@@ -38,6 +38,7 @@ func main() {
 	removeDemo := flag.Bool("remove-demo", false, "delete the demo shops and campaigns")
 	seedShowcase := flag.Bool("seed-showcase", false, "UAT only: delete ALL campaigns, banners and shelves, then add the showcase (asks first)")
 	labelDemo := flag.Bool("label-demo", false, "give the demo shops' coupons a sample promotion and provinces, and add a sample coupon with seats per branch; deletes nothing")
+	demoFill := flag.Bool("demo-fill", false, "fill the sample coupons' empty conditions and English/Chinese text, and the English/Chinese names of the sample campaigns, banners and shelves; deletes nothing")
 	demoPlaces := flag.Bool("demo-places", false, "UAT testing: add sample places with positions and branches of the sample shops at them; deletes nothing")
 	demoShops := flag.Bool("demo-shops", false, "fill the empty codes and English/Chinese names of the sample shops, places and branches; deletes nothing")
 	demoCampaigns := flag.Bool("demo-campaigns", false, "give the sample campaigns a picture and put them on the Homepage; deletes nothing")
@@ -47,6 +48,13 @@ func main() {
 	}
 	if *seedShowcase {
 		if err := showcaseCLI(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *demoFill {
+		if err := demoFillCLI(); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}

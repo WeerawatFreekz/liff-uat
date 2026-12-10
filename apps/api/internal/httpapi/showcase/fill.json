@@ -1,0 +1,1583 @@
+{
+  "note": "Conditions and English / Chinese text for the sample coupons, by their Thai title; English / Chinese names of the sample campaigns, banners, shelves and the near-me campaign. Used by `api -demo-fill` (fills only what is empty) and after `-seed-showcase`. Written by us; sample data, not real promotions. cond: the coupon's own conditions, one per line; the fill numbers them and adds the lines every sample coupon has.",
+  "coupons": {
+    "ซื้อ 1 แถม 1 เครื่องดื่มขนาด Grande ทุกวันพุธ": {
+      "cond": [
+        "ใช้ได้เฉพาะวันพุธ ที่สาขาในกรุงเทพฯ",
+        "แก้วที่แถมต้องราคาเท่ากันหรือน้อยกว่า",
+        "แสดงคูปองที่แคชเชียร์ก่อนชำระเงิน 1 สิทธิ์ต่อ 1 ใบเสร็จ",
+        "ใช้ร่วมกับโปรโมชันอื่นไม่ได้"
+      ],
+      "en": {
+        "title": "Buy 1 get 1 Grande drink every Wednesday",
+        "desc": "Bring a friend for a sip. Order one Grande drink and get a second of the same or lower price free. Every Wednesday at all Bangkok stores.",
+        "cond": [
+          "Wednesdays only, at Bangkok stores.",
+          "The free drink must be the same price or lower.",
+          "Show the coupon at the cashier before paying. One per receipt.",
+          "Cannot be combined with other promotions."
+        ]
+      },
+      "zh": {
+        "title": "每周三 Grande 饮品买一送一",
+        "desc": "约朋友一起来喝一杯。点一杯 Grande 饮品，免费再送一杯同价或更低价的饮品。每周三，曼谷所有门店适用。",
+        "cond": [
+          "仅限周三，曼谷门店适用。",
+          "赠送饮品须同价或更低价。",
+          "付款前向收银员出示优惠券，每张收据限用一次。",
+          "不可与其他优惠同时使用。"
+        ]
+      }
+    },
+    "ลด 15 บาท เมนูเย็นทุกแก้ว": {
+      "cond": [
+        "1 คูปองต่อ 1 แก้ว",
+        "ใช้ได้ภายใน 30 วันหลังรับสิทธิ์",
+        "ใช้ได้ที่ร้านในปั๊มและในห้างที่ร่วมรายการ"
+      ],
+      "en": {
+        "title": "15 baht off every iced drink",
+        "desc": "Cool down with your favourite iced coffee or tea. Get 15 baht off when you show the coupon, at stores in petrol stations and participating malls.",
+        "cond": [
+          "One coupon per drink.",
+          "Use within 30 days of getting it.",
+          "At stores in petrol stations and participating malls."
+        ]
+      },
+      "zh": {
+        "title": "所有冰饮立减 15 泰铢",
+        "desc": "来一杯喜爱的冰咖啡或冰茶消消暑。出示优惠券立减 15 泰铢，适用于加油站及参与活动商场内的门店。",
+        "cond": [
+          "每杯限用一张优惠券。",
+          "领取后 30 天内有效。",
+          "适用于加油站及参与活动商场内的门店。"
+        ]
+      }
+    },
+    "ชาไทยเย็น แก้วที่ 2 ลดครึ่งราคา": {
+      "cond": [
+        "ส่วนลดคิดจากแก้วที่ราคาต่ำกว่า",
+        "ใช้ได้ทั้งหน้าร้านและเคาน์เตอร์ในห้าง",
+        "หมดเขตตามวันที่ระบุบนคูปอง"
+      ],
+      "en": {
+        "title": "Thai iced tea: second cup half price",
+        "desc": "The original Thai tea, rich, fragrant and creamy. Order two and the second is 50% off, at shops and mall counters.",
+        "cond": [
+          "The discount is on the lower-priced cup.",
+          "At shops and mall counters.",
+          "Valid until the date on the coupon."
+        ]
+      },
+      "zh": {
+        "title": "泰式冰奶茶第二杯半价",
+        "desc": "正宗泰式奶茶，浓郁香醇。点两杯，第二杯五折，门店及商场柜台均可使用。",
+        "cond": [
+          "折扣按较低价的一杯计算。",
+          "门店及商场柜台均可使用。",
+          "有效期以优惠券所示日期为准。"
+        ]
+      }
+    },
+    "ลด 100 บาท เมื่อทานครบ 800 บาท": {
+      "cond": [
+        "ยอดอาหารครบ 800 บาทต่อบิล ก่อนรวมภาษีและค่าบริการ",
+        "ทานที่ร้านเท่านั้น",
+        "1 สิทธิ์ต่อ 1 บิล",
+        "ไม่ร่วมกับชุดเซ็ตราคาพิเศษ"
+      ],
+      "en": {
+        "title": "100 baht off when you spend 800 baht",
+        "desc": "Hot suki and fragrant roast duck for the whole family. Get 100 baht off a bill of 800 baht or more. Dine-in only.",
+        "cond": [
+          "The food total must reach 800 baht per bill, before tax and service charge.",
+          "Dine-in only.",
+          "One per bill.",
+          "Not with special-price set menus."
+        ]
+      },
+      "zh": {
+        "title": "消费满 800 泰铢立减 100 泰铢",
+        "desc": "热腾腾的寿喜锅和香喷喷的烤鸭，全家吃得饱。每单满 800 泰铢立减 100 泰铢，仅限堂食。",
+        "cond": [
+          "每单餐费满 800 泰铢（不含税及服务费）。",
+          "仅限堂食。",
+          "每单限用一次。",
+          "不适用于特价套餐。"
+        ]
+      }
+    },
+    "ฟรี! เนื้อสไลซ์ 1 จาน เมื่อสั่งชุดใหญ่": {
+      "cond": [
+        "สำหรับชุดเซ็ตใหญ่ 4 ท่านขึ้นไป",
+        "สำหรับทานที่ร้าน",
+        "1 สิทธิ์ต่อโต๊ะ"
+      ],
+      "en": {
+        "title": "Free plate of sliced beef with a large set",
+        "desc": "Grill with your friends. Order a large set for 4 or more and get an extra plate of sliced beef free.",
+        "cond": [
+          "With a large set for 4 or more.",
+          "Dine-in only.",
+          "One per table."
+        ]
+      },
+      "zh": {
+        "title": "点大份套餐免费送一盘牛肉片",
+        "desc": "和朋友一起烧烤。点 4 人及以上的大份套餐，免费加送一盘牛肉片。",
+        "cond": [
+          "适用于 4 人及以上大份套餐。",
+          "仅限堂食。",
+          "每桌限用一次。"
+        ]
+      }
+    },
+    "ชุดไก่ทอด 6 ชิ้น ราคาพิเศษ 199 บาท": {
+      "cond": [
+        "ทานที่ร้านหรือสั่งกลับบ้าน ไม่รวมเดลิเวอรี",
+        "1 คูปองต่อ 1 ชุด",
+        "เลือกไก่สูตรอื่นได้โดยจ่ายเพิ่มตามราคาที่ร้านกำหนด"
+      ],
+      "en": {
+        "title": "6-piece fried chicken for 199 baht",
+        "desc": "Original recipe chicken, crispy outside and juicy inside. Six pieces for only 199 baht, dine-in or takeaway.",
+        "cond": [
+          "Dine-in or takeaway; not for delivery.",
+          "One coupon per set.",
+          "Other recipes at an extra charge set by the store."
+        ]
+      },
+      "zh": {
+        "title": "6 块炸鸡套餐特价 199 泰铢",
+        "desc": "经典原味炸鸡，外酥里嫩，6 块仅需 199 泰铢，堂食或外带均可。",
+        "cond": [
+          "堂食或外带，不含外送。",
+          "每套限用一张优惠券。",
+          "更换其他口味需按门店价格补差价。"
+        ]
+      }
+    },
+    "ซื้อพิซซ่าถาดใหญ่ แถมถาดกลาง 1 ถาด": {
+      "cond": [
+        "ถาดที่แถมเป็นหน้าคลาสสิกขนาดกลาง",
+        "ทานที่ร้านและรับเองที่ร้าน ไม่รวมเดลิเวอรี",
+        "กดรับสิทธิ์ได้ตั้งแต่วันเปิด"
+      ],
+      "en": {
+        "title": "Buy a large pizza, get a medium one free",
+        "desc": "This month's new topping is here. Order any large pizza and get a medium classic pizza free. Coming soon: get the coupon from the opening day.",
+        "cond": [
+          "The free pizza is a medium classic.",
+          "Dine-in and pick-up only; not for delivery.",
+          "The coupon can be got from the opening day."
+        ]
+      },
+      "zh": {
+        "title": "买大号披萨送中号披萨一个",
+        "desc": "本月新口味上市。点任意大号披萨，免费送一个中号经典口味披萨。即将开始，开放当天即可领取。",
+        "cond": [
+          "赠送的是中号经典口味披萨。",
+          "仅限堂食及到店自取，不含外送。",
+          "开放当天起可领取。"
+        ]
+      }
+    },
+    "ลด 20% เมนูซูชิเซ็ต": {
+      "cond": [
+        "ใช้ได้กับซูชิเซ็ตทุกเซ็ต",
+        "ทานที่ร้านทุกสาขา",
+        "ไม่ร่วมกับบัตรสมาชิกส่วนลดอื่น"
+      ],
+      "en": {
+        "title": "20% off sushi sets",
+        "desc": "Sushi sets of fresh fish chosen by the chef. 20% off every set, dine-in at all branches.",
+        "cond": [
+          "For every sushi set.",
+          "Dine-in at all branches.",
+          "Not with other member discount cards."
+        ]
+      },
+      "zh": {
+        "title": "寿司套餐 8 折",
+        "desc": "主厨精选鲜鱼寿司套餐，所有套餐 8 折，所有分店堂食适用。",
+        "cond": [
+          "适用于所有寿司套餐。",
+          "所有分店堂食适用。",
+          "不可与其他会员折扣卡同时使用。"
+        ]
+      }
+    },
+    "บิงซูเมนูใหม่ ลด 50 บาท": {
+      "cond": [
+        "เฉพาะบิงซูเมนูใหม่",
+        "1 สิทธิ์ต่อ 1 ถ้วย",
+        "ทานที่ร้านเท่านั้น"
+      ],
+      "en": {
+        "title": "50 baht off the new bingsu",
+        "desc": "Soft shaved ice with seasonal fruit. Get 50 baht off the new bingsu. Ending soon.",
+        "cond": [
+          "New bingsu only.",
+          "One per bowl.",
+          "Dine-in only."
+        ]
+      },
+      "zh": {
+        "title": "新款雪冰立减 50 泰铢",
+        "desc": "绵密雪冰配当季水果。新款雪冰立减 50 泰铢，即将结束。",
+        "cond": [
+          "仅限新款雪冰。",
+          "每碗限用一次。",
+          "仅限堂食。"
+        ]
+      }
+    },
+    "ไอศกรีมสกู๊ปที่ 2 ฟรี": {
+      "cond": [
+        "สกู๊ปที่ 2 รสชาติใดก็ได้ ไม่รวมรสชาติพรีเมียม",
+        "1 สิทธิ์ต่อ 1 บิล",
+        "ทานที่ร้านหรือซื้อกลับบ้านได้"
+      ],
+      "en": {
+        "title": "Second ice cream scoop free",
+        "desc": "Order one scoop and get a second scoop of any flavour free. A cool treat for the whole family.",
+        "cond": [
+          "Any flavour for the second scoop, except premium flavours.",
+          "One per bill.",
+          "Dine-in or takeaway."
+        ]
+      },
+      "zh": {
+        "title": "第二球冰淇淋免费",
+        "desc": "点一球冰淇淋，免费再送一球任意口味。全家一起清凉一下。",
+        "cond": [
+          "第二球任选口味，高级口味除外。",
+          "每单限用一次。",
+          "堂食或外带均可。"
+        ]
+      }
+    },
+    "คูปองเงินสด 100 บาท เมื่อช้อปครบ 1,500 บาท": {
+      "cond": [
+        "ยอดซื้อครบ 1,500 บาทต่อใบเสร็จ",
+        "ไม่รวมสินค้าควบคุม นมสูตรสำหรับเด็ก และบัตรของขวัญ",
+        "รับคูปองเงินสดที่จุดบริการลูกค้าภายในวันที่ซื้อ"
+      ],
+      "en": {
+        "title": "100 baht cash coupon when you spend 1,500 baht",
+        "desc": "Shop fresh food, dry goods and quality imports. Get a 100 baht cash coupon when one receipt reaches 1,500 baht.",
+        "cond": [
+          "1,500 baht or more on one receipt.",
+          "Excludes regulated goods, infant formula and gift cards.",
+          "Collect the cash coupon at customer service on the day of purchase."
+        ]
+      },
+      "zh": {
+        "title": "购物满 1,500 泰铢送 100 泰铢现金券",
+        "desc": "选购生鲜、干货及优质进口商品。单张收据满 1,500 泰铢，送 100 泰铢现金券。",
+        "cond": [
+          "单张收据满 1,500 泰铢。",
+          "不含管制商品、婴儿配方奶粉及礼品卡。",
+          "购物当天到客服中心领取现金券。"
+        ]
+      }
+    },
+    "The Great Happy New Year รับ Cash Coupon สูงสุด 7,600 บาท": {
+      "cond": [
+        "ทุกวันศุกร์ เสาร์ และอาทิตย์ ที่ศูนย์ฯ ในเครือที่ร่วมรายการ",
+        "แลกที่จุดบริการลูกค้า แสดงใบเสร็จของวันเดียวกัน",
+        "รับ Cash Coupon ตามขั้นยอดซื้อ สะสมได้สูงสุด 7,600 บาทต่อท่าน"
+      ],
+      "en": {
+        "title": "The Great Happy New Year: Cash Coupons up to 7,600 baht",
+        "desc": "Celebrate the year's end with Mr. Men Little Miss every Friday to Sunday. Spend by tier and collect M Cash Coupons up to 7,600 baht at participating malls.",
+        "cond": [
+          "Fridays, Saturdays and Sundays at participating malls in the group.",
+          "Redeem at customer service with receipts from the same day.",
+          "Cash Coupons by spending tier, up to 7,600 baht per person."
+        ]
+      },
+      "zh": {
+        "title": "新年大促：现金券最高 7,600 泰铢",
+        "desc": "每周五至周日与 Mr. Men Little Miss 一起欢庆年末。按消费档位领取 M 现金券，参与活动的商场累计最高 7,600 泰铢。",
+        "cond": [
+          "每周五、六、日，集团内参与活动的商场适用。",
+          "凭当天收据到客服中心兑换。",
+          "按消费档位领取现金券，每人最高 7,600 泰铢。"
+        ]
+      }
+    },
+    "Big Thanks Big Bonus แจก Cash Coupon รวม 800 บาท": {
+      "cond": [
+        "แลกที่จุดบริการลูกค้าตามรอบเวลาที่กำหนด",
+        "จำนวนจำกัดต่อรอบ",
+        "ร้านค้าที่ร่วมรายการเป็นไปตามที่ศูนย์ฯ ประกาศ"
+      ],
+      "en": {
+        "title": "Big Thanks Big Bonus: Cash Coupons worth 800 baht",
+        "desc": "Shop fashion, sports, beauty, restaurants and lifestyle at the mall and get Cash Coupons worth up to 800 baht. Limited per round.",
+        "cond": [
+          "Redeem at customer service during the set rounds.",
+          "Limited number per round.",
+          "Participating shops as announced by the mall."
+        ]
+      },
+      "zh": {
+        "title": "感恩大回馈：现金券共 800 泰铢",
+        "desc": "在商场选购时装、运动、美妆、餐饮及生活用品，最高可获 800 泰铢现金券。每轮数量有限。",
+        "cond": [
+          "在规定时段到客服中心兑换。",
+          "每轮数量有限。",
+          "参与商户以商场公告为准。"
+        ]
+      }
+    },
+    "ช้อปสนุก ลุ้นรางวัลรวมกว่า 31 ล้านบาท": {
+      "cond": [
+        "ลงทะเบียนใบเสร็จในแอปภายในวันที่ซื้อ",
+        "ยิ่งช้อปยิ่งได้สิทธิ์ลุ้นมาก",
+        "ประกาศผลตามวันที่ศูนย์ฯ กำหนด"
+      ],
+      "en": {
+        "title": "Shop and win prizes worth over 31 million baht",
+        "desc": "Shop at any The Mall Lifestore and get chances to win big year-end prizes. The more you shop, the more chances you get.",
+        "cond": [
+          "Register receipts in the app on the day of purchase.",
+          "More shopping, more chances.",
+          "Winners announced on the date set by the mall."
+        ]
+      },
+      "zh": {
+        "title": "购物抽奖，奖品总值超 3,100 万泰铢",
+        "desc": "在 The Mall Lifestore 各分店购物，即可获得年末大奖抽奖机会。买得越多，机会越多。",
+        "cond": [
+          "购物当天在应用内登记收据。",
+          "买得越多，机会越多。",
+          "开奖日期以商场公布为准。"
+        ]
+      }
+    },
+    "Happiness Headquarters กิจกรรมส่งท้ายปีทุกสาขา": {
+      "cond": [
+        "รับของที่ระลึกได้ 1 ชิ้นต่อท่าน",
+        "จนกว่าของจะหมด",
+        "สำหรับสมาชิกที่แสดงคูปองที่จุดกิจกรรม"
+      ],
+      "en": {
+        "title": "Happiness Headquarters: year-end fun at every branch",
+        "desc": "Meet Mr. Men Little Miss, take photos with the Christmas tree and get special gifts for members at every The Mall Lifestore.",
+        "cond": [
+          "One souvenir per person.",
+          "While stocks last.",
+          "For members who show the coupon at the event point."
+        ]
+      },
+      "zh": {
+        "title": "快乐总部：各分店年末活动",
+        "desc": "在 The Mall Lifestore 各分店与 Mr. Men Little Miss 见面、与圣诞树合影，会员还有特别礼品。",
+        "cond": [
+          "每人限领一份纪念品。",
+          "送完即止。",
+          "会员在活动点出示优惠券即可领取。"
+        ]
+      }
+    },
+    "ลดเพิ่ม 10% แฟชั่นผู้หญิง": {
+      "cond": [
+        "ลดจากราคาป้าย",
+        "ไม่รวมสินค้าลดราคาพิเศษและแบรนด์ที่ไม่ร่วมรายการ",
+        "ทุกสาขาที่ร่วมรายการ"
+      ],
+      "en": {
+        "title": "Extra 10% off women's fashion",
+        "desc": "A new look for the season: women's clothes, bags and shoes, an extra 10% off the tag price at participating branches.",
+        "cond": [
+          "Off the tag price.",
+          "Excludes special-price items and brands that do not take part.",
+          "At participating branches."
+        ]
+      },
+      "zh": {
+        "title": "女装额外 9 折",
+        "desc": "换季新造型：女装、手袋、女鞋在标价基础上额外 9 折，参与活动的分店适用。",
+        "cond": [
+          "以标价为准。",
+          "特价商品及未参与品牌除外。",
+          "参与活动的分店适用。"
+        ]
+      }
+    },
+    "ลด 500 บาท เครื่องใช้ไฟฟ้า เมื่อซื้อครบ 5,000 บาท": {
+      "cond": [
+        "ซื้อเครื่องใช้ไฟฟ้าครบ 5,000 บาทต่อใบเสร็จ",
+        "ใช้ที่สาขาเท่านั้น ไม่รวมออนไลน์",
+        "ไม่รวมค่าติดตั้งและค่าขนส่ง"
+      ],
+      "en": {
+        "title": "500 baht off appliances when you spend 5,000 baht",
+        "desc": "Air conditioners, fridges, washing machines and TVs: 500 baht off when appliances on one receipt reach 5,000 baht.",
+        "cond": [
+          "5,000 baht or more of appliances on one receipt.",
+          "In store only; not online.",
+          "Excludes installation and delivery."
+        ]
+      },
+      "zh": {
+        "title": "电器满 5,000 泰铢立减 500 泰铢",
+        "desc": "空调、冰箱、洗衣机、电视：单张收据电器满 5,000 泰铢立减 500 泰铢。",
+        "cond": [
+          "单张收据电器满 5,000 泰铢。",
+          "仅限门店使用，不含网购。",
+          "不含安装费及运费。"
+        ]
+      }
+    },
+    "ลด 10% สีทาบ้านทุกยี่ห้อ": {
+      "cond": [
+        "สีทาภายในและภายนอกทุกยี่ห้อ ไม่รวมสีสั่งพิเศษ",
+        "ซื้อได้ไม่จำกัดจำนวน",
+        "บริการผสมสีฟรีที่สาขา"
+      ],
+      "en": {
+        "title": "10% off house paint, all brands",
+        "desc": "Brighten up your home: 10% off interior and exterior paint of every brand, with free colour mixing.",
+        "cond": [
+          "Interior and exterior paint of every brand; excludes special orders.",
+          "No limit on quantity.",
+          "Free colour mixing in store."
+        ]
+      },
+      "zh": {
+        "title": "所有品牌墙面漆 9 折",
+        "desc": "让家焕然一新：所有品牌内外墙漆 9 折，并免费调色。",
+        "cond": [
+          "所有品牌内外墙漆，特别订制除外。",
+          "购买数量不限。",
+          "门店免费调色。"
+        ]
+      }
+    },
+    "ตั๋วหนัง 2D ราคาพิเศษ 120 บาท ทุกวันพุธ": {
+      "cond": [
+        "ทุกวันพุธ ที่นั่งปกติ ระบบ 2D",
+        "ไม่รวมโรงพิเศษและรอบพรีเมียร์",
+        "1 คูปองต่อ 1 ที่นั่ง"
+      ],
+      "en": {
+        "title": "2D movie tickets for 120 baht every Wednesday",
+        "desc": "See new releases from their first day at a special price: regular seats, every 2D film, every Wednesday.",
+        "cond": [
+          "Wednesdays, regular seats, 2D.",
+          "Excludes special halls and premieres.",
+          "One coupon per seat."
+        ]
+      },
+      "zh": {
+        "title": "每周三 2D 电影票特价 120 泰铢",
+        "desc": "新片首映日起即可享特价：普通座位，所有 2D 影片，每周三。",
+        "cond": [
+          "每周三，普通座位，2D 影片。",
+          "特别影厅及首映场除外。",
+          "每个座位限用一张优惠券。"
+        ]
+      }
+    },
+    "ป๊อปคอร์นคอมโบ ลด 30%": {
+      "cond": [
+        "เฉพาะคอมโบขนาดใหญ่ ป๊อปคอร์นถังใหญ่และน้ำอัดลม 2 แก้ว",
+        "ใช้ได้ทุกรอบ",
+        "1 สิทธิ์ต่อ 1 คอมโบ"
+      ],
+      "en": {
+        "title": "30% off popcorn combo",
+        "desc": "A large popcorn bucket with two soft drinks, 30% off. Twice the fun at the movies.",
+        "cond": [
+          "Large combo only: a large popcorn bucket and two soft drinks.",
+          "Any showtime.",
+          "One per combo."
+        ]
+      },
+      "zh": {
+        "title": "爆米花套餐 7 折",
+        "desc": "大桶爆米花配两杯汽水，7 折优惠，看电影更尽兴。",
+        "cond": [
+          "仅限大份套餐：大桶爆米花及两杯汽水。",
+          "任何场次均可使用。",
+          "每份套餐限用一次。"
+        ]
+      }
+    },
+    "ซื้อครบ 599 บาท รับส่วนลด 100 บาท": {
+      "cond": [
+        "ยอดซื้อครบ 599 บาทต่อใบเสร็จ",
+        "ไม่รวมยาและนมผง",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ"
+      ],
+      "en": {
+        "title": "100 baht off when you spend 599 baht",
+        "desc": "Skincare, cosmetics and personal care: spend 599 baht and get 100 baht off at once.",
+        "cond": [
+          "599 baht or more on one receipt.",
+          "Excludes medicine and powdered milk.",
+          "One per receipt."
+        ]
+      },
+      "zh": {
+        "title": "满 599 泰铢立减 100 泰铢",
+        "desc": "护肤、彩妆及个人护理用品，满 599 泰铢立减 100 泰铢。",
+        "cond": [
+          "单张收据满 599 泰铢。",
+          "药品及奶粉除外。",
+          "每张收据限用一次。"
+        ]
+      }
+    },
+    "ห้องพักลด 35% จองล่วงหน้า 14 วัน": {
+      "cond": [
+        "จองล่วงหน้าอย่างน้อย 14 วัน",
+        "รวมอาหารเช้าสำหรับ 2 ท่าน",
+        "เข้าพักได้ถึงสิ้นเดือนหน้า ไม่รวมช่วงวันหยุดยาว"
+      ],
+      "en": {
+        "title": "35% off rooms when you book 14 days ahead",
+        "desc": "Relax by the sea or in the city: 35% off rooms with breakfast for two when you book at least 14 days ahead.",
+        "cond": [
+          "Book at least 14 days ahead.",
+          "Breakfast for two included.",
+          "Stay until the end of next month; excludes long holidays."
+        ]
+      },
+      "zh": {
+        "title": "提前 14 天预订客房 65 折",
+        "desc": "海边或市中心尽享悠闲：提前至少 14 天预订，客房 65 折，含双人早餐。",
+        "cond": [
+          "至少提前 14 天预订。",
+          "含双人早餐。",
+          "入住至下月底，长假期间除外。"
+        ]
+      }
+    },
+    "ซื้อ 1 แถม 1 เครื่องดื่มทุกวันศุกร์": {
+      "cond": [
+        "ทุกวันศุกร์ ที่สาขาที่ร่วมรายการ",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Buy 1 get 1 drinks every Friday",
+        "desc": "Friday Free Day: your favourite drinks from CHAGEE, Oh! Juice and naisnow, buy 1 get 1 every Friday at participating branches.",
+        "cond": [
+          "Fridays at participating branches.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "每周五饮品买一送一",
+        "desc": "Friday Free Day：霸王茶姬 CHAGEE、Oh! Juice 和 naisnow 的人气饮品，每周五在参与活动的门店买一送一。",
+        "cond": [
+          "每周五，参与活动的门店适用。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "ข้าวหน้าหมูย่างราดไข่ตุ๋น ลด 30 บาท": {
+      "cond": [
+        "จากราคาปกติ 159 บาท เหลือ 129 บาท",
+        "เฉพาะสาขาที่ร่วมรายการ",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "30 baht off grilled pork rice with steamed egg",
+        "desc": "Yaki Buta Don, a best seller: grilled pork on rice with soft steamed egg, 129 baht instead of 159, at participating branches.",
+        "cond": [
+          "129 baht instead of the usual 159.",
+          "At participating branches.",
+          "Get the coupon in the app and show it at the shop. One per person."
+        ]
+      },
+      "zh": {
+        "title": "烤猪肉滑蛋饭立减 30 泰铢",
+        "desc": "人气招牌 Yaki Buta Don：烤猪肉配滑嫩蒸蛋盖饭，原价 159 泰铢，现价 129 泰铢，参与活动的分店适用。",
+        "cond": [
+          "原价 159 泰铢，现价 129 泰铢。",
+          "参与活动的分店适用。",
+          "在应用内领取后到店出示优惠券，每人限用一次。"
+        ]
+      }
+    },
+    "ฟรี แคลิฟอร์เนียเทมากิ เมื่อทานครบ 1,500 บาท": {
+      "cond": [
+        "ยอดอาหารครบ 1,500 บาทต่อใบเสร็จ",
+        "รับแคลิฟอร์เนียเทมากิ 1 ชิ้น มูลค่า 110 บาท",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Free California temaki when you spend 1,500 baht",
+        "desc": "Spend 1,500 baht on one receipt at ZEN and get a free California temaki worth 110 baht.",
+        "cond": [
+          "1,500 baht or more on one receipt.",
+          "One California temaki worth 110 baht.",
+          "Get the coupon in the app and show it at the shop. One per person."
+        ]
+      },
+      "zh": {
+        "title": "消费满 1,500 泰铢送加州手卷",
+        "desc": "在 ZEN 单张收据消费满 1,500 泰铢，免费送一个价值 110 泰铢的加州手卷。",
+        "cond": [
+          "单张收据满 1,500 泰铢。",
+          "送加州手卷一个，价值 110 泰铢。",
+          "在应用内领取后到店出示优惠券，每人限用一次。"
+        ]
+      }
+    },
+    "สะสม-แลกคะแนนได้ทุกร้านในกูร์เมต์ อีทส์": {
+      "cond": [
+        "บอกเบอร์สมาชิกที่ร้านค้าที่ร่วมรายการ",
+        "ใช้คะแนนแทนเงินสดได้ทันที",
+        "ทุกสาขาของฟู้ดฮอลล์กูร์เมต์ อีทส์"
+      ],
+      "en": {
+        "title": "Earn and use points at every Gourmet Eats shop",
+        "desc": "Give your member number at participating shops in every Gourmet Eats food hall to earn points and use them as cash right away.",
+        "cond": [
+          "Give your member number at participating shops.",
+          "Use points as cash right away.",
+          "At every Gourmet Eats food hall."
+        ]
+      },
+      "zh": {
+        "title": "Gourmet Eats 所有店铺均可积分及兑换",
+        "desc": "在各 Gourmet Eats 美食广场的参与店铺报会员号码，即可累积积分并立即抵用现金。",
+        "cond": [
+          "在参与店铺报会员号码。",
+          "积分可立即抵用现金。",
+          "所有 Gourmet Eats 美食广场适用。"
+        ]
+      }
+    },
+    "เลือกรับฟรี 1 เมนูจากร้านระดับมิชลิน": {
+      "cond": [
+        "ที่ EM Market Hall ชั้น 6 เอ็มสเฟียร์",
+        "เมนูมูลค่าสูงสุด 500 บาท จำนวนจำกัดต่อวัน",
+        "1 สิทธิ์ต่อท่านต่อวัน"
+      ],
+      "en": {
+        "title": "Choose one free dish from a MICHELIN-listed restaurant",
+        "desc": "A festival of MICHELIN Guide recommended restaurants at EM Market Hall, 6th floor, EMSPHERE. Redeem points for one free dish worth up to 500 baht. Limited each day.",
+        "cond": [
+          "At EM Market Hall, 6th floor, EMSPHERE.",
+          "Dishes worth up to 500 baht; limited each day.",
+          "One per person per day."
+        ]
+      },
+      "zh": {
+        "title": "米其林推荐餐厅任选一道菜免费",
+        "desc": "米其林指南推荐餐厅齐聚 EMSPHERE 6 楼 EM Market Hall。用积分兑换一道免费菜品，价值最高 500 泰铢，每日限量。",
+        "cond": [
+          "地点：EMSPHERE 6 楼 EM Market Hall。",
+          "菜品价值最高 500 泰铢，每日限量。",
+          "每人每天限用一次。"
+        ]
+      }
+    },
+    "ลด 1,000 บาท เมื่อช้อปเฟอร์นิเจอร์ครบ 10,000 บาท": {
+      "cond": [
+        "ยอดซื้อเฟอร์นิเจอร์ครบ 10,000 บาทต่อใบเสร็จ",
+        "สาขาที่ร่วมรายการ",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน 1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "1,000 baht off when you spend 10,000 baht on furniture",
+        "desc": "New furniture for the new year: spend 10,000 baht at SB Design Square and get 1,000 baht off, at participating branches.",
+        "cond": [
+          "10,000 baht or more of furniture on one receipt.",
+          "At participating branches.",
+          "Get the coupon in the app and show it at the shop. One per person."
+        ]
+      },
+      "zh": {
+        "title": "家具满 10,000 泰铢立减 1,000 泰铢",
+        "desc": "新年换新家具：在 SB Design Square 消费满 10,000 泰铢立减 1,000 泰铢，参与活动的分店适用。",
+        "cond": [
+          "单张收据家具满 10,000 泰铢。",
+          "参与活动的分店适用。",
+          "在应用内领取后到店出示优惠券，每人限用一次。"
+        ]
+      }
+    },
+    "ช้อปครบ 800 บาท รับคืน 800 คะแนน": {
+      "cond": [
+        "ที่ DOWNTOWN Pop-up Store ชั้น G เดอะมอลล์ไลฟ์สโตร์ บางกะปิ",
+        "สแกนใบเสร็จในแอปเพื่อรับคะแนน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Spend 800 baht, get 800 points back",
+        "desc": "DOWNTOWN Pop-up Store, G floor, The Mall Lifestore Bangkapi: spend 800 baht and get 800 points back. Scan the receipt in the app.",
+        "cond": [
+          "At DOWNTOWN Pop-up Store, G floor, The Mall Lifestore Bangkapi.",
+          "Scan the receipt in the app to get the points.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "消费满 800 泰铢返 800 积分",
+        "desc": "The Mall Lifestore Bangkapi G 层 DOWNTOWN 快闪店：消费满 800 泰铢返 800 积分，在应用内扫描收据即可。",
+        "cond": [
+          "地点：The Mall Lifestore Bangkapi G 层 DOWNTOWN 快闪店。",
+          "在应用内扫描收据领取积分。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แลก 1 คะแนน รับสิทธิพิเศษ Beauty Buffet": {
+      "cond": [
+        "ใช้ 1 คะแนนต่อ 1 สิทธิ์",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Redeem 1 point for a Beauty Buffet special",
+        "desc": "Skincare and sunscreen from Beauty Buffet: redeem just 1 point for a special offer in store.",
+        "cond": [
+          "1 point per offer.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "1 积分兑换 Beauty Buffet 专属优惠",
+        "desc": "Beauty Buffet 护肤及防晒产品：仅需 1 积分即可在店内兑换专属优惠。",
+        "cond": [
+          "每次优惠使用 1 积分。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แลก 1 คะแนน รับสิทธิพิเศษ Dr.PONG": {
+      "cond": [
+        "ใช้ 1 คะแนนต่อ 1 สิทธิ์",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Redeem 1 point for a Dr.PONG special",
+        "desc": "Dermatologist-formulated skincare from Dr.PONG: redeem 1 point for a special offer.",
+        "cond": [
+          "1 point per offer.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "1 积分兑换 Dr.PONG 专属优惠",
+        "desc": "Dr.PONG 医生配方护肤品：1 积分兑换专属优惠。",
+        "cond": [
+          "每次优惠使用 1 积分。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แลก 1 คะแนน รับสิทธิพิเศษ found & found": {
+      "cond": [
+        "ใช้ 1 คะแนนต่อ 1 สิทธิ์",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Redeem 1 point for a found & found special",
+        "desc": "Shop cosmetics and beauty products at found & found: redeem 1 point for a special offer.",
+        "cond": [
+          "1 point per offer.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "1 积分兑换 found & found 专属优惠",
+        "desc": "在 found & found 选购彩妆及美容用品：1 积分兑换专属优惠。",
+        "cond": [
+          "每次优惠使用 1 积分。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แลก 1 คะแนน รับสิทธิพิเศษ HARNN": {
+      "cond": [
+        "ใช้ 1 คะแนนต่อ 1 สิทธิ์",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Redeem 1 point for a HARNN special",
+        "desc": "Natural skincare and fragrant spa products from HARNN: redeem 1 point for a special offer.",
+        "cond": [
+          "1 point per offer.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "1 积分兑换 HARNN 专属优惠",
+        "desc": "HARNN 天然护肤及芳香水疗产品：1 积分兑换专属优惠。",
+        "cond": [
+          "每次优惠使用 1 积分。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แลก 1 คะแนน รับสิทธิพิเศษ Yves Rocher": {
+      "cond": [
+        "ใช้ 1 คะแนนต่อ 1 สิทธิ์",
+        "กดรับสิทธิ์ในแอปแล้วแสดงคูปองที่ร้าน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Redeem 1 point for a Yves Rocher special",
+        "desc": "Plant-based beauty from Yves Rocher France: redeem 1 point for a special offer.",
+        "cond": [
+          "1 point per offer.",
+          "Get the coupon in the app and show it at the shop.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "1 积分兑换 Yves Rocher 专属优惠",
+        "desc": "法国 Yves Rocher 植物美容产品：1 积分兑换专属优惠。",
+        "cond": [
+          "每次优惠使用 1 积分。",
+          "在应用内领取后到店出示优惠券。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "เช่ารถทั่วไทยและทั่วโลก ลดสูงสุด 70%": {
+      "cond": [
+        "จองผ่านลิงก์ในคูปองเท่านั้น",
+        "ส่วนลดขึ้นกับประเทศ ประเภทรถ และช่วงเวลาเช่า",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Car rental in Thailand and worldwide, up to 70% off",
+        "desc": "Rent a car with SIXT in Thailand and abroad and get up to 70% off. Book through the link in the coupon.",
+        "cond": [
+          "Book through the link in the coupon only.",
+          "The discount depends on the country, car type and rental dates.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "泰国及全球租车最高 3 折",
+        "desc": "在泰国及海外通过 SIXT 租车，最高享 3 折优惠。请通过优惠券中的链接预订。",
+        "cond": [
+          "仅限通过优惠券中的链接预订。",
+          "折扣视国家、车型及租期而定。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "รถรับส่งสนามบิน 1,500 บาท เช่ารถขับเองลด 150 บาท": {
+      "cond": [
+        "รถรับส่งสนามบิน Executive EV Van หรือ Toyota Camry เที่ยวละ 1,500 บาท",
+        "เช่ารถขับเอง 2 วันขึ้นไป ลด 150 บาทต่อวัน",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Airport transfer 1,500 baht, self-drive 150 baht off",
+        "desc": "Airport transfer in an Executive EV Van or Toyota Camry for 1,500 baht a trip, or rent a self-drive car for 2 days or more and get 150 baht off a day.",
+        "cond": [
+          "Airport transfer in an Executive EV Van or Toyota Camry, 1,500 baht a trip.",
+          "Self-drive rental of 2 days or more: 150 baht off a day.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "机场接送 1,500 泰铢，自驾租车每天减 150 泰铢",
+        "desc": "机场接送可选 Executive EV Van 或 Toyota Camry，每程 1,500 泰铢；或自驾租车 2 天及以上，每天立减 150 泰铢。",
+        "cond": [
+          "机场接送 Executive EV Van 或 Toyota Camry，每程 1,500 泰铢。",
+          "自驾租车 2 天及以上，每天立减 150 泰铢。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "แม่บ้านทำความสะอาด ลดสูงสุด 15%": {
+      "cond": [
+        "จองออนไลน์ผ่าน BeNeat",
+        "ส่วนลดขึ้นกับแพ็กเกจที่เลือก",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Home cleaning, up to 15% off",
+        "desc": "Book a cleaner online with BeNeat and get up to 15% off, all in one app.",
+        "cond": [
+          "Book online with BeNeat.",
+          "The discount depends on the package.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "家政清洁最高 85 折",
+        "desc": "通过 BeNeat 在线预约清洁服务，最高享 85 折，一个应用全搞定。",
+        "cond": [
+          "通过 BeNeat 在线预约。",
+          "折扣视所选套餐而定。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "ช้อปที่ญี่ปุ่น ลดสูงสุด 7%": {
+      "cond": [
+        "ห้าง BicCamera ทุกสาขาในญี่ปุ่น",
+        "แสดงคูปองก่อนชำระเงิน",
+        "ใช้ร่วมกับ Tax Refund ได้"
+      ],
+      "en": {
+        "title": "Shopping in Japan, up to 7% off",
+        "desc": "Electronics, cameras and cosmetics at every BicCamera in Japan. Show the coupon before paying for up to 7% off, together with tax refund.",
+        "cond": [
+          "At every BicCamera store in Japan.",
+          "Show the coupon before paying.",
+          "Can be used with tax refund."
+        ]
+      },
+      "zh": {
+        "title": "日本购物最高 93 折",
+        "desc": "在日本各 BicCamera 门店选购电器、相机及化妆品，付款前出示优惠券，最高享 93 折，可与退税同时使用。",
+        "cond": [
+          "日本所有 BicCamera 门店适用。",
+          "付款前出示优惠券。",
+          "可与退税同时使用。"
+        ]
+      }
+    },
+    "รหัส Standard VIP 1 เดือน แลกเพียง 99 คะแนน": {
+      "cond": [
+        "รับรหัสในแอปหลังกดรับสิทธิ์",
+        "1 รหัสต่อท่าน",
+        "ใช้รหัสได้ภายในวันที่ระบุบนคูปอง"
+      ],
+      "en": {
+        "title": "1-month Standard VIP code for 99 points",
+        "desc": "Watch series and anime without breaks with 1 month of iQIYI Standard VIP, worth 149 baht, for just 99 points.",
+        "cond": [
+          "Get the code in the app after getting the coupon.",
+          "One code per person.",
+          "Use the code by the date on the coupon."
+        ]
+      },
+      "zh": {
+        "title": "1 个月标准 VIP 兑换码，仅需 99 积分",
+        "desc": "爱奇艺标准 VIP 1 个月（价值 149 泰铢），追剧看动漫不中断，仅需 99 积分。",
+        "cond": [
+          "领取后在应用内获取兑换码。",
+          "每人限一个兑换码。",
+          "请在优惠券所示日期前使用。"
+        ]
+      }
+    },
+    "ค่าสมัครวิ่ง RAM HERO RUN 2027 ลด 100 บาท": {
+      "cond": [
+        "ทุกระยะ 2.1 / 5 / 10.5 / 21 กม.",
+        "ใช้รหัสตอนสมัครออนไลน์",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "100 baht off RAM HERO RUN 2027 entry",
+        "desc": "RAM HERO RUN 2027 at Suan Luang Rama IX, every distance 2.1 / 5 / 10.5 / 21 km: 100 baht off the entry fee.",
+        "cond": [
+          "Every distance: 2.1 / 5 / 10.5 / 21 km.",
+          "Use the code when you register online.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "RAM HERO RUN 2027 报名费立减 100 泰铢",
+        "desc": "RAM HERO RUN 2027 在拉玛九世公园举行，2.1 / 5 / 10.5 / 21 公里各组别报名费立减 100 泰铢。",
+        "cond": [
+          "适用于 2.1 / 5 / 10.5 / 21 公里各组别。",
+          "在线报名时使用兑换码。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "ชาบูน้ำซุปดำ ลด 100 บาท เมื่อทานครบ 500": {
+      "cond": [
+        "ยอดอาหารครบ 500 บาทต่อบิล",
+        "ทานที่ร้านเท่านั้น",
+        "1 สิทธิ์ต่อ 1 บิล"
+      ],
+      "en": {
+        "title": "Black broth shabu: 100 baht off when you spend 500",
+        "desc": "Thinly sliced beef, farm-fresh vegetables and a rich broth simmered for 12 hours.",
+        "cond": [
+          "500 baht or more of food per bill.",
+          "Dine-in only.",
+          "One per bill."
+        ]
+      },
+      "zh": {
+        "title": "黑汤涮涮锅满 500 泰铢减 100 泰铢",
+        "desc": "薄切牛肉、农场新鲜蔬菜，配上熬煮 12 小时的浓郁汤底。",
+        "cond": [
+          "每单餐费满 500 泰铢。",
+          "仅限堂食。",
+          "每单限用一次。"
+        ]
+      }
+    },
+    "นวดน้ำมันอโรมา 60 นาที ลด 40%": {
+      "cond": [
+        "กรุณาจองคิวล่วงหน้าอย่างน้อย 1 วัน",
+        "1 สิทธิ์ต่อ 1 ท่าน",
+        "มาช้าเกิน 15 นาที เวลานวดอาจลดลง"
+      ],
+      "en": {
+        "title": "60-minute aroma oil massage, 40% off",
+        "desc": "Melt away a hard day's work with lavender oil in a quiet private room, with soft music to help you drift off.",
+        "cond": [
+          "Please book at least 1 day ahead.",
+          "One per person.",
+          "Arriving more than 15 minutes late may shorten the massage."
+        ]
+      },
+      "zh": {
+        "title": "60 分钟芳香精油按摩 6 折",
+        "desc": "在安静的私人房间里，用薰衣草精油配轻柔音乐，舒缓一天的疲惫。",
+        "cond": [
+          "请至少提前 1 天预约。",
+          "每人限用一次。",
+          "迟到超过 15 分钟可能缩短按摩时间。"
+        ]
+      }
+    },
+    "อเมริกาโน่เย็น ซื้อ 1 แถม 1": {
+      "cond": [
+        "เฉพาะอเมริกาโน่เย็นขนาดปกติ",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ",
+        "ใช้ร่วมกับโปรโมชันอื่นไม่ได้"
+      ],
+      "en": {
+        "title": "Iced Americano: buy 1 get 1",
+        "desc": "Medium-roast beans from Doi Chang, rich and bold to wake you up. Power sockets and Wi-Fi for working all day.",
+        "cond": [
+          "Regular-size iced Americano only.",
+          "One per receipt.",
+          "Cannot be combined with other promotions."
+        ]
+      },
+      "zh": {
+        "title": "冰美式买一送一",
+        "desc": "精选 Doi Chang 中度烘焙咖啡豆，香浓提神。店内有插座和 Wi-Fi，可以整天办公。",
+        "cond": [
+          "仅限常规杯冰美式。",
+          "每张收据限用一次。",
+          "不可与其他优惠同时使用。"
+        ]
+      }
+    },
+    "ชานมไข่มุกบราวน์ชูการ์ ลด 50%": {
+      "cond": [
+        "เลือกระดับความหวานได้",
+        "1 สิทธิ์ต่อ 1 แก้ว",
+        "ไม่รวมท็อปปิ้งเพิ่ม"
+      ],
+      "en": {
+        "title": "Brown sugar bubble milk tea, 50% off",
+        "desc": "Pearls cooked fresh every hour, chewy and soft, with fragrant brown sugar. Choose your sweetness.",
+        "cond": [
+          "Choose your sweetness.",
+          "One per cup.",
+          "Extra toppings not included."
+        ]
+      },
+      "zh": {
+        "title": "黑糖珍珠奶茶 5 折",
+        "desc": "珍珠每小时现煮，Q 弹软糯，黑糖香甜，甜度可选。",
+        "cond": [
+          "甜度可选。",
+          "每杯限用一次。",
+          "加料另计。"
+        ]
+      }
+    },
+    "ตั๋วหนัง 2 ที่นั่ง 199 บาท": {
+      "cond": [
+        "ที่นั่งคู่ 2 ที่ พร้อมป๊อปคอร์นฟรี 1 ถัง",
+        "ไม่รวมรอบพิเศษและโรงพรีเมียม",
+        "1 คูปองต่อ 1 คู่"
+      ],
+      "en": {
+        "title": "2 movie seats for 199 baht",
+        "desc": "New films every week, couple seats for two, and a free bucket of popcorn.",
+        "cond": [
+          "Two couple seats with a free bucket of popcorn.",
+          "Excludes special shows and premium halls.",
+          "One coupon per pair."
+        ]
+      },
+      "zh": {
+        "title": "两张电影票 199 泰铢",
+        "desc": "每周上映新片，情侣双人座，另送一桶爆米花。",
+        "cond": [
+          "情侣双人座两个，另送一桶爆米花。",
+          "特别场次及高级影厅除外。",
+          "每对限用一张优惠券。"
+        ]
+      }
+    },
+    "อาบน้ำตัดขนสุนัข ลด 30%": {
+      "cond": [
+        "กรุณาจองคิวล่วงหน้า",
+        "ราคาขึ้นกับขนาดและสายพันธุ์",
+        "บริการรับส่งถึงบ้านคิดค่าบริการเพิ่ม"
+      ],
+      "en": {
+        "title": "Dog bath and grooming, 30% off",
+        "desc": "Experienced groomers who are gentle with dogs and cats, with pick-up and drop-off at home.",
+        "cond": [
+          "Please book ahead.",
+          "The price depends on size and breed.",
+          "Home pick-up and drop-off at an extra charge."
+        ]
+      },
+      "zh": {
+        "title": "狗狗洗澡美容 7 折",
+        "desc": "经验丰富的美容师温柔照顾猫狗，还可上门接送。",
+        "cond": [
+          "请提前预约。",
+          "价格视体型及品种而定。",
+          "上门接送另行收费。"
+        ]
+      }
+    },
+    "ทดลองเข้าฟิตเนสฟรี 7 วัน": {
+      "cond": [
+        "สำหรับผู้ที่ยังไม่เคยเป็นสมาชิก",
+        "อายุ 18 ปีขึ้นไป แสดงบัตรประชาชน",
+        "นับ 7 วันติดต่อกันจากวันแรกที่เข้าใช้"
+      ],
+      "en": {
+        "title": "Free 7-day gym trial",
+        "desc": "Trainers to plan your workout, full cardio and weights. Great for losing weight and toning up.",
+        "cond": [
+          "For people who have not been members.",
+          "Aged 18 or over; show your ID card.",
+          "7 days in a row from your first visit."
+        ]
+      },
+      "zh": {
+        "title": "健身房免费体验 7 天",
+        "desc": "教练帮你制定训练计划，有氧及力量器械齐全，适合减重塑形。",
+        "cond": [
+          "仅限从未成为会员者。",
+          "年满 18 岁，请出示身份证件。",
+          "自首次到访起连续 7 天。"
+        ]
+      }
+    },
+    "บัตรเข้าเล่น เด็กเข้าฟรี 1 คน": {
+      "cond": [
+        "เมื่อซื้อบัตรเด็ก 1 ใบ รับบัตรเด็กฟรีอีก 1 ใบ",
+        "เด็กสูงไม่เกิน 140 ซม. ต้องมีผู้ปกครองดูแล",
+        "กรุณาใส่ถุงเท้าทุกครั้ง"
+      ],
+      "en": {
+        "title": "Play pass: one child free",
+        "desc": "Slides, ball pits and bouncy houses all day in a safe, air-conditioned room, with seats for parents to watch.",
+        "cond": [
+          "Buy one child's pass and get another free.",
+          "Children up to 140 cm with a parent.",
+          "Socks must be worn."
+        ]
+      },
+      "zh": {
+        "title": "游乐通票：一名儿童免费",
+        "desc": "滑梯、球池、充气城堡，空调室内安全畅玩一整天，家长可坐着休息观看。",
+        "cond": [
+          "购买一张儿童票，再免费送一张。",
+          "身高 140 厘米以下儿童须由家长陪同。",
+          "须穿袜子入场。"
+        ]
+      }
+    },
+    "ข้าวกล่องคลีน อกไก่ ลด 25%": {
+      "cond": [
+        "เฉพาะเมนูอกไก่",
+        "สั่งที่หน้าร้านหรือรับเอง",
+        "1 สิทธิ์ต่อ 1 กล่อง"
+      ],
+      "en": {
+        "title": "Clean chicken breast rice box, 25% off",
+        "desc": "Low in calories, high in protein, no MSG. Great for dieting and working out.",
+        "cond": [
+          "Chicken breast menu only.",
+          "Order at the shop or pick up.",
+          "One per box."
+        ]
+      },
+      "zh": {
+        "title": "健康鸡胸肉便当 75 折",
+        "desc": "低卡高蛋白，不加味精，适合控制饮食和健身人士。",
+        "cond": [
+          "仅限鸡胸肉餐。",
+          "到店点餐或自取。",
+          "每盒限用一次。"
+        ]
+      }
+    },
+    "บุฟเฟ่ต์หมูกระทะ มา 4 จ่าย 3": {
+      "cond": [
+        "มา 4 ท่าน จ่าย 3 ท่าน ราคาผู้ใหญ่",
+        "ไม่รวมเครื่องดื่ม",
+        "ทานที่ร้านเท่านั้น 1 สิทธิ์ต่อโต๊ะ"
+      ],
+      "en": {
+        "title": "Moo kata buffet: come 4, pay 3",
+        "desc": "Party with friends after work: house-marinated pork and spicy seafood sauce. Open until midnight.",
+        "cond": [
+          "Four people pay for three, at the adult price.",
+          "Drinks not included.",
+          "Dine-in only; one per table."
+        ]
+      },
+      "zh": {
+        "title": "泰式烤肉锅自助餐：4 人同行 3 人付费",
+        "desc": "下班和朋友聚一聚：秘制腌猪肉配酸辣海鲜蘸酱，营业到午夜。",
+        "cond": [
+          "4 人同行，按成人价付 3 人费用。",
+          "不含饮料。",
+          "仅限堂食，每桌限用一次。"
+        ]
+      }
+    },
+    "นวดคอ บ่า ไหล่ 30 นาที ฟรี": {
+      "cond": [
+        "สำหรับลูกค้าใหม่",
+        "กรุณาจองคิวล่วงหน้า",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Free 30-minute neck and shoulder massage",
+        "desc": "Relief for stiff necks, aching shoulders and backs from long hours at the computer, by trained therapists.",
+        "cond": [
+          "For new customers.",
+          "Please book ahead.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "免费 30 分钟肩颈按摩",
+        "desc": "由受过培训的按摩师舒缓久坐电脑引起的颈部僵硬、肩背酸痛。",
+        "cond": [
+          "仅限新顾客。",
+          "请提前预约。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    "ทาเจลสีพื้น ฟรีเพ้นท์ลาย 2 นิ้ว": {
+      "cond": [
+        "เมื่อทาเจลสีพื้นครบ 10 นิ้ว",
+        "ลายเพ้นท์ตามแบบของร้าน",
+        "กรุณาจองคิวล่วงหน้า"
+      ],
+      "en": {
+        "title": "Plain gel colour with free art on 2 nails",
+        "desc": "Gel colour that lasts 3 weeks, with over 200 pastel and glitter shades to choose from.",
+        "cond": [
+          "With plain gel colour on all 10 nails.",
+          "Nail art from the shop's designs.",
+          "Please book ahead."
+        ]
+      },
+      "zh": {
+        "title": "纯色甲油胶，免费彩绘 2 指",
+        "desc": "甲油胶持久 3 周，200 多种马卡龙色及亮片色可选。",
+        "cond": [
+          "需做满 10 指纯色甲油胶。",
+          "彩绘图案按店内款式。",
+          "请提前预约。"
+        ]
+      }
+    },
+    "ห้องพักวิวภูเขา ลด 30% วันธรรมดา": {
+      "cond": [
+        "เข้าพักวันอาทิตย์ถึงวันพฤหัสบดี",
+        "รวมอาหารเช้าสำหรับ 2 ท่าน",
+        "ไม่รวมวันหยุดนักขัตฤกษ์"
+      ],
+      "en": {
+        "title": "Mountain-view rooms 30% off on weekdays",
+        "desc": "Cool weather all year near the national park. Bring the family for fresh air. Breakfast included.",
+        "cond": [
+          "Stays from Sunday to Thursday.",
+          "Breakfast for two included.",
+          "Excludes public holidays."
+        ]
+      },
+      "zh": {
+        "title": "山景客房平日 7 折",
+        "desc": "毗邻国家公园，全年凉爽宜人，带家人来呼吸新鲜空气，含早餐。",
+        "cond": [
+          "周日至周四入住。",
+          "含双人早餐。",
+          "法定节假日除外。"
+        ]
+      }
+    },
+    "เสื้อยืดและกางเกงขาสั้น ลด 50% ทั้งร้าน": {
+      "cond": [
+        "เฉพาะเสื้อยืดและกางเกงขาสั้น",
+        "ไม่รวมสินค้าคอลเลกชันใหม่",
+        "เปลี่ยนไซซ์ได้ภายใน 7 วัน พร้อมใบเสร็จ"
+      ],
+      "en": {
+        "title": "T-shirts and shorts 50% off storewide",
+        "desc": "Comfortable, breathable cotton in bright colours, for the beach or the mall.",
+        "cond": [
+          "T-shirts and shorts only.",
+          "Excludes the new collection.",
+          "Size exchanges within 7 days with the receipt."
+        ]
+      },
+      "zh": {
+        "title": "T 恤及短裤全店 5 折",
+        "desc": "纯棉舒适透气，色彩鲜艳，去海边或逛商场都合适。",
+        "cond": [
+          "仅限 T 恤及短裤。",
+          "新品系列除外。",
+          "凭收据 7 天内可换尺码。"
+        ]
+      }
+    },
+    "เค้กช็อกโกแลต 1 ปอนด์ ลด 20%": {
+      "cond": [
+        "สั่งล่วงหน้าอย่างน้อย 1 วัน",
+        "เขียนชื่อและข้อความบนหน้าเค้กฟรี",
+        "รับเองที่ร้าน"
+      ],
+      "en": {
+        "title": "1-pound chocolate cake, 20% off",
+        "desc": "A birthday or anniversary gift with a free name and message on top. Surprise someone special. Order 1 day ahead.",
+        "cond": [
+          "Order at least 1 day ahead.",
+          "Free name and message on the cake.",
+          "Pick up at the shop."
+        ]
+      },
+      "zh": {
+        "title": "1 磅巧克力蛋糕 8 折",
+        "desc": "生日或纪念日礼物，蛋糕上免费写名字和祝福语，给特别的人一个惊喜。请提前 1 天预订。",
+        "cond": [
+          "至少提前 1 天预订。",
+          "蛋糕上免费写名字和祝福语。",
+          "到店自取。"
+        ]
+      }
+    },
+    "คูปอง A: ก๋วยเตี๋ยวเรือ 1 ชาม ฟรี": {
+      "cond": [
+        "เลือกสาขาที่จะใช้ก่อนกดรับ แต่ละสาขามีจำนวนสิทธิ์ของตัวเอง",
+        "ใช้ได้เฉพาะสาขาที่เลือก",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "en": {
+        "title": "Coupon A: one free bowl of boat noodles",
+        "desc": "Choose the branch you will use it at before getting the coupon. Each branch has its own seats.",
+        "cond": [
+          "Choose the branch before getting the coupon; each branch has its own seats.",
+          "Only at the chosen branch.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "优惠券 A：免费船面一碗",
+        "desc": "领取前请先选择使用的分店，每个分店名额各自独立。",
+        "cond": [
+          "领取前先选择分店，每个分店名额独立。",
+          "仅限所选分店使用。",
+          "每人限用一次。"
+        ]
+      }
+    }
+  },
+  "series": {
+    "ส่งท้ายปี ต้อนรับปีใหม่ 2570": {
+      "en": {
+        "title": "Year-end and New Year 2027 deals",
+        "desc": "Year-end discounts and freebies from many shops."
+      },
+      "zh": {
+        "title": "年末迎新 2027 优惠",
+        "desc": "多家商店的年末折扣与赠品。"
+      }
+    },
+    "1 แถม 1 ชวนเพื่อนมาคุ้ม": {
+      "en": {
+        "title": "Buy 1 get 1: bring a friend",
+        "desc": "Come together: buy one, get two."
+      },
+      "zh": {
+        "title": "买一送一，约上朋友更划算",
+        "desc": "约朋友一起来，买一份得两份。"
+      }
+    },
+    "อิ่มคุ้มทั้งแก๊ง": {
+      "en": {
+        "title": "Big meals for the gang",
+        "desc": "Shabu, barbecue and big meals for the whole table."
+      },
+      "zh": {
+        "title": "朋友聚餐超值吃",
+        "desc": "涮涮锅、烧烤和适合一桌人的丰盛大餐。"
+      }
+    },
+    "แก้วโปรดคลายร้อน": {
+      "en": {
+        "title": "Your favourite cool drinks",
+        "desc": "Tea, coffee and cold desserts at special prices."
+      },
+      "zh": {
+        "title": "清凉人气饮品",
+        "desc": "茶、咖啡和冰凉甜品特价。"
+      }
+    },
+    "แลกคะแนนคุ้ม": {
+      "en": {
+        "title": "Great point rewards",
+        "desc": "Use your points for special offers from participating shops."
+      },
+      "zh": {
+        "title": "积分超值兑换",
+        "desc": "用积分兑换参与商店的专属优惠。"
+      }
+    },
+    "เที่ยวให้สุด": {
+      "en": {
+        "title": "Travel more",
+        "desc": "Hotels, car rentals and discounts for your next trip."
+      },
+      "zh": {
+        "title": "尽情去旅行",
+        "desc": "住宿、租车及下一次旅行的折扣。"
+      }
+    },
+    "บ้านและครอบครัว": {
+      "en": {
+        "title": "Home and family",
+        "desc": "Home décor, home services and activities for kids."
+      },
+      "zh": {
+        "title": "家居与家庭",
+        "desc": "家居装饰、上门服务及儿童活动。"
+      }
+    },
+    "หนังดีวันหยุด": {
+      "en": {
+        "title": "Weekend movies",
+        "desc": "Movie tickets and popcorn at special prices."
+      },
+      "zh": {
+        "title": "假日看好片",
+        "desc": "电影票和爆米花特价。"
+      }
+    },
+    "ดูแลตัวเอง": {
+      "en": {
+        "title": "Self-care",
+        "desc": "Massage, spa, fitness and personal care."
+      },
+      "zh": {
+        "title": "爱自己",
+        "desc": "按摩、水疗、健身及个人护理。"
+      }
+    }
+  },
+  "banners": {
+    "The Great Happy New Year รับ Cash Coupon สูงสุด 7,600 บาท": {
+      "en": "The Great Happy New Year: Cash Coupons up to 7,600 baht",
+      "zh": "新年大促：现金券最高 7,600 泰铢"
+    },
+    "Big Thanks Big Bonus แจก Cash Coupon รวม 800 บาท": {
+      "en": "Big Thanks Big Bonus: Cash Coupons worth 800 baht",
+      "zh": "感恩大回馈：现金券共 800 泰铢"
+    },
+    "สะสม-แลกคะแนนที่กูร์เมต์ อีทส์": {
+      "en": "Earn and use points at Gourmet Eats",
+      "zh": "在 Gourmet Eats 积分及兑换"
+    },
+    "ช้อปลุ้นรางวัลรวมกว่า 31 ล้านบาท": {
+      "en": "Shop and win prizes worth over 31 million baht",
+      "zh": "购物抽奖，奖品总值超 3,100 万泰铢"
+    },
+    "ส่งท้ายปี ต้อนรับปีใหม่ 2570": {
+      "en": "Year-end and New Year 2027 deals",
+      "zh": "年末迎新 2027 优惠"
+    },
+    "Happiness Headquarters": {
+      "en": "Happiness Headquarters",
+      "zh": "快乐总部"
+    }
+  },
+  "shelves": {
+    "เลือกตามหมวดหมู่": {
+      "en": "Browse by category",
+      "zh": "按类别浏览"
+    },
+    "แคมเปญแนะนำ": {
+      "en": "Featured campaigns",
+      "zh": "推荐活动"
+    },
+    "ยอดนิยม": {
+      "en": "Popular",
+      "zh": "热门"
+    },
+    "แลกคะแนนคุ้ม ๆ": {
+      "en": "Great point rewards",
+      "zh": "积分超值兑换"
+    },
+    "กินดื่มคุ้ม ๆ": {
+      "en": "Great food and drink deals",
+      "zh": "吃喝超值优惠"
+    },
+    "แนะนำสำหรับคุณ": {
+      "en": "Picked for you",
+      "zh": "为你推荐"
+    },
+    "สวยครบจบที่เดียว": {
+      "en": "All your beauty needs",
+      "zh": "美妆一站购齐"
+    },
+    "ใกล้หมดเวลา": {
+      "en": "Ending soon",
+      "zh": "即将结束"
+    },
+    "ช้อปปิ้งและไลฟ์สไตล์": {
+      "en": "Shopping and lifestyle",
+      "zh": "购物与生活"
+    },
+    "เร็วๆ นี้": {
+      "en": "Coming soon",
+      "zh": "即将推出"
+    }
+  },
+  "near": {
+    "คูปองใกล้ฉัน": {
+      "en": {
+        "title": "Coupons near me",
+        "desc": "Coupons from the malls, areas and shops where you are now."
+      },
+      "zh": {
+        "title": "附近优惠券",
+        "desc": "你所在商场、街区及商店的优惠券。"
+      }
+    }
+  }
+}

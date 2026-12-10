@@ -462,7 +462,7 @@ function CampaignEditor({
   const checks: Check[] = [
     { label: 'ชื่อแคมเปญ', done: !!name.trim(), to: 'sec-info', must: true },
     { label: 'รูปแคมเปญ', done: !!imageUrl, to: 'sec-info' },
-    { label: 'คูปองในแคมเปญ', done: total > 0, to: 'sec-coupons' },
+    { label: total > 0 ? 'คูปองในแคมเปญ' : 'คูปองในแคมเปญ: ยังไม่มี ลูกค้ายังไม่เห็นแคมเปญนี้', done: total > 0, to: 'sec-coupons' },
     { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-info' },
   ];
 
@@ -479,7 +479,7 @@ function CampaignEditor({
       </div>
       <div className="form-layout">
         <form className="form-main" onSubmit={save} noValidate>
-          <FormSection id="sec-info" title="แคมเปญนี้คืออะไร" text="ลูกค้าเห็นชื่อ รูป และรายละเอียดบนการ์ดและหน้าแคมเปญ">
+          <FormSection id="sec-info" need="must" title="แคมเปญนี้คืออะไร" text="ลูกค้าเห็นชื่อ รูป และรายละเอียดบนการ์ดและหน้าแคมเปญ">
             <LangFields
               i18n={i18n}
               setI18n={setI18n}
@@ -507,8 +507,9 @@ function CampaignEditor({
 
           <FormSection
             id="sec-coupons"
+            need="show"
             title={`คูปองในแคมเปญ (${num(total)})`}
-            text="คูปองหนึ่งใบอยู่ได้แคมเปญเดียว · ยังไม่มีคูปองก็สร้างแคมเปญไว้ก่อนได้ ลูกค้าเห็นเมื่อมีคูปองเปิดรับ"
+            text="คูปองหนึ่งใบอยู่ได้แคมเปญเดียว · บันทึกแคมเปญไว้ก่อนได้ แต่ลูกค้าจะเห็นแคมเปญเมื่อมีคูปองที่เปิดรับอย่างน้อย 1 ใบ"
           >
             {!coupons ? (
               <p className="muted small">กำลังโหลด…</p>
@@ -555,7 +556,7 @@ function CampaignEditor({
             )}
           </FormSection>
 
-          <FormSection id="sec-rank" title="ลำดับในหน้าแรก" text="ดันแคมเปญนี้ขึ้นก่อนแคมเปญอื่นในแถวการ์ดแคมเปญ ช่วงเวลาหนึ่ง">
+          <FormSection id="sec-rank" need="later" title="ลำดับในหน้าแรก" text="ดันแคมเปญนี้ขึ้นก่อนแคมเปญอื่นในแถวการ์ดแคมเปญ ช่วงเวลาหนึ่ง">
             {was ? (
               <BoostPanel kind="series" id={was} onAuthError={onAuthError} />
             ) : (

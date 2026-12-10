@@ -27,7 +27,7 @@ import (
 // claims of those campaigns; the shops themselves stay. Never on a
 // platform with real customers.
 
-//go:embed showcase/showcase.json showcase/img/*.jpg showcase/campaigns/*.jpg
+//go:embed showcase/showcase.json showcase/fill.json showcase/img/*.jpg showcase/campaigns/*.jpg
 var showcaseFiles embed.FS
 
 // showcaseNotice ends every showcase campaign's text: brand names are real,
@@ -283,6 +283,9 @@ func SeedShowcase(ctx context.Context, db *pgxpool.Pool, store *images.Store) (i
 	}
 	if _, err := DemoCampaigns(ctx, db, store); err != nil {
 		return n, fmt.Errorf("campaign covers: %w", err)
+	}
+	if _, err := DemoFill(ctx, db); err != nil {
+		return n, fmt.Errorf("conditions and translations: %w", err)
 	}
 	return n, nil
 }

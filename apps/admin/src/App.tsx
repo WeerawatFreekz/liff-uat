@@ -653,10 +653,10 @@ function CampaignForm({
     { label: imageUrl && !imageOk ? 'รูป: ลิงก์ต้องขึ้นต้นด้วย https://' : 'รูป', done: !!imageUrl && imageOk, to: 'sec-what', must: !!imageUrl && !imageOk },
     { label: 'รายละเอียด', done: !!description.trim(), to: 'sec-what' },
     { label: 'เงื่อนไข', done: !!conditions.trim(), to: 'sec-what' },
+    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-what' },
     { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
     ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
-    { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-what' },
   ];
   const closeAfter = (days: number) => {
     const d = new Date(opensAt);
@@ -684,7 +684,7 @@ function CampaignForm({
             save(editing ? undefined : 'open');
           }}
         >
-          <FormSection id="sec-what" title="คูปองนี้คืออะไร" text="ร้าน ชื่อ รูป และเงื่อนไขที่ลูกค้าอ่านก่อนกดรับ">
+          <FormSection id="sec-what" need="must" title="คูปองนี้คืออะไร" text="ร้าน ชื่อ รูป และเงื่อนไขที่ลูกค้าอ่านก่อนกดรับ">
             {editing ? (
               <div className="field">
                 ร้าน
@@ -755,7 +755,51 @@ function CampaignForm({
             />
           </FormSection>
 
-          <FormSection id="sec-when" title="จำนวนสิทธิ์และเวลา" text="แจกกี่สิทธิ์ กดรับได้ช่วงไหน และใช้ได้นานเท่าไร">
+          <FormSection id="sec-where" need="optional" title="ใช้ได้ที่ไหน" text="สาขาที่รับคูปองนี้ หรือจังหวัดที่ลูกค้าเห็นคูปองนี้">
+            {editing || wsChoice ? (
+              <BranchesField
+                shopId={campaign?.workspaceId ?? (wsChoice === NEW_WS ? '' : wsChoice)}
+                store={store}
+                value={branches}
+                onChange={setBranches}
+                started={locked}
+                wasPerBranch={campaign?.byBranch ?? false}
+                makeShop={makeShop}
+                adding={addingBranch}
+                setAdding={(on) => {
+                  setAddingBranch(on);
+                  setErr(''); // it may have been about the unfinished branch
+                }}
+                notify={notify}
+                onAuthError={onAuthError}
+              />
+            ) : (
+              <p className="muted small">เลือกร้านก่อน แล้วจึงเลือกสาขา</p>
+            )}
+            {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
+          </FormSection>
+
+          <FormSection id="sec-how" need="default" locked={!locked} title="วิธีรับสิทธิ์และรหัสคูปอง" text="ลูกค้าได้คูปองอย่างไร และพนักงานเห็นรหัสแบบไหน">
+            <div className="choices" role="radiogroup" aria-label="วิธีรับสิทธิ์">
+              {(
+                [
+                  ['queue', 'เข้าคิว', 'ได้เลขคิว แล้วระบบแจกตามลำดับ เหมาะกับคูปองที่คนแย่งกันกด'],
+                  ['instant', 'รับทันที', 'กดแล้วได้คูปองเลย เหมาะกับคูปองที่คนไม่แย่งกัน'],
+                ] as const
+              ).map(([id, label, text]) => (
+                <label key={id} className={`choice${claimMode === id ? ' on' : ''}`}>
+                  <input type="radio" name="claim-mode" checked={claimMode === id} disabled={locked} onChange={() => setClaimMode(id)} />
+                  <span>
+                    <b>{label}</b>
+                    <span className="hint">{text}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
+          </FormSection>
+
+          <FormSection id="sec-when" need="must" locked={!locked} title="จำนวนสิทธิ์และเวลา" text="แจกกี่สิทธิ์ กดรับได้ช่วงไหน และใช้ได้นานเท่าไร">
             {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
             <div className="grid2">
               <label className="field">
@@ -810,55 +854,16 @@ function CampaignForm({
             </p>
           </FormSection>
 
-          <FormSection id="sec-where" title="ใช้ได้ที่ไหน" text="สาขาที่รับคูปองนี้ หรือจังหวัดที่ลูกค้าเห็นคูปองนี้">
-            {editing || wsChoice ? (
-              <BranchesField
-                shopId={campaign?.workspaceId ?? (wsChoice === NEW_WS ? '' : wsChoice)}
-                store={store}
-                value={branches}
-                onChange={setBranches}
-                started={locked}
-                wasPerBranch={campaign?.byBranch ?? false}
-                makeShop={makeShop}
-                adding={addingBranch}
-                setAdding={(on) => {
-                  setAddingBranch(on);
-                  setErr(''); // it may have been about the unfinished branch
-                }}
-                notify={notify}
-                onAuthError={onAuthError}
-              />
-            ) : (
-              <p className="muted small">เลือกร้านก่อน แล้วจึงเลือกสาขา</p>
-            )}
-            {!picked(branches) && <ProvincesField value={provinces} onChange={setProvinces} />}
-          </FormSection>
-
-          <FormSection id="sec-how" title="วิธีรับสิทธิ์และรหัสคูปอง" text="ลูกค้าได้คูปองอย่างไร และพนักงานเห็นรหัสแบบไหน">
-            <div className="choices" role="radiogroup" aria-label="วิธีรับสิทธิ์">
-              {(
-                [
-                  ['queue', 'เข้าคิว', 'ได้เลขคิว แล้วระบบแจกตามลำดับ เหมาะกับคูปองที่คนแย่งกันกด'],
-                  ['instant', 'รับทันที', 'กดแล้วได้คูปองเลย เหมาะกับคูปองที่คนไม่แย่งกัน'],
-                ] as const
-              ).map(([id, label, text]) => (
-                <label key={id} className={`choice${claimMode === id ? ' on' : ''}`}>
-                  <input type="radio" name="claim-mode" checked={claimMode === id} disabled={locked} onChange={() => setClaimMode(id)} />
-                  <span>
-                    <b>{label}</b>
-                    <span className="hint">{text}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
-          </FormSection>
-
-          <FormSection id="sec-use" title="วิธีใช้คูปอง" text="ลูกค้ากดปุ่มบนคูปองในกระเป๋าแล้วไปที่ไหน: แสดงที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน">
+          <FormSection id="sec-use" need="default" title="วิธีใช้คูปอง" text="ลูกค้ากดปุ่มบนคูปองในกระเป๋าแล้วไปที่ไหน: แสดงที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน">
             <UseFields mode={useMode} url={useUrl} setMode={setUseMode} setUrl={setUseUrl} domains={linkDomains} />
           </FormSection>
 
-          <FormSection id="sec-find" title="ให้ลูกค้าเจอ" text="หมวด แคมเปญ และคำค้นหาที่พาลูกค้ามาที่คูปองนี้">
+          <div className="form-divider">
+            <h2>ตัวเลือกเพิ่มเติม</h2>
+            <p className="muted small">ไม่บังคับ ข้ามได้ ช่วยให้ลูกค้าเจอคูปองนี้ง่ายขึ้น</p>
+          </div>
+
+          <FormSection id="sec-find" need="optional" title="ให้ลูกค้าเจอ" text="หมวด แคมเปญ และคำค้นหาที่พาลูกค้ามาที่คูปองนี้">
             <div className="grid2">
               <label className="field">
                 หมวดหมู่ <span className="hint">ใช้แนะนำคูปองที่คล้ายกัน</span>
@@ -893,7 +898,7 @@ function CampaignForm({
             </label>
           </FormSection>
 
-          <FormSection id="sec-rank" title="ลำดับในหน้าแรก" text="ดันคูปองนี้ขึ้นก่อนใบอื่นในแถวที่ระบบเรียงให้ ช่วงเวลาหนึ่ง">
+          <FormSection id="sec-rank" need="later" title="ลำดับในหน้าแรก" text="ดันคูปองนี้ขึ้นก่อนใบอื่นในแถวที่ระบบเรียงให้ ช่วงเวลาหนึ่ง">
             {editing && campaign.status === 'open' && campaign.phase !== 'closed' ? (
               <BoostPanel kind="coupon" id={campaign.id} workspaceId={campaign.workspaceId} onAuthError={onAuthError} />
             ) : (

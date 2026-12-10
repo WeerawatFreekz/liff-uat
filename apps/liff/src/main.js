@@ -813,7 +813,9 @@ function otpView(phoneInput, r, choice) {
   );
   tick();
   every(1000, tick);
-  input.focus();
+  // Phones: no focus from code. iOS offers the code from the SMS only once the
+  // person taps the field; a field focused for them gets the keyboard but no code.
+  if (!matchMedia('(pointer: coarse)').matches) input.focus();
 }
 
 // Your details, from the settings menu. Nothing here is needed to get a coupon.

@@ -1648,11 +1648,18 @@ async function couponView(it) {
     : it.noCode
       ? h('button', { class: 'btn big', type: 'button', onclick: () => useNowView(it) }, t('ใช้คูปองนี้'))
       : h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
+  // The picture stays 1:1 beside the name, small enough that the code is on
+  // the first screen.
+  const brief = h(
+    'section',
+    { class: 'card coupon-brief' },
+    framed(img, 'square'),
+    h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
+  );
   const details = h(
     'section',
     { class: 'card stack' },
     h('h2', null, t('รายละเอียด')),
-    h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
     usableIn(it.places),
     claimed,
   );
@@ -1663,7 +1670,7 @@ async function couponView(it) {
   const alive = online
     ? render(
         topbar(back),
-        framed(img, 'hero low'),
+        brief,
         card,
         h('p', { class: 'notice' }, t('ใช้รหัสนี้ที่เว็บไซต์หรือแอปของร้าน ใช้เสร็จแล้วกด “ฉันใช้แล้ว”')),
         ...open,
@@ -1671,7 +1678,7 @@ async function couponView(it) {
       )
     : render(
         topbar(back),
-        framed(img, 'hero low'),
+        brief,
         card,
         details,
         h('p', { class: 'notice' }, it.noCode ? t('แสดงหน้านี้ที่ร้าน แล้วกด “ใช้คูปองนี้” ตอนชำระเงิน') : t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),

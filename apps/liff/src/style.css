@@ -144,10 +144,14 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 .long .more { display: block; width: 100%; min-height: 44px; text-align: center; color: var(--brand-deep); }
 .long .more[hidden] { display: none; }
 /* Open, the button to close it stays in reach above the menu. */
-.long.open .more { position: sticky; bottom: calc(var(--over, 70px) + max(34px, env(safe-area-inset-bottom))); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); margin-top: 8px; }
-.has-dock { --over: 144px; }
+.long.open .more { position: sticky; bottom: calc(var(--over, 64px) + var(--nav-inset)); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); margin-top: 8px; }
+.has-dock { --over: 134px; }
+/* a ready coupon: its picture (1:1) beside its name, above the code */
+.coupon-brief { display: flex; align-items: center; gap: 14px; padding: 12px; }
+.coupon-brief .frame { width: 38%; max-width: 150px; flex: none; border-radius: var(--radius-sm); }
+.coupon-brief > div:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.coupon-brief h1 { font-size: 1.1rem; line-height: 1.35; }
 /* On a low screen the picture gives way, so the seats left show without scrolling. */
-.hero.low { aspect-ratio: auto; height: 170px; }
 .has-dock .hero { max-height: max(160px, calc(100vh - 375px)); }
 .seats { gap: 6px; }
 .seats strong { font-size: 1.2rem; }
@@ -299,9 +303,11 @@ div.banner { cursor: default; }
 .place:last-child { border-bottom: 0; }
 .place .where { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 
-/* bottom navigation: LINE MINI App safe area is 34px at the bottom */
-.nav-space { height: 72px; flex: none; }
-.has-dock .nav-space { height: 152px; }
+/* bottom navigation. LINE asks for 34px clear at the bottom: that is the iPhone
+   home bar, and what env() gives there. Phones without one get no empty strip. */
+:root { --nav-inset: max(6px, env(safe-area-inset-bottom)); }
+.nav-space { height: 52px; flex: none; }
+.has-dock .nav-space { height: 124px; }
 /* the claim button over the menu, always in reach */
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08); }
 .dock .bottomnav { position: static; border-top: 0; }
@@ -309,8 +315,8 @@ div.banner { cursor: default; }
 .claim-bar .btn { display: block; padding: 14px 18px; }
 .claim-bar .err { min-height: 0; text-align: center; }
 .claim-bar .err:not(:empty) { margin-bottom: 8px; }
-.bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
-.nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 8px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--nav-inset); }
+.nav-item { flex: 1; max-width: 240px; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: none; border: 0; line-height: 1.35; padding: 6px 0 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .nav-item[hidden] { display: none; }
 .nav-item.on { color: var(--brand); cursor: default; }
 .nav-icon { font-size: 1.3rem; line-height: 1; }

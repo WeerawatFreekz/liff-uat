@@ -131,7 +131,7 @@
       {"th": "ยืนยันใช้คูปอง", "en": "Use it now", "zh": "确认使用"},
       {"th": "ยังไม่ใช้", "en": "Not yet", "zh": "暂不使用"},
       {"th": "กำลังยืนยัน…", "en": "Confirming…", "zh": "正在确认…"},
-      {"th": "คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ปิดหน้านี้ได้เลย", "en": "The coupon is on its way to your wallet and will be there within a few minutes. You can close this page.", "zh": "优惠券正在放入您的钱包，几分钟内到账。可以关闭此页面。"},
+      {"th": "คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ไปดูคูปองอื่นต่อได้เลย", "en": "The coupon is on its way to your wallet and arrives within minutes. You can look at other coupons meanwhile.", "zh": "优惠券正在放入您的钱包，几分钟内即可到账。您可以先看看其他优惠券。"},
       {"th": "ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ลองดูคูปองอื่นที่ยังรับได้", "en": "Sorry, all of these have been taken. Have a look at other coupons you can still get.", "zh": "抱歉，此优惠券已被领完。看看其他还可以领取的优惠券吧。"},
       {"th": "ข้อมูลของฉัน", "en": "My details", "zh": "我的资料"},
       {"th": "คูปองเป็นของแต่ละเบอร์ ถ้าจะใช้เบอร์อื่น ให้ออกจากระบบแล้วเข้าด้วยเบอร์นั้น", "en": "Coupons belong to each phone number. To use another number, log out and log in with that number.", "zh": "优惠券属于各自的手机号码。如需使用其他号码，请先退出，再用该号码登录。"}
@@ -179,8 +179,7 @@
     "texts": [
       {"th": "คิวที่ {n}", "en": "Queue no. {n}", "zh": "排队号 {n}", "note": "ลำดับที่ได้คูปอง"},
       {"th": "ไม่สามารถรับสิทธิ์ได้", "en": "Couldn’t get this coupon", "zh": "无法领取"},
-      {"th": "บอกจังหวัดของคุณ (ไม่บังคับ)", "en": "Tell us your province (optional)", "zh": "填写您所在的府（可选）"},
-      {"th": "ปิดหน้านี้", "en": "Close this page", "zh": "关闭此页面"}
+      {"th": "บอกจังหวัดของคุณ (ไม่บังคับ)", "en": "Tell us your province (optional)", "zh": "填写您所在的府（可选）"}
     ]
   },
   {

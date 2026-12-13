@@ -1339,9 +1339,10 @@ function resultView(c, st) {
   const granted = pending || st.status === 'granted';
   let done = !pending;
   let onDone = null;
-  const close = inLine()
-    ? h('button', { class: 'btn secondary', type: 'button', onclick: () => liff.closeWindow() }, t('ปิดหน้านี้'))
-    : null;
+  // Back where they came from, for the next coupon. There is no button that closes
+  // the app: people took it for closing this message, and LINE has its own ✕.
+  const from = state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null;
+  const others = h('button', { class: 'btn secondary', type: 'button', onclick: from?.fn ?? homeView }, t('ดูคูปองอื่น'));
   const ask =
     granted && !state.user.province
       ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, t('บอกจังหวัดของคุณ (ไม่บังคับ)'))
@@ -1349,7 +1350,7 @@ function resultView(c, st) {
   const note = h(
     'p',
     { class: 'muted' },
-    pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ปิดหน้านี้ได้เลย') : t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'),
+    pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ไปดูคูปองอื่นต่อได้เลย') : t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'),
   );
   // Tapped before the coupon is in: wait for it here, then open the wallet.
   const wallet = h('button', { class: 'btn', type: 'button' }, t('ดูสิทธิ์ของฉัน'));
@@ -1360,8 +1361,7 @@ function resultView(c, st) {
   };
   const where = branchName(c, st) ? t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }) : '';
   const alive = render(
-    // Opened from a page of the app: back to it, for the next coupon.
-    topbar(state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
+    topbar(from),
     h(
       'div',
       { class: 'center' },
@@ -1377,7 +1377,7 @@ function resultView(c, st) {
               h('p', { class: 'qt-title' }, c.title),
               where ? h('p', { class: 'qt-where' }, where) : null,
             ),
-            h('div', { class: 'qt-bottom stack' }, note, wallet, ask, close),
+            h('div', { class: 'qt-bottom stack' }, note, wallet, others, ask),
           )
         : h(
             'div',

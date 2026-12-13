@@ -7757,6 +7757,9 @@ components:
           description: "metres: within it they are there"
         coupons:
           type: "integer"
+        imageUrl:
+          type: "string"
+          description: "of its first coupon"
     homeRef:
       type: "object"
       properties:

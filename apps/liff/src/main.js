@@ -668,7 +668,7 @@ const campaignBack = () =>
     ? { label: t('‹ ผลการค้นหา'), fn: searchView }
     : state.fromList
       ? state.fromList.near
-        ? { label: t('‹ ใกล้ฉัน'), fn: () => nearView() }
+        ? { label: t('‹ ใกล้ฉัน'), fn: nearBack }
         : { label: t('‹ คูปองทั้งหมด'), fn: () => listView(state.fromList) }
       : state.fromHome
         ? { label: t('‹ หน้าแรก'), fn: homeView }
@@ -2225,17 +2225,21 @@ function openFrom(c, list) {
 const SURE_KM = 0.3;
 const SLACK_KM = 5;
 const HERE_MAX = 5; // places shown with their coupons
+const HERE_CARDS = 5; // coupons of each; a button leads to the rest
 const POSITION_MS = 3 * 60 * 1000; // people walk: ask the phone again after this
 const NEAR_ON = 'nearOn'; // their answer, in this phone: '1' yes (not asked again), '0' no, none yet
 const NEAR = '@near'; // a banner's campaign
-let nearTab = 0; // near me: 0 coupons near you, 1 other places; kept while the page updates
+let nearTab = 0; // near me: 0 near you, 1 other places; kept while the page updates
+let nearScroll = [0, 0]; // how far down each tab was, for the way back from a coupon
+const NEAR_TONES = ['#9f1239', '#14532d', '#3b1a78', '#1e3a8a', '#7c2d12']; // the head's colour at each place; white text on each
 
 function distanceKm(a, b) {
   const rad = Math.PI / 180;
   const x = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x));
 }
-const fmtKm = (km) => (km < 0.1 ? t('ไม่เกิน 100 ม.') : km < 1 ? t('{n} ม.', { n: Math.round(km * 10) * 100 }) : t('{n} กม.', { n: fmtNum(km < 10 ? Math.round(km * 10) / 10 : Math.round(km)) }));
+const kmNumber = (km) => (km < 9.95 ? Math.max(0.1, Math.round(km * 10) / 10).toLocaleString(locale(), { minimumFractionDigits: 1 }) : fmtNum(Math.round(km)));
+const fmtKm = (km) => t('{n} กม.', { n: kmNumber(km) });
 
 const whereOf = (p) => (p.km < Infinity ? `${p.name} · ${fmtKm(p.km)}` : p.name);
 
@@ -2292,9 +2296,136 @@ function refuseNear() {
   homeView();
 }
 
+// The head of near me. It stays on screen: the tabs, and how far the place being
+// looked at is. The number counts as they scroll from one place to the next, the
+// dot walks along the line, and the colour is the place's own. The row with the
+// profile scrolls away. stops are [{ p, el, says }]: says stands for the distance
+// where there is none to show. Without stops, title says what is the matter.
+function nearHead(tabs, search, stops, title, alive) {
+  const num = h('span');
+  const km = h('div', { class: 'near-km', 'aria-hidden': 'true' }, num, h('small', null, t('{n} กม.', { n: '' }).trim()));
+  const says = h('div', { class: 'near-says' }, title);
+  const name = h('strong');
+  const count = h('span');
+  const me = h('span', { class: 'me' });
+  const dots = stops.map((s, i) =>
+    h('button', { type: 'button', 'aria-label': `${s.p.name} ${s.says || fmtKm(s.p.km)}`, onclick: () => goTo(i) }, h('i')),
+  );
+  const rail = stops.length > 1 ? h('nav', { class: 'near-rail', 'aria-label': t('สถานที่ใกล้คุณ') }, dots, me) : null;
+  const now = h('div', { class: 'near-now' }, km, says, stops.length ? h('div', { class: 'near-at' }, name, count) : null);
+  const here = h('div', null, now, rail);
+  const find = h('div', { class: 'near-find' }, search);
+  const el = h('div', { class: 'near-head' }, topbar(null), tabs, here, find);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const top = () => el.offsetHeight - 50; // what is left of it once the profile is gone: style.css
+  const goTo = (i) => window.scrollTo({ top: i ? stops[i].el.offsetTop - top() + 2 : 0, behavior: calm ? 'auto' : 'smooth' });
+  let on = -1;
+  const paint = () => {
+    if (!stops.length || here.hidden) return;
+    const y = window.scrollY + top();
+    let i = 0;
+    stops.forEach((s, n) => s.el.offsetTop <= y + 4 && (i = n));
+    const next = stops[i + 1];
+    const part = next && !calm ? Math.min(1, Math.max(0, 1 - (next.el.offsetTop - y) / 170)) : 0; // of the way to the next
+    const at = part > 0.5 ? i + 1 : i;
+    const words = stops[at].says && (!part || !next || (stops[i].says && next.says)) ? stops[at].says : '';
+    km.hidden = !!words || stops[at].p.km === Infinity;
+    says.hidden = !km.hidden;
+    says.textContent = words;
+    if (!km.hidden) num.textContent = kmNumber(stops[i].p.km + (next ? (next.p.km - stops[i].p.km) * part : 0));
+    me.style.transform = `translateX(${((i + part) * (rail?.clientWidth ?? 0)) / stops.length}px)`;
+    if (at === on) return;
+    on = at;
+    el.style.setProperty('--tone', NEAR_TONES[at % NEAR_TONES.length]);
+    name.textContent = stops[at].p.name;
+    name.hidden = stops[at].says === stops[at].p.name; // said large already
+    count.textContent = t('{n} คูปอง', { n: fmtNum(stops[at].p.items.length) });
+    dots.forEach((d, n) => (n === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+  };
+  rail?.style.setProperty('--n', stops.length);
+  km.hidden = true;
+  let frame = 0;
+  const onMove = () => {
+    if (!alive()) {
+      window.removeEventListener('scroll', onMove);
+      window.removeEventListener('resize', onMove);
+      return;
+    }
+    nearScroll[nearTab] = window.scrollY;
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      if (alive()) paint();
+    });
+  };
+  window.addEventListener('scroll', onMove, { passive: true });
+  window.addEventListener('resize', onMove);
+  return {
+    el,
+    show(n) {
+      here.hidden = n === 1;
+      find.hidden = n === 0;
+      if (n === 1) el.style.removeProperty('--tone');
+      on = -1;
+      paint();
+    },
+  };
+}
+
+// The first coupon of a place: a large picture, which leads to its details, and a
+// button that claims it there and then. Where that takes more than one tap (a
+// branch to agree to, not open yet) the button leads to the details too.
+function leadCard(c, open) {
+  const quick = c.phase === 'open' && !c.claimed && !c.byBranch && !c.branchId && c.remaining > 0;
+  const err = h('p', { class: 'err', role: 'alert' });
+  const btn = h('button', { class: 'btn', type: 'button' }, c.claimed ? t('ดูสิทธิ์ของฉัน') : quick ? t('รับคูปอง') : t('ดูคูปอง'));
+  if (c.claimed) btn.classList.add('secondary');
+  btn.onclick = async () => {
+    if (c.claimed) return walletView();
+    if (!quick) return open();
+    err.textContent = '';
+    busy(btn, true, t('กำลังรับสิทธิ์…'));
+    const seq = viewSeq;
+    try {
+      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=near`, { method: 'POST' }));
+      if (seq !== viewSeq) return;
+      Object.assign(state, { campaignId: c.id, source: 'near', fromHome: true, fromSearch: false, fromList: { near: true, source: 'near' }, again: campaignView });
+      if (st.status === 'branch_full') return campaignView(); // its seats were split since
+      resultView(c, st);
+    } catch (x) {
+      if (seq !== viewSeq) return;
+      if (x.code === 'phone_required') return signIn();
+      busy(btn, false);
+      err.textContent = x.message;
+    }
+  };
+  const few = c.phase === 'open' && !c.byBranch && c.remaining < 10;
+  return h(
+    'article',
+    { class: 'lead' },
+    framed(c.imageUrl, 'square', { decoding: 'async' }),
+    h(
+      'div',
+      { class: 'lead-text' },
+      h('h3', null, h('button', { class: 'lead-open', type: 'button', onclick: open }, c.title)),
+      h('p', { class: 'lead-shop' }, h('span', null, c.shopName), h('b', { 'aria-hidden': 'true' }, t('รายละเอียด'), ' ›')),
+      h(
+        'div',
+        { class: 'lead-foot' },
+        h('strong', { class: few ? 'few' : '' }, c.claimed ? t('รับแล้ว') : c.phase === 'upcoming' ? t('เร็วๆ นี้') : c.byBranch ? t('เลือกสาขา') : t('เหลือ {n} สิทธิ์', { n: fmtNum(c.remaining) })),
+        btn,
+      ),
+      err,
+    ),
+  );
+}
+
+// Back from a coupon or a place: where they were on the page.
+const nearBack = () => nearView(null, true);
+
 // failed: what locate() just threw.
-async function nearView(failed = null) {
+async function nearView(failed = null, back = false) {
   state.again = () => nearView(failed);
+  if (!back) nearScroll = [0, 0];
   state.fromHome = false;
   state.fromSearch = false;
   state.fromList = null;
@@ -2325,12 +2456,13 @@ async function nearView(failed = null) {
   const ask = rough && possible.length > 1 && !chosen;
   const choices = ask ? possible.slice(0, 3) : [];
   let here = chosen ? [chosen] : ask ? [] : possible.slice(0, HERE_MAX);
-  // In no place: the places within the admin's "near you" distance instead.
+  // And the places around, within the admin's "near you" distance, nearest first.
   const nearbyKm = near?.nearbyKm || 0;
-  const nearby = !!pos && !here.length && !ask && nearbyKm > 0;
-  if (nearby) here = sorted.filter((p) => p.km <= nearbyKm + Math.min(off, SLACK_KM)).slice(0, HERE_MAX);
-  // A distance from a rough position would say more than we know.
-  const at = (p) => (rough ? p.name : whereOf(p));
+  if (pos && !ask && !chosen) {
+    const around = sorted.filter((p) => !here.includes(p) && p.km <= nearbyKm + Math.min(off, SLACK_KM));
+    here = [...here, ...around].slice(0, HERE_MAX).sort((a, b) => a.km - b.km);
+  }
+  const inside = new Set(possible.map((p) => p.id));
   try {
     here = await Promise.all(
       here.map(async (p) => {
@@ -2372,22 +2504,43 @@ async function nearView(failed = null) {
     h(
       'button',
       { class: 'place', type: 'button', onclick: go },
+      pic(p.imageUrl, { class: 'place-img', loading: 'lazy', decoding: 'async' }),
       h('span', { class: 'where' }, h('strong', null, p.name), h('span', { class: 'muted small' }, `${t(p.province)} · ${t('{n} คูปอง', { n: fmtNum(p.coupons) })}`)),
-      h('span', { class: 'muted small' }, p.km < Infinity ? rough ? t('ราว {distance}', { distance: fmtKm(p.km) }) : fmtKm(p.km) : '›'),
+      h('span', { class: 'far' }, p.km < Infinity ? (rough ? t('ราว {distance}', { distance: fmtKm(p.km) }) : fmtKm(p.km)) : '›'),
     );
+  const openPlace = (p) => () => listView({ place: p.id, source: 'near', km: rough ? Infinity : p.km });
   const home = (label) => h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, label);
   const list = h('div', { class: 'places' });
   const show = (q = '') => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = rest.filter((p) => words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
-    list.replaceChildren(
-      ...found.slice(0, 30).map((p) => placeRow(p, () => listView({ place: p.id, source: 'near', km: rough ? Infinity : p.km }))),
-    );
+    // Looked for by name: any place, also the ones on the first tab.
+    const found = (words.length ? sorted : rest).filter((p) => words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
+    list.replaceChildren(...found.slice(0, 30).map((p) => placeRow(p, openPlace(p))));
     if (!found.length) list.append(h('p', { class: 'muted' }, t('ไม่พบสถานที่นี้')));
   };
   show();
 
+  // Where they are said so; a distance from a rough position would say more than we know.
+  const stops = here.map((p) => {
+    const says = rough ? p.name : inside.has(p.id) ? t('คุณอยู่ที่นี่') : '';
+    const items = [...p.items];
+    const first = items.findIndex((c) => c.phase === 'open' && !c.claimed); // one they can still claim leads
+    if (first > 0) items.unshift(...items.splice(first, 1));
+    const open = (c) => () => openFrom(c, { near: true, source: 'near' });
+    const more = items.slice(1, HERE_CARDS);
+    const el = h(
+      'section',
+      { class: 'near-place' },
+      h('div', { class: 'near-name' }, h('h2', null, p.name), h('p', { class: 'muted small' }, says && !rough ? says : rough ? t(p.province) : t('ห่างจากคุณ {distance}', { distance: fmtKm(p.km) }))),
+      leadCard(items[0], open(items[0])),
+      more.length ? h('div', { class: 'result-grid' }, more.map((c) => homeCard(c, open(c)))) : null,
+      items.length > HERE_CARDS ? h('button', { class: 'btn secondary', type: 'button', onclick: openPlace(p) }, t('ดูทั้งหมด {n} คูปอง', { n: fmtNum(items.length) })) : null,
+    );
+    return { p, el, says };
+  });
+
   let main;
+  let title = '';
   if (!near || !navigator.geolocation)
     main = h(
       'div',
@@ -2396,45 +2549,37 @@ async function nearView(failed = null) {
       h('p', null, near ? t('เครื่องนี้หาตำแหน่งไม่ได้') : t('ยังไม่มีคูปองใกล้ฉันตอนนี้')),
       home(t('ดูคูปองทั้งหมด')),
     );
-  else if (pos)
+  else if (pos) {
+    if (ask) title = t('ตอนนี้คุณอยู่ที่ไหน');
+    else if (!stops.length) title = t('ยังไม่มีคูปองใกล้ฉันตอนนี้');
     main = [
-      nearby && here.length
-        ? h('p', { class: 'notice' }, t('คุณยังไม่ได้อยู่ในสถานที่ที่มีคูปอง นี่คือคูปองในระยะ {distance} จากคุณ', { distance: fmtKm(nearbyKm) }))
-        : null,
-      ...here.map((p) =>
-        h(
-          'section',
-          { class: 'stack' },
-          h(
-            'div',
-            { class: 'here' },
-            h('span', { class: 'here-icon' }, icon('pin')),
-            h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, `${rough ? '' : `${t('ห่างจากคุณ {distance}', { distance: fmtKm(p.km) })} · `}${t('{n} คูปองที่ใช้ได้ที่นี่', { n: fmtNum(p.items.length) })}`)),
-          ),
-          h('div', { class: 'result-grid' }, p.items.map((c) => homeCard(c, () => openFrom(c, { near: true, source: 'near' }), 0, at(p)))),
-        ),
-      ),
+      ...stops.map((s) => s.el),
       ask
+        ? h('section', { class: 'stack' }, h('p', { class: 'muted' }, t('มือถือให้ตำแหน่งมาไม่ละเอียด แตะเลือกสถานที่ที่คุณอยู่')), h('div', { class: 'places' }, choices.map((p) => placeRow(p, () => choose(p.id)))))
+        : null,
+      !ask && !stops.length
         ? h(
             'section',
-            { class: 'stack' },
-            h('div', null, h('h2', { style: 'margin:0' }, t('ตอนนี้คุณอยู่ที่ไหน')), h('p', { class: 'muted small' }, t('มือถือให้ตำแหน่งมาไม่ละเอียด แตะเลือกสถานที่ที่คุณอยู่'))),
-            h('div', { class: 'places' }, choices.map((p) => placeRow(p, () => choose(p.id)))),
+            { class: 'card stack' },
+            h('p', null, t('ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง')),
+            rest.length ? h('button', { class: 'btn', type: 'button', onclick: () => tabs.show(1) }, t('ดูสถานที่อื่น')) : home(t('ดูคูปองทั้งหมด')),
           )
-        : here.length
-          ? null
-          : h(
-              'div',
-              { class: 'notice stack' },
-              h('p', { style: 'margin:0' }, t('ตอนนี้คุณยังไม่ได้อยู่ใกล้สถานที่ที่มีคูปอง')),
-              rest.length ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => tabs?.show(1) }, t('ดูสถานที่อื่น'))) : null,
-            ),
+        : null,
       chosen && rough && possible.length > 1 ? h('div', null, h('button', { class: 'link', type: 'button', onclick: () => choose(null) }, t('ไม่ได้อยู่ที่นี่ เลือกใหม่'))) : null,
       failed ? h('p', { class: 'err', role: 'alert' }, t('อัปเดตตำแหน่งไม่สำเร็จ ยังใช้ตำแหน่งเดิมอยู่')) : null,
       h('div', null, find(t('อัปเดตตำแหน่ง'), 'link')),
     ];
-  else if (lost)
-    main = h('section', { class: 'card stack' }, h('p', { role: 'alert' }, t('หาตำแหน่งไม่สำเร็จ ลองอีกครั้ง หรือเลือกสถานที่ด้านล่าง')), find(t('ลองอีกครั้ง'), 'btn'));
+  }
+  else if (lost) {
+    title = t('หาตำแหน่งไม่สำเร็จ');
+    main = h(
+      'section',
+      { class: 'card stack' },
+      h('p', { role: 'alert' }, t('ลองอีกครั้ง หรือเลือกสถานที่ที่คุณจะไป')),
+      find(t('ลองอีกครั้ง'), 'btn'),
+      rest.length ? h('button', { class: 'btn secondary', type: 'button', onclick: () => tabs.show(1) }, t('เลือกสถานที่')) : null,
+    );
+  }
   else if (failed)
     main = h(
       'section',
@@ -2454,42 +2599,44 @@ async function nearView(failed = null) {
       h('p', { class: 'muted small' }, t('มือถือของคุณเป็นผู้เทียบระยะ เราไม่ได้รับและไม่เก็บพิกัดของคุณ ถ้าไม่ใช้ตำแหน่ง เมนูนี้จะถูกซ่อน เปิดใหม่ได้ที่ปุ่มตั้งค่า')),
     );
 
-  const search = rest.length > 10 ? h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('ชื่อสถานที่หรือจังหวัด'), oninput: (e) => show(e.target.value) }) : null;
-  // Found: the coupons near them on one tab, every other place on the other.
-  let tabs = null;
-  if (pos && near && navigator.geolocation && rest.length) {
-    tabs = tabbed(
-      [
-        [t('คูปองใกล้ฉัน'), h('div', { class: 'stack' }, ...[main].flat())],
-        [t('สถานที่อื่น'), h('section', { class: 'stack' }, search, list)],
-      ],
-      nearTab,
-      (n) => (nearTab = n),
-    );
+  const name = t(near?.name ?? 'คูปองใกล้ฉัน');
+  const about = near?.description ? longText(near.description, 'muted') : null;
+  if (!near || !navigator.geolocation || !(pos || lost)) {
+    render(topbar(null), h('h1', { style: 'margin:0' }, name), about, main, bottomNav('near'));
+    return;
   }
 
-  alive = render(
-    topbar(null),
-    near && safeImage(near.imageUrl) ? h('div', { class: 'list-cover' }, framed(near.imageUrl, 'wide', { decoding: 'async' })) : null,
-    h('h1', { style: 'margin:0' }, t(near?.name ?? 'คูปองใกล้ฉัน')),
-    near?.description ? longText(near.description, '') : null,
-    ...(tabs
-      ? [tabs.bar, ...tabs.panels]
-      : [
-          ...[main].flat(),
-          rest.length
-            ? h('section', { class: 'stack' }, h('h2', { style: 'margin:0' }, pos ? t('สถานที่ใกล้ที่สุด') : t('เลือกสถานที่')), search, list)
-            : null,
-        ]),
-    bottomNav('near'),
+  const search = h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('จะไปที่ไหน พิมพ์ชื่อสถานที่หรือจังหวัด') });
+  search.oninput = () => {
+    show(search.value);
+    window.scrollTo(0, 0);
+  };
+  let head = null;
+  const tabs = tabbed(
+    [
+      [t('ใกล้คุณ'), h('div', { class: 'near-main' }, ...[main].flat(), about)],
+      [t('ไปที่อื่น'), list],
+    ],
+    nearTab,
+    (n) => {
+      if (!head) return; // not on screen yet
+      nearTab = n;
+      head.show(n);
+      window.scrollTo(0, nearScroll[n]);
+    },
   );
+  let shown = () => true;
+  head = nearHead(tabs.bar, search, stops, title, () => shown());
+  shown = render(head.el, h('h1', { class: 'sr-only' }, name), ...tabs.panels, bottomNav('near'));
+  head.show(nearTab);
+  window.scrollTo(0, nearScroll[nearTab]);
 }
 
 // The coupons behind a banner, of a campaign or of a place: { banner: id },
 // { series: name } or { place: id }, and the source the claims are counted for.
 async function listView(list) {
   state.again = () => listView(list);
-  const back = list.place ? { label: t('‹ ใกล้ฉัน'), fn: () => nearView() } : { label: t('‹ หน้าแรก'), fn: homeView };
+  const back = list.place ? { label: t('‹ ใกล้ฉัน'), fn: nearBack } : { label: t('‹ หน้าแรก'), fn: homeView };
   const alive = render(topbar(back), spinner(), bottomNav(null));
   const params = new URLSearchParams(
     list.banner ? { banner: list.banner } : list.place ? { place: list.place } : list.shelf ? { shelf: list.shelf } : { series: list.series },

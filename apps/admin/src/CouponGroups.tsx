@@ -687,14 +687,14 @@ function NearEditor({
         <LangFields
           i18n={i18n}
           setI18n={setI18n}
-          title={{ label: 'ชื่อแคมเปญ', hint: 'ลูกค้าเห็นบนการ์ดและหัวหน้าจอ', value: name, onChange: setName, maxLength: 60 }}
-          image={{ value: imageUrl, onChange: setImageUrl, hint: 'สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ', wide: true }}
-          text={{ label: 'รายละเอียด', hint: 'แสดงเหนือรายการคูปอง (ไม่ใส่ก็ได้)', value: description, onChange: setDescription, maxLength: 1000, rows: 3 }}
+          title={{ label: 'ชื่อแคมเปญ', hint: 'ลูกค้าเห็นบนการ์ดของแคมเปญ', value: name, onChange: setName, maxLength: 60 }}
+          image={{ value: imageUrl, onChange: setImageUrl, hint: 'ใช้บนการ์ดของแคมเปญ สัดส่วน 16:9 (เช่น 1920×1080) · ไม่ใส่ = ใช้รูปของคูปองในแคมเปญ', wide: true }}
+          text={{ label: 'รายละเอียด', hint: 'แสดงท้ายหน้าใกล้ฉัน (ไม่ใส่ก็ได้)', value: description, onChange: setDescription, maxLength: 1000, rows: 3 }}
         />
         <label className="field">
           ระยะ "ใกล้คุณ" (กม.){' '}
           <span className="hint">
-            ถ้าลูกค้าไม่ได้อยู่ในพื้นที่ของสถานที่ไหนเลย จะเห็นคูปองของสถานที่ที่อยู่ห่างไม่เกินระยะนี้ พร้อมบอกระยะทาง · ใส่ 0 = แสดงเฉพาะสถานที่ที่อยู่ตอนนั้น ·
+            ลูกค้าเห็นคูปองของสถานที่ที่อยู่ตอนนั้น และสถานที่ที่อยู่ห่างไม่เกินระยะนี้ พร้อมบอกระยะทาง (รวมสูงสุด 5 แห่งที่ใกล้ที่สุด) · ใส่ 0 = แสดงเฉพาะสถานที่ที่อยู่ตอนนั้น ·
             ขนาดพื้นที่ของแต่ละสถานที่ตั้งที่เมนูร้านค้า / สาขา
           </span>
           <div className="row">

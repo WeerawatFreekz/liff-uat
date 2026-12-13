@@ -67,6 +67,7 @@ type nearPlace struct {
 	Lng      *float64 `json:"lng"`
 	Radius   int      `json:"radius"` // metres: within it they are there
 	Coupons  int      `json:"coupons"`
+	ImageURL string   `json:"imageUrl"` // of its first coupon
 
 	i18n  translations
 	cards []homeCard
@@ -169,6 +170,7 @@ func (s *Server) nearPlaces(w http.ResponseWriter, r *http.Request) {
 	places := make([]nearPlace, len(feed.places))
 	for i, p := range feed.places {
 		p.Name = p.i18n.title(lang, p.Name)
+		p.ImageURL = p.cards[0].in(lang).ImageURL // only places with coupons are here
 		places[i] = p
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"near": feed.Near.in(lang), "places": places})

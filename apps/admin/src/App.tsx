@@ -24,6 +24,7 @@ import { LoginSettings } from './LoginSettings';
 import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
+import { JoinDesk } from './JoinDesk';
 import { Screens } from './Screens';
 import { AppTexts } from './AppTexts';
 import { System } from './System';
@@ -93,6 +94,8 @@ export function App() {
   const [expanded, setExpanded] = useState<string[]>([]); // campaigns showing their coupons, kept for the same reason
   const [toast, setToast] = useState('');
   const [pause, setPause] = useState<ClaimsPause | null>(null);
+  const [waiting, setWaiting] = useState(0); // shops asking to join
+  const countWaiting = useCallback(() => void api.applicationsWaiting().then((r) => setWaiting(r.waiting), () => undefined), []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -142,9 +145,14 @@ export function App() {
     if (!signedIn) return;
     const load = () => api.claimsPause().then(setPause, () => undefined);
     load();
-    const t = window.setInterval(() => !document.hidden && load(), 30_000);
+    countWaiting();
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      load();
+      countWaiting();
+    }, 30_000);
     return () => window.clearInterval(t);
-  }, [signedIn, visit]);
+  }, [signedIn, visit, countWaiting]);
 
   if (setup)
     return (
@@ -171,6 +179,7 @@ export function App() {
       go={open}
       email={me.email}
       owner={me.role === 'owner'}
+      waiting={waiting}
       logout={async () => {
         await auth.logout().catch(() => undefined);
         setMe(null);
@@ -252,6 +261,7 @@ export function App() {
         )}
         {view.name === 'claims' && <Claims campaign={view.campaign} back={view.from ? () => go({ name: 'groups' }) : list} {...page} />}
         {view.name === 'shops' && <Shops {...page} />}
+        {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
         {view.name === 'screens' && <Screens {...page} />}

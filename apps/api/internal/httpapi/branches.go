@@ -31,6 +31,11 @@ type placeRow struct {
 	Lng      *float64     `json:"lng"`
 	I18n     translations `json:"i18n"`   // its name; in a request: nil = unchanged
 	Radius   int          `json:"radius"` // metres around it that count as being there; 0 in a request = not given
+	// What it is, the area it is in, and the link name kept for it. In a
+	// request "" / null = unchanged, and areaId "" = in no area.
+	Kind     string  `json:"kind"` // mall | market | store (one shop on its own) | other
+	AreaID   *string `json:"areaId"`
+	LinkName string  `json:"linkName"`
 }
 
 type branchRow struct {
@@ -105,8 +110,17 @@ func cleanPlace(p *placeRow) string {
 	if p.Radius != 0 && (p.Radius < 50 || p.Radius > 5000) {
 		return "ระยะของสถานที่ต้องอยู่ระหว่าง 50–5,000 เมตร"
 	}
+	if p.Kind != "" && !placeKinds[p.Kind] {
+		return "กรุณาเลือกชนิดของสถานที่"
+	}
+	if p.AreaID != nil && *p.AreaID != "" && !uuidRe.MatchString(*p.AreaID) {
+		return "ไม่พบย่านนี้"
+	}
+	p.LinkName = strings.ToLower(strings.TrimSpace(p.LinkName))
 	return ""
 }
+
+var placeKinds = map[string]bool{"mall": true, "market": true, "store": true, "other": true}
 
 func pgCode(err error) string {
 	var pg *pgconn.PgError
@@ -125,11 +139,13 @@ func (s *Server) adminBranches(w http.ResponseWriter, r *http.Request) {
 		Branches []branchRow `json:"branches"`
 		Tags     []tagPeople `json:"tags"`
 	}
-	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province, tags, lat, lng, radius_m, i18n FROM places ORDER BY name`)
+	rows, err := s.DB.Query(ctx, `SELECT p.id::text, p.name, p.province, p.tags, p.lat, p.lng, p.radius_m, p.i18n,
+		p.kind, COALESCE(p.area_id::text, ''), COALESCE(l.name, '')
+		FROM places p LEFT JOIN link_names l ON l.place_id = p.id ORDER BY p.name`)
 	if err == nil {
 		out.Places, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeRow, error) {
 			var p placeRow
-			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius, &p.I18n)
+			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius, &p.I18n, &p.Kind, &p.AreaID, &p.LinkName)
 			return p, err
 		})
 	}
@@ -170,18 +186,33 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p.ID = r.PathValue("id")
-	var err error
-	if p.ID == "" {
-		err = s.DB.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
-	} else {
-		err = s.DB.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6,
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) (err error) {
+		if p.ID == "" {
+			err = tx.QueryRow(ctx, insertPlace, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
+		} else {
+			err = tx.QueryRow(ctx, `UPDATE places SET name = $2, province = $3, tags = $4, lat = $5, lng = $6,
 			radius_m = COALESCE(NULLIF($7::int, 0), radius_m), i18n = COALESCE($8::jsonb, i18n) WHERE id = $1 RETURNING id::text, radius_m, i18n`,
-			p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
-		if err == nil {
-			err = s.placeMoved(ctx, p.ID)
+				p.ID, p.Name, p.Province, p.Tags, p.Lat, p.Lng, p.Radius, p.I18n).Scan(&p.ID, &p.Radius, &p.I18n)
 		}
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `UPDATE places SET kind = COALESCE(NULLIF($2, ''), kind),
+		area_id = CASE WHEN $3::text IS NULL THEN area_id ELSE NULLIF($3::text, '')::uuid END
+		WHERE id = $1 RETURNING kind, COALESCE(area_id::text, '')`, p.ID, p.Kind, p.AreaID).Scan(&p.Kind, &p.AreaID); err != nil {
+			return err
+		}
+		return keepPlaceLink(ctx, tx, &p, actorOf(r))
+	})
+	if err == nil && r.PathValue("id") != "" {
+		err = s.placeMoved(ctx, p.ID)
 	}
+	msg, bad := asBadInput(err)
 	switch {
+	case bad:
+		writeErr(w, http.StatusBadRequest, "bad_request", msg)
+	case pgCode(err) == "23503":
+		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบย่านนี้")
 	case isUniqueViolation(err):
 		writeErr(w, http.StatusConflict, "exists", "มีสถานที่ชื่อนี้แล้ว")
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
@@ -193,6 +224,31 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 		s.auditAs(r, "place_save", p.ID, map[string]any{"name": p.Name})
 		writeJSON(w, http.StatusOK, p)
 	}
+}
+
+// keepPlaceLink: the link name of a mall or market is kept from shops as soon
+// as the place is there. Without one given it is made of the English name; if
+// that is taken, the place goes without until an admin chooses.
+func keepPlaceLink(ctx context.Context, tx pgx.Tx, p *placeRow, by string) error {
+	if p.LinkName != "" {
+		return keepLink(ctx, tx, "place", p.ID, p.LinkName, p.Name, by)
+	}
+	err := tx.QueryRow(ctx, `SELECT name FROM link_names WHERE place_id = $1`, p.ID).Scan(&p.LinkName)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	slug := linkSlug(p.I18n["en"].Title)
+	if p.Kind != "mall" && p.Kind != "market" || linkProblem(slug, 2) != "" {
+		return nil
+	}
+	err = keepLink(ctx, tx, "place", p.ID, slug, p.Name, by)
+	if _, taken := asBadInput(err); taken {
+		return nil
+	}
+	if err == nil {
+		p.LinkName = slug
+	}
+	return err
 }
 
 // placeMoved: coupons at this place follow its province.

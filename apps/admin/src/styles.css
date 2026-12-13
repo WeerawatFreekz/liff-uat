@@ -497,3 +497,28 @@ p.ok { color: var(--ok); }
 .form-divider { display: flex; flex-direction: column; gap: 2px; margin: 12px 4px 0; }
 .form-divider h2 { font-size: 1rem; margin: 0; }
 .need.show { background: var(--warn-soft); color: var(--warn); }
+
+/* shops joining (JoinDesk.tsx) */
+.sidebar .count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 99px; background: var(--brand); color: var(--brand-ink); font-size: 0.78rem; font-weight: 700; text-align: center; }
+.desk { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; align-items: start; }
+.desk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.desk-list button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; border-radius: 10px; background: none; padding: 10px 12px; cursor: pointer; }
+.desk-list button b { flex: 1 1 100px; overflow-wrap: anywhere; }
+.desk-list button .small { flex-basis: 100%; }
+.desk-list button:hover { background: var(--surface); }
+.desk-list button[aria-current] { background: var(--surface); box-shadow: var(--shadow); }
+.desk-list button:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
+.desk-one { gap: 18px; }
+.desk-one h2 { font-size: 1.3rem; }
+.desk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.desk-photo { display: block; width: 100%; max-height: 280px; object-fit: cover; border-radius: 10px; background: var(--bg); }
+.desk-photo.none { display: grid; place-items: center; min-height: 140px; }
+.desk-facts { margin: 0; display: grid; gap: 8px; align-content: start; }
+.desk-facts div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+.desk-facts dt { color: var(--muted); }
+.desk-facts dd { margin: 0; overflow-wrap: anywhere; }
+.desk-checks { list-style: none; margin: 0; padding: 4px 0; border-block: 1px solid var(--line); }
+.desk-checks li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+.desk-checks .pill { flex: none; }
+.desk-no { margin-left: auto; }
+@media (max-width: 900px) { .desk, .desk-cols { grid-template-columns: minmax(0, 1fr); } }

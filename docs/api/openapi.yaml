@@ -1637,6 +1637,463 @@ paths:
       security:
         - userBearer: []
         - userCookie: []
+  "/v1/shop/options":
+    get:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "ตัวเลือกในฟอร์มสมัครร้าน: ย่าน ห้างและตลาด, อัปโหลดรูปได้ไหม"
+      operationId: "shopOptions"
+      description: "what the form chooses from.\n\n**Access:** Customer with a verified phone number."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  areas:
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/shopPlace"
+                  places:
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/shopPlace"
+                    description: "malls and markets"
+                  photo:
+                    type: "boolean"
+                    description: "pictures can be uploaded"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
+  "/v1/shop/link-name":
+    get:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "ร้านใหม่ใช้ชื่อลิงก์นี้ได้ไหม (name, area) พร้อมชื่อแนะนำถ้าซ้ำ · จำกัด 300 ครั้ง/ชม."
+      operationId: "shopLinkName"
+      description: "may a new shop have this link name.\n\n**Access:** Customer with a verified phone number."
+      parameters:
+        - name: "name"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "area"
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/linkCheck"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Too Many Requests. error: rate_limited"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
+  "/v1/shop/photo":
+    post:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "อัปโหลดรูปหน้าร้าน (base64) · จำกัด 20 รูป/วัน"
+      operationId: "shopPhoto"
+      description: "the shopfront.\n\n**Access:** Customer with a verified phone number."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                data:
+                  type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  url:
+                    type: "string"
+        "400":
+          description: "Bad Request. error: bad_request, not_image"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "413":
+          description: "Request Entity Too Large. error: too_large"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Too Many Requests. error: rate_limited"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "502":
+          description: "Bad Gateway. error: store_failed"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal, uploads_off"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
+  "/v1/shop/applications":
+    get:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "คำขอเปิดร้านของคนนี้ ใหม่สุดก่อน"
+      operationId: "myApplications"
+      description: "this person's, newest first.\n\n**Access:** Customer with a verified phone number."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/shopApplication"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
+    post:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "ส่งคำขอเปิดร้าน · รอตรวจได้ทีละคำขอ, จำกัด 10 ครั้ง/วัน"
+      operationId: "sendApplicationPost"
+      description: "PUT /v1/shop/applications/{id} — send a new one, or send again the one SLUXPOP asked to change.\n\n**Access:** Customer with a verified phone number."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                shopName:
+                  type: "string"
+                linkName:
+                  type: "string"
+                  description: "wished for; \"\" = later"
+                category:
+                  type: "string"
+                inPlace:
+                  type: "boolean"
+                  description: "in a mall or market; false = on the street"
+                placeId:
+                  type: "string"
+                  description: "\"\" = not in the list: placeOther"
+                placeOther:
+                  type: "string"
+                  description: "a mall or market we do not have"
+                floor:
+                  type: "string"
+                areaId:
+                  type: "string"
+                  description: "on the street; \"\" = not in the list: areaOther"
+                areaOther:
+                  type: "string"
+                province:
+                  type: "string"
+                lat:
+                  type: "number"
+                  nullable: true
+                lng:
+                  type: "number"
+                  nullable: true
+                photoUrl:
+                  type: "string"
+                hours:
+                  type: "string"
+                contactName:
+                  type: "string"
+                lineOa:
+                  type: "string"
+                  description: "\"@padaeng\"; \"\" = none"
+                terms:
+                  type: "boolean"
+                  description: "accepted the shops' agreement"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/shopApplication"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: exists, not_open"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Too Many Requests. error: rate_limited"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
+  "/v1/shop/applications/{id}":
+    put:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "ส่งคำขอเดิมอีกครั้ง ได้เฉพาะตอนที่ SLUXPOP ขอให้แก้"
+      operationId: "sendApplicationPut"
+      description: "PUT /v1/shop/applications/{id} — send a new one, or send again the one SLUXPOP asked to change.\n\n**Access:** Customer with a verified phone number."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                shopName:
+                  type: "string"
+                linkName:
+                  type: "string"
+                  description: "wished for; \"\" = later"
+                category:
+                  type: "string"
+                inPlace:
+                  type: "boolean"
+                  description: "in a mall or market; false = on the street"
+                placeId:
+                  type: "string"
+                  description: "\"\" = not in the list: placeOther"
+                placeOther:
+                  type: "string"
+                  description: "a mall or market we do not have"
+                floor:
+                  type: "string"
+                areaId:
+                  type: "string"
+                  description: "on the street; \"\" = not in the list: areaOther"
+                areaOther:
+                  type: "string"
+                province:
+                  type: "string"
+                lat:
+                  type: "number"
+                  nullable: true
+                lng:
+                  type: "number"
+                  nullable: true
+                photoUrl:
+                  type: "string"
+                hours:
+                  type: "string"
+                contactName:
+                  type: "string"
+                lineOa:
+                  type: "string"
+                  description: "\"@padaeng\"; \"\" = none"
+                terms:
+                  type: "boolean"
+                  description: "accepted the shops' agreement"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/shopApplication"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: bad_origin"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: exists, not_open"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Too Many Requests. error: rate_limited"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "503":
+          description: "Service Unavailable. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - userBearer: []
+        - userCookie: []
   "/v1/admin/auth/login":
     post:
       tags:
@@ -6095,6 +6552,714 @@ paths:
       security:
         - adminCookie: []
         - adminToken: []
+  "/v1/admin/workspaces/{ws}/link-name":
+    put:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ตั้งหรือเปลี่ยนชื่อลิงก์ของร้าน (ปีละ 1 ครั้ง ชื่อเก่ายังเป็นของร้าน)"
+      operationId: "adminSetShopLink"
+      description: "name a shop's link, or change it (once a year). The earlier name stays the shop's.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      parameters:
+        - name: "ws"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                name:
+                  type: "string"
+                brandProven:
+                  type: "boolean"
+                  description: "the admin saw proof that the brand is theirs"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  ok:
+                    type: "boolean"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: "Not Found. error: not_found"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/shops/applications":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "คำขอเปิดร้าน ที่รอตรวจอยู่บนสุด"
+      operationId: "adminApplications"
+      description: "those waiting first (the oldest on top), then the latest others.\n\n**Access:** Admin with their own account (not the script token)."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/adminApplication"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+  "/v1/admin/shops/applications/waiting":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "จำนวนคำขอที่รอตรวจ (ตัวเลขที่เมนู)"
+      operationId: "adminApplicationsWaiting"
+      description: "how many wait, for the menu.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  waiting:
+                    type: "integer"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/shops/applications/{id}/checks":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ผลตรวจก่อนอนุมัติ: ชื่อลิงก์, ร้านที่เบอร์นี้มีอยู่, ร้านชื่อคล้ายหรืออยู่ใกล้"
+      operationId: "adminApplicationChecks"
+      description: "what to look at before approving.\n\n**Access:** Admin with their own account (not the script token)."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/applicationChecks"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: "Not Found. error: not_found"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+  "/v1/admin/shops/applications/{id}/reply":
+    post:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ขอให้ร้านแก้ (changes) หรือไม่อนุมัติ (rejected) พร้อมข้อความถึงร้าน"
+      operationId: "adminReplyApplication"
+      description: "ask for changes (\"changes\") or turn it down (\"rejected\"). The shop reads the note.\n\n**Access:** Admin with their own account (not the script token)."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                rev:
+                  type: "integer"
+                status:
+                  type: "string"
+                  description: "changes | rejected"
+                note:
+                  type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  ok:
+                    type: "boolean"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: changed"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+  "/v1/admin/shops/applications/{id}/approve":
+    post:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "อนุมัติ: สร้างร้าน สาขาแรก เจ้าของร้าน และชื่อลิงก์"
+      operationId: "adminApproveApplication"
+      description: "open the shop.\n\n**Access:** Admin with their own account (not the script token)."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/approval"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  shopId:
+                    type: "string"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: changed, exists"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+  "/v1/admin/link-names":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ทะเบียนชื่อลิงก์ทั้งหมด ทั้งของร้านและชื่อพิเศษ"
+      operationId: "adminLinkNames"
+      description: "every link name there is.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/linkNameRow"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+    post:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "กันชื่อพิเศษเพิ่ม (ย่าน ห้าง แบรนด์ คำของระบบ คำไม่เหมาะสม)"
+      operationId: "adminAddLinkName"
+      description: "reserve a special name.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                name:
+                  type: "string"
+                kind:
+                  type: "string"
+                  description: "area | place | brand | system | rude"
+                note:
+                  type: "string"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/linkNameRow"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: exists"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/link-names/check":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ชื่อลิงก์นี้ใช้ได้ไหม พร้อมคำเตือนถ้ามีชื่อห้างหรือแบรนด์อยู่ข้างใน"
+      operationId: "adminCheckLinkName"
+      description: "may a shop have this name.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      parameters:
+        - name: "name"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "shop"
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/linkCheck"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/link-names/{name}":
+    delete:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ปลดชื่อพิเศษที่ไม่มีใครใช้"
+      operationId: "adminDeleteLinkName"
+      description: "let a special name go. Not a shop's, and not that of an area or place that is there.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      parameters:
+        - name: "name"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  ok:
+                    type: "boolean"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: in_use"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/areas":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ย่านทั้งหมด"
+      operationId: "adminAreas"
+      description: "**Access:** Admin (or the ADMIN_TOKEN script token)."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/areaRow"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+    post:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "เพิ่มย่าน พร้อมกันชื่อลิงก์"
+      operationId: "adminSaveAreaPost"
+      description: "PATCH /v1/admin/areas/{id} {name, province, linkName}\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                name:
+                  type: "string"
+                province:
+                  type: "string"
+                linkName:
+                  type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/areaRow"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: "Not Found. error: not_found"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: exists"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+  "/v1/admin/areas/{id}":
+    patch:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "แก้ย่าน"
+      operationId: "adminSaveAreaPatch"
+      description: "PATCH /v1/admin/areas/{id} {name, province, linkName}\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                name:
+                  type: "string"
+                province:
+                  type: "string"
+                linkName:
+                  type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/areaRow"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: "Not Found. error: not_found"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: exists"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+    delete:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ลบย่านที่ไม่มีสถานที่"
+      operationId: "adminDeleteArea"
+      description: "only one with no places. Its link name stays reserved.\n\n**Access:** Admin (or the ADMIN_TOKEN script token)."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  ok:
+                    type: "boolean"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "409":
+          description: "Conflict. error: in_use"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
   "/v1/admin/provinces":
     get:
       tags:
@@ -7846,6 +9011,93 @@ components:
           type: "string"
         shop:
           type: "string"
+    shopPlace:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        province:
+          type: "string"
+    linkCheck:
+      type: "object"
+      properties:
+        state:
+          type: "string"
+          description: "free | bad | special | brand | taken"
+        message:
+          type: "string"
+        suggest:
+          type: "string"
+          description: "taken: one that is free"
+        warn:
+          type: "array"
+          items:
+            type: "string"
+          description: "for the approver: malls' and brands' names inside it"
+    shopApplication:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        shopName:
+          type: "string"
+        linkName:
+          type: "string"
+          description: "wished for; \"\" = later"
+        category:
+          type: "string"
+        inPlace:
+          type: "boolean"
+          description: "in a mall or market; false = on the street"
+        placeId:
+          type: "string"
+          description: "\"\" = not in the list: placeOther"
+        placeOther:
+          type: "string"
+          description: "a mall or market we do not have"
+        floor:
+          type: "string"
+        areaId:
+          type: "string"
+          description: "on the street; \"\" = not in the list: areaOther"
+        areaOther:
+          type: "string"
+        province:
+          type: "string"
+        lat:
+          type: "number"
+          nullable: true
+        lng:
+          type: "number"
+          nullable: true
+        photoUrl:
+          type: "string"
+        hours:
+          type: "string"
+        contactName:
+          type: "string"
+        lineOa:
+          type: "string"
+          description: "\"@padaeng\"; \"\" = none"
+        status:
+          type: "string"
+          description: "pending | changes | approved | rejected"
+        rev:
+          type: "integer"
+        note:
+          type: "string"
+          description: "from SLUXPOP: what to change, or why not"
+        submittedAt:
+          type: "string"
+          format: "date-time"
+        placeName:
+          type: "string"
+          description: "of placeId"
+        areaName:
+          type: "string"
+          description: "of areaId, or the place's"
     customerRow:
       type: "object"
       properties:
@@ -9016,6 +10268,163 @@ components:
           type: "string"
         shop:
           type: "string"
+    adminApplication:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        shopName:
+          type: "string"
+        linkName:
+          type: "string"
+          description: "wished for; \"\" = later"
+        category:
+          type: "string"
+        inPlace:
+          type: "boolean"
+          description: "in a mall or market; false = on the street"
+        placeId:
+          type: "string"
+          description: "\"\" = not in the list: placeOther"
+        placeOther:
+          type: "string"
+          description: "a mall or market we do not have"
+        floor:
+          type: "string"
+        areaId:
+          type: "string"
+          description: "on the street; \"\" = not in the list: areaOther"
+        areaOther:
+          type: "string"
+        province:
+          type: "string"
+        lat:
+          type: "number"
+          nullable: true
+        lng:
+          type: "number"
+          nullable: true
+        photoUrl:
+          type: "string"
+        hours:
+          type: "string"
+        contactName:
+          type: "string"
+        lineOa:
+          type: "string"
+          description: "\"@padaeng\"; \"\" = none"
+        status:
+          type: "string"
+          description: "pending | changes | approved | rejected"
+        rev:
+          type: "integer"
+        note:
+          type: "string"
+          description: "from SLUXPOP: what to change, or why not"
+        submittedAt:
+          type: "string"
+          format: "date-time"
+        placeName:
+          type: "string"
+          description: "of placeId"
+        areaName:
+          type: "string"
+          description: "of areaId, or the place's"
+        customerId:
+          type: "string"
+        phone:
+          type: "string"
+          description: "masked; the whole number: GET /v1/admin/customers/{id}/phone"
+        shopId:
+          type: "string"
+          description: "once approved"
+        reviewedBy:
+          type: "string"
+        reviewedAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+    applicationChecks:
+      type: "object"
+      properties:
+        link:
+          allOf:
+            - "$ref": "#/components/schemas/linkCheck"
+          description: "of the link name they wish for"
+        ownerShops:
+          type: "integer"
+          description: "shops this phone number has already"
+        similar:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/similarShop"
+    similarShop:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        place:
+          type: "string"
+        metres:
+          type: "integer"
+          nullable: true
+          description: "from the new shop's pin; null = not known"
+    approval:
+      type: "object"
+      properties:
+        rev:
+          type: "integer"
+        areaId:
+          type: "string"
+          description: "the shop's, when on the street; kept for a place that has none yet"
+        placeId:
+          type: "string"
+          description: "\"\" = on the street"
+        branchName:
+          type: "string"
+          description: "customers read \"สาขา\" before it; \"\" = the place's or the area's"
+        linkName:
+          type: "string"
+          description: "\"\" = none yet"
+        brandProven:
+          type: "boolean"
+    linkNameRow:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        kind:
+          type: "string"
+          description: "shop | area | place | brand | system | rude"
+        current:
+          type: "boolean"
+          description: "false: a shop's earlier name"
+        note:
+          type: "string"
+        owner:
+          type: "string"
+          description: "the shop, area or place; \"\" = only reserved"
+        shopId:
+          type: "string"
+          description: "\"\" = not a shop's"
+        addedBy:
+          type: "string"
+        at:
+          type: "string"
+          format: "date-time"
+    areaRow:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        province:
+          type: "string"
+        linkName:
+          type: "string"
+        places:
+          type: "integer"
     provincePeople:
       type: "object"
       properties:
@@ -9054,6 +10463,14 @@ components:
         radius:
           type: "integer"
           description: "metres around it that count as being there; 0 in a request = not given"
+        kind:
+          type: "string"
+          description: "What it is, the area it is in, and the link name kept for it. In a\nrequest \"\" / null = unchanged, and areaId \"\" = in no area."
+        areaId:
+          type: "string"
+          nullable: true
+        linkName:
+          type: "string"
     branchRow:
       type: "object"
       properties:

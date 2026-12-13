@@ -41,7 +41,7 @@ const state = {
   fromList: null, // campaign opened from a list of coupons: { banner }, { series }, { place } or { near } (the near me page), and source
   again: null, // shows the screen again, in another language
   source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
-  start: null, // the page a link opens: { near } (?near=1) or { series } (?s=), once
+  start: null, // the page a link opens: { near } (?near=1), { series } (?s=) or { shop } (?shop), once
   near: false, // the "near me" campaign is on (the server says so)
   position: null, // { lat, lng, accuracy, at }: stays in this phone, only while the app is open
   search: { q: '', category: '' }, // last search, kept while the app is open
@@ -266,6 +266,7 @@ function endSession() {
   state.token = null;
   state.user = null;
   localStorage.removeItem(TOKEN);
+  sessionStorage.removeItem('shopDraft'); // a shop's form (shop.js)
   newLoginId();
 }
 
@@ -3061,11 +3062,19 @@ function searchView() {
   }
 }
 
+// A shop joining (?shop): its own file, loaded when opened.
+function openShop() {
+  state.again = openShop;
+  const kit = { h, render, spinner, api, errorView, topbar, icon, busy, framed, state, homeView };
+  return import('./shop.js').then((m) => m.shopView(kit)).catch(errorView);
+}
+
 function route() {
   if (!state.user) return phoneView();
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;
+  if (to?.shop) return openShop();
   if (to?.near) return nearAnswer() === '1' ? nearView() : (homeView(), settingsMenu({ highlightNear: true }));
   if (to?.series) return listView({ series: to.series, source: 'link' });
   return homeView();
@@ -3087,7 +3096,7 @@ async function boot() {
     }
     const link = new URLSearchParams(location.search);
     state.campaignId = link.get('c');
-    state.start = { near: link.has('near'), series: link.get('s') };
+    state.start = { near: link.has('near'), series: link.get('s'), shop: link.has('shop') };
     state.linkCampaign = state.campaignId;
     state.loginId = sessionStorage.getItem('login') || '';
     if (!state.loginId) newLoginId();

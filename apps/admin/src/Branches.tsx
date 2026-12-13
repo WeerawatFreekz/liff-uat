@@ -1,7 +1,7 @@
 // Places, the shops' branches at them, choosing a coupon's branches and their
 // seats, and the report of customers by place.
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { api, type Branch, type BranchesData, type Campaign, type I18n, type Place, type Workspace } from './api';
+import { api, placeKinds, type Area, type Branch, type BranchesData, type Campaign, type I18n, type Place, type PlaceKind, type Workspace } from './api';
 import { downloadCSV } from './Codes';
 import { LangFields } from './Translations';
 import { ProvinceOptions, useRegions } from './Places';
@@ -99,7 +99,8 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
               <div className="grow">
                 <strong>{p.name}</strong>
                 <p className="muted small">
-                  {[p.province, ...p.tags].join(', ')} · {num(count(p.id))} สาขา
+                  {placeKinds.find(([k]) => k === p.kind)?.[1]} · {[p.province, ...p.tags].join(', ')}
+                  {p.linkName && ` · /${p.linkName}`} · {num(count(p.id))} สาขา
                   {p.lat != null && (
                     <>
                       {' · '}
@@ -110,6 +111,7 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
                     </>
                   )}
                 </p>
+                {!p.linkName && (p.kind === 'mall' || p.kind === 'market') && <span className="pill draft wrap">ยังไม่ได้กันชื่อลิงก์ ใส่ชื่อภาษาอังกฤษหรือชื่อลิงก์</span>}
                 {p.lat == null && <span className="pill draft wrap">ยังไม่มีตำแหน่ง ลูกค้าที่กด "ใกล้ฉัน" จะไม่เจอ</span>}
               </div>
               <button className="btn ghost small" aria-label={`แก้ไข ${p.name}`} onClick={() => setEditing(p.id)}>
@@ -220,6 +222,9 @@ interface PlaceDraft {
   radius: string;
   i18n: I18n;
   custom: boolean; // the radius is typed, not one of radii
+  kind: PlaceKind | '';
+  areaId: string;
+  linkName: string;
 }
 const placeDraft = (p?: Place): PlaceDraft => ({
   name: p?.name ?? '',
@@ -229,6 +234,9 @@ const placeDraft = (p?: Place): PlaceDraft => ({
   radius: String(p?.radius ?? 1000),
   i18n: p?.i18n ?? {},
   custom: !!p && !radii.some(([m]) => m === p.radius),
+  kind: p?.kind ?? '',
+  areaId: p?.areaId ?? '',
+  linkName: p?.linkName ?? '',
 });
 
 // What to save, or what is wrong.
@@ -240,9 +248,10 @@ function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
     return isShortMapLink(d.position)
       ? 'ลิงก์แบบย่อ (maps.app.goo.gl) ไม่มีตำแหน่งในลิงก์ ให้เปิดลิงก์ก่อน แล้วคัดลอกลิงก์จากช่องที่อยู่ด้านบนของเบราว์เซอร์มาวางแทน'
       : 'อ่านตำแหน่งไม่ได้ วางลิงก์จาก Google Maps หรือตัวเลขสองตัว เช่น 13.766, 100.642';
+  if (!d.kind) return 'กรุณาเลือกชนิดของสถานที่';
   const radius = Number(d.radius);
   if (!(Number.isInteger(radius) && radius >= 50 && radius <= 5000)) return 'ระยะต้องเป็นตัวเลข 50–5,000 เมตร';
-  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n };
+  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n, kind: d.kind, areaId: d.areaId, linkName: d.linkName };
 }
 
 // inBranch: inside a new branch, whose own names in other languages are under
@@ -259,7 +268,8 @@ function PlaceFields({
   inBranch?: boolean;
 }) {
   const regions = useRegions();
-  const set = (k: Exclude<keyof PlaceDraft, 'custom' | 'i18n'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const areas = useAreas();
+  const set = (k: Exclude<keyof PlaceDraft, 'custom' | 'i18n' | 'kind'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const name = { label: 'ชื่อสถานที่', value: value.name, maxLength: 80, placeholder: 'เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง', autoFocus };
   return (
     <>
@@ -272,6 +282,47 @@ function PlaceFields({
         <LangFields i18n={value.i18n} setI18n={(i18n) => onChange({ ...value, i18n })} title={{ ...name, onChange: (v) => onChange({ ...value, name: v }) }} />
       )}
       <div className="grid2">
+        <label className="field">
+          ชนิด
+          <select value={value.kind} onChange={(e) => onChange({ ...value, kind: e.target.value as PlaceKind })}>
+            <option value="" disabled>
+              เลือกชนิด
+            </option>
+            {placeKinds.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>
+            ย่าน <span className="hint">เพิ่มย่านได้ที่เมนู "ร้านสมัคร"</span>
+          </span>
+          <select value={value.areaId} onChange={set('areaId')}>
+            <option value="">ยังไม่ระบุ</option>
+            {areas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.province})
+              </option>
+            ))}
+          </select>
+        </label>
+        {(value.kind === 'mall' || value.kind === 'market') && (
+          <label className="field">
+            <span>
+              ชื่อลิงก์ <span className="hint">กันไว้ไม่ให้ร้านใช้ ไม่ใส่ = ตั้งจากชื่อภาษาอังกฤษ</span>
+            </span>
+            <input
+              value={value.linkName}
+              onChange={(e) => onChange({ ...value, linkName: e.target.value.toLowerCase().trim() })}
+              maxLength={30}
+              placeholder="เช่น the-mall-bangkapi"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        )}
         <label className="field">
           จังหวัด
           <select value={value.province} onChange={set('province')}>
@@ -316,6 +367,21 @@ function PlaceFields({
       </div>
     </>
   );
+}
+
+function useAreas(): Area[] {
+  const [areas, setAreas] = useState<Area[]>([]);
+  useEffect(() => {
+    let on = true;
+    api.areas().then(
+      (a) => on && setAreas(a),
+      () => {}, // the choices stay empty; everything else on the page works
+    );
+    return () => {
+      on = false;
+    };
+  }, []);
+  return areas;
 }
 
 // Where the place is: a Google Maps link or the two numbers, pasted. Opens

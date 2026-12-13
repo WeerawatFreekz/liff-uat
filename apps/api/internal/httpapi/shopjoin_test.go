@@ -1,0 +1,70 @@
+package httpapi
+
+import "testing"
+
+func TestLinkProblem(t *testing.T) {
+	for name, ok := range map[string]bool{
+		"padaeng": true, "pa-daeng-2": true, "7eleven": true, "abcd": true, "abcdefghijklmnopqrstuvwxyz1234": true,
+		"": false, "pa": false, "abcdefghijklmnopqrstuvwxyz12345": false, "-padaeng": false, "padaeng-": false, "pa--daeng": false,
+		"ป้าแดง": false, "Padaeng": false, "pa daeng": false, "pa_daeng": false, "pa%daeng": false, "padaeng\n": false,
+	} {
+		if got := linkProblem(name, minShopLink) == ""; got != ok {
+			t.Errorf("linkProblem(%q): ok = %v", name, got)
+		}
+	}
+}
+
+func TestLinkSlug(t *testing.T) {
+	for in, want := range map[string]string{
+		"The Mall Bangkapi": "the-mall-bangkapi", "Swensen's": "swensens", "Café Amazon": "cafe-amazon",
+		"เดอะมอลล์": "", " Central  World! ": "central-world", "A very long name of a shopping centre": "a-very-long-name-of-a-shopping",
+	} {
+		if got := linkSlug(in); got != want {
+			t.Errorf("linkSlug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestShopDetailsClean(t *testing.T) {
+	lat, lng := 13.8, 100.6
+	street := func() shopDetails {
+		return shopDetails{ShopName: " ก๋วยเตี๋ยว  ป้าแดง ", Category: "food", Hours: "ทุกวัน 08:00–20:00", ContactName: "แดง",
+			LineOA: "PaDaeng", AreaID: "x", Lat: &lat, Lng: &lng, PlaceID: "old", Floor: "G"}
+	}
+	d := street()
+	if msg := d.clean(false); msg != "" {
+		t.Fatal(msg)
+	}
+	if d.ShopName != "ก๋วยเตี๋ยว ป้าแดง" || d.LineOA != "@padaeng" || d.PlaceID != "" || d.Floor != "" {
+		t.Errorf("not tidied: %+v", d)
+	}
+	mall := street()
+	mall.InPlace = true
+	if msg := mall.clean(false); msg != "" || mall.Lat != nil || mall.AreaID != "" || mall.PlaceID != "old" {
+		t.Errorf("in a mall: %q %+v", msg, mall)
+	}
+	for what, change := range map[string]func(*shopDetails){
+		"no name":          func(d *shopDetails) { d.ShopName = " " },
+		"markup":           func(d *shopDetails) { d.ShopName = "<b>ร้าน" },
+		"category":         func(d *shopDetails) { d.Category = "bank" },
+		"no pin":           func(d *shopDetails) { d.Lat, d.Lng = nil, nil },
+		"half a pin":       func(d *shopDetails) { d.Lng = nil },
+		"pin abroad":       func(d *shopDetails) { d.Lat, d.Lng = &lng, &lat },
+		"no area":          func(d *shopDetails) { d.AreaID = "" },
+		"area, province":   func(d *shopDetails) { d.AreaID, d.AreaOther = "", "บางใหม่" },
+		"line oa":          func(d *shopDetails) { d.LineOA = "https://lin.ee/x" },
+		"contact":          func(d *shopDetails) { d.ContactName = "123" },
+		"no place":         func(d *shopDetails) { d.InPlace, d.PlaceID = true, "" },
+		"photo, no upload": func(d *shopDetails) { d.PhotoURL = "https://elsewhere.example/a.jpg" },
+	} {
+		d := street()
+		change(&d)
+		if d.clean(false) == "" {
+			t.Errorf("%s: taken", what)
+		}
+	}
+	d = street()
+	if d.clean(true) == "" {
+		t.Error("no picture where pictures can be uploaded: taken")
+	}
+}

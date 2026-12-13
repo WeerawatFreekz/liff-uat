@@ -1,0 +1,349 @@
+package httpapi
+
+// A shop joining by itself: its owner signs in as a customer does (phone and
+// OTP), fills in the shop, and SLUXPOP approves it or says what to change
+// (shopapprove.go). Nothing of it is shown to customers before that.
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
+)
+
+// shopTermsVersion: the shops' agreement accepted when applying. Raise it when the text changes.
+const shopTermsVersion = "1"
+
+const (
+	shopSendsPerDay    = 10
+	shopPicturesPerDay = 20
+)
+
+// shopDetails is what the shop fills in.
+type shopDetails struct {
+	ShopName    string   `json:"shopName"`
+	LinkName    string   `json:"linkName"` // wished for; "" = later
+	Category    string   `json:"category"`
+	InPlace     bool     `json:"inPlace"`    // in a mall or market; false = on the street
+	PlaceID     string   `json:"placeId"`    // "" = not in the list: placeOther
+	PlaceOther  string   `json:"placeOther"` // a mall or market we do not have
+	Floor       string   `json:"floor"`
+	AreaID      string   `json:"areaId"` // on the street; "" = not in the list: areaOther
+	AreaOther   string   `json:"areaOther"`
+	Province    string   `json:"province"`
+	Lat         *float64 `json:"lat"`
+	Lng         *float64 `json:"lng"`
+	PhotoURL    string   `json:"photoUrl"`
+	Hours       string   `json:"hours"`
+	ContactName string   `json:"contactName"`
+	LineOA      string   `json:"lineOa"` // "@padaeng"; "" = none
+}
+
+// shopApplication is how the shop sees it.
+type shopApplication struct {
+	ID string `json:"id"`
+	shopDetails
+	Status      string    `json:"status"` // pending | changes | approved | rejected
+	Rev         int       `json:"rev"`
+	Note        string    `json:"note"` // from SLUXPOP: what to change, or why not
+	SubmittedAt time.Time `json:"submittedAt"`
+	PlaceName   string    `json:"placeName"` // of placeId
+	AreaName    string    `json:"areaName"`  // of areaId, or the place's
+}
+
+var (
+	lineOARe    = regexp.MustCompile(`^@[a-z0-9._-]{2,30}$`)
+	markupChars = "<>{}[]\\|^~`"
+)
+
+// inThailand: roughly; catches swapped numbers and a phone that does not know where it is.
+func inThailand(lat, lng float64) bool { return lat > 5.5 && lat < 20.6 && lng > 97.2 && lng < 105.8 }
+
+// clean tidies the details and says what is wrong with them. photos: pictures can be uploaded here.
+func (d *shopDetails) clean(photos bool) string {
+	for _, p := range []*string{&d.ShopName, &d.PlaceOther, &d.Floor, &d.AreaOther, &d.Hours, &d.ContactName} {
+		*p = oneLine(*p)
+		if strings.ContainsFunc(*p, unicode.IsControl) || strings.ContainsAny(*p, markupChars) {
+			return "มีตัวอักษรที่ใช้ไม่ได้"
+		}
+	}
+	d.LinkName = strings.ToLower(strings.TrimSpace(d.LinkName))
+	d.LineOA = strings.ToLower(strings.TrimSpace(d.LineOA))
+	if d.LineOA != "" && !strings.HasPrefix(d.LineOA, "@") {
+		d.LineOA = "@" + d.LineOA
+	}
+	long := func(s string, n int) bool { return utf8.RuneCountInString(s) > n }
+	switch {
+	case d.ShopName == "" || long(d.ShopName, 60):
+		return "กรุณาใส่ชื่อร้าน ไม่เกิน 60 ตัวอักษร"
+	case d.Category == "" || !campaignCategories[d.Category]:
+		return "กรุณาเลือกประเภทร้าน"
+	case long(d.PlaceOther, 80) || long(d.AreaOther, 80) || long(d.Floor, 40):
+		return "ข้อความเรื่องที่ตั้งร้านยาวเกินไป"
+	case d.Hours == "" || long(d.Hours, 100):
+		return "กรุณาใส่เวลาเปิดปิด ไม่เกิน 100 ตัวอักษร"
+	case d.LineOA != "" && !lineOARe.MatchString(d.LineOA):
+		return "LINE OA ต้องเป็น ID เช่น @padaeng"
+	case photos && d.PhotoURL == "":
+		return "กรุณาใส่รูปหน้าร้าน"
+	case !photos && d.PhotoURL != "":
+		return "ยังอัปโหลดรูปไม่ได้ในตอนนี้"
+	case d.Province != "" && !isProvince(d.Province):
+		return badProvince
+	case (d.Lat == nil) != (d.Lng == nil) || d.Lat != nil && !inThailand(*d.Lat, *d.Lng):
+		return "ตำแหน่งร้านต้องอยู่ในประเทศไทย"
+	}
+	if _, ok := cleanName(d.ContactName, 60, true); !ok {
+		return "กรุณาใส่ชื่อผู้ดูแลร้าน"
+	}
+	if d.InPlace {
+		d.AreaID, d.AreaOther, d.Lat, d.Lng = "", "", nil, nil
+		switch {
+		case d.PlaceID != "":
+			d.PlaceOther, d.Province = "", ""
+		case d.PlaceOther == "":
+			return "กรุณาเลือกห้างหรือตลาด"
+		case d.Province == "":
+			return "กรุณาเลือกจังหวัด"
+		}
+		return ""
+	}
+	d.PlaceID, d.PlaceOther, d.Floor = "", "", ""
+	switch {
+	case d.Lat == nil:
+		return "กรุณาใส่ตำแหน่งร้าน"
+	case d.AreaID != "":
+		d.AreaOther, d.Province = "", ""
+	case d.AreaOther == "":
+		return "กรุณาเลือกย่าน"
+	case d.Province == "":
+		return "กรุณาเลือกจังหวัด"
+	}
+	return ""
+}
+
+type shopPlace struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Province string `json:"province"`
+}
+
+// GET /v1/shop/options — what the form chooses from.
+func (s *Server) shopOptions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var out struct {
+		Areas  []shopPlace `json:"areas"`
+		Places []shopPlace `json:"places"` // malls and markets
+		Photo  bool        `json:"photo"`  // pictures can be uploaded
+	}
+	out.Photo = s.Images != nil
+	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province FROM areas ORDER BY province, name`)
+	if err == nil {
+		out.Areas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
+	}
+	if err == nil {
+		rows, err = s.DB.Query(ctx, `SELECT id::text, name, province FROM places WHERE kind IN ('mall', 'market') ORDER BY province, name`)
+	}
+	if err == nil {
+		out.Places, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
+	}
+	if err != nil {
+		s.internal(w, "shop options", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GET /v1/shop/link-name?name=&area= — may a new shop have this link name.
+func (s *Server) shopLinkName(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	ctx := r.Context()
+	if !s.allow(ctx, "rl:link:"+sess.UserID, 300, time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
+		return
+	}
+	name := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
+	c, err := checkLink(ctx, s.DB, name, "")
+	if err == nil && c.State == "taken" {
+		var area string
+		if id := r.URL.Query().Get("area"); uuidRe.MatchString(id) {
+			err = s.DB.QueryRow(ctx, `SELECT name FROM link_names WHERE area_id = $1`, id).Scan(&area)
+			if errors.Is(err, pgx.ErrNoRows) {
+				err = nil
+			}
+		}
+		if err == nil {
+			c.Suggest, err = suggestLink(ctx, s.DB, name, area)
+		}
+	}
+	if err != nil {
+		s.internal(w, "shop link name", err)
+		return
+	}
+	c.Warn = nil // for the approver only
+	writeJSON(w, http.StatusOK, c)
+}
+
+// POST /v1/shop/photo {"data": "<base64 of the picture>"} — the shopfront.
+func (s *Server) shopPhoto(w http.ResponseWriter, r *http.Request) {
+	if s.Images == nil {
+		writeErr(w, http.StatusServiceUnavailable, "uploads_off", "ยังอัปโหลดรูปไม่ได้ในตอนนี้")
+		return
+	}
+	sess, _ := sessionFrom(r)
+	ctx := r.Context()
+	if !s.allow(ctx, "rl:shoppic:"+sess.UserID, shopPicturesPerDay, 24*time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "อัปโหลดรูปบ่อยเกินไป ลองใหม่พรุ่งนี้")
+		return
+	}
+	var in struct {
+		Data string `json:"data"`
+	}
+	if !readJSONMax(w, r, &in, int64(base64.StdEncoding.EncodedLen(images.MaxBytes)+1024)) {
+		return
+	}
+	raw, err := base64.StdEncoding.DecodeString(in.Data)
+	if err != nil || len(raw) == 0 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "ข้อมูลไม่ถูกต้อง")
+		return
+	}
+	img, err := images.Process(raw)
+	switch {
+	case errors.Is(err, images.ErrTooLarge):
+		writeErr(w, http.StatusRequestEntityTooLarge, "too_large", "รูปใหญ่เกินไป")
+		return
+	case errors.Is(err, images.ErrNotImage):
+		writeErr(w, http.StatusBadRequest, "not_image", "รองรับเฉพาะไฟล์ JPG, PNG, GIF หรือ WebP")
+		return
+	case err != nil:
+		s.internal(w, "process shop picture", err)
+		return
+	}
+	if err := s.Images.Put(ctx, img); err != nil {
+		s.Log.Error("store shop picture", "err", err)
+		writeErr(w, http.StatusBadGateway, "store_failed", "อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": s.Images.URL(img.Key)})
+}
+
+// GET /v1/shop/applications — this person's, newest first.
+func (s *Server) myApplications(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	s.replyApplications(w, r.Context(), sess.UserID)
+}
+
+func (s *Server) replyApplications(w http.ResponseWriter, ctx context.Context, user string) {
+	list, err := s.loadApplications(ctx, s.DB, `WHERE a.user_id = $1 ORDER BY a.created_at DESC LIMIT 20`, user)
+	if err != nil {
+		s.internal(w, "my applications", err)
+		return
+	}
+	out := make([]shopApplication, len(list))
+	for i, a := range list {
+		out[i] = a.shopApplication
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /v1/shop/applications, PUT /v1/shop/applications/{id} — send a new
+// one, or send again the one SLUXPOP asked to change.
+func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	var in struct {
+		shopDetails
+		Terms bool `json:"terms"` // accepted the shops' agreement
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	bad := func(msg string) { writeErr(w, http.StatusBadRequest, "bad_request", msg) }
+	d := &in.shopDetails
+	if msg := d.clean(s.Images != nil); msg != "" {
+		bad(msg)
+		return
+	}
+	if d.PhotoURL != "" && !s.Images.Owns(d.PhotoURL) {
+		bad("กรุณาอัปโหลดรูปหน้าร้านใหม่")
+		return
+	}
+	if !in.Terms {
+		bad("กรุณายอมรับข้อตกลงร้านค้า")
+		return
+	}
+	if d.LinkName != "" {
+		c, err := checkLink(ctx, s.DB, d.LinkName, "")
+		if err != nil {
+			s.internal(w, "check link name", err)
+			return
+		}
+		if c.State != "free" {
+			bad("ชื่อลิงก์: " + c.Message)
+			return
+		}
+	}
+	if d.PlaceID != "" {
+		var ok bool
+		err := s.DB.QueryRow(ctx, `SELECT kind IN ('mall', 'market') FROM places WHERE id = $1`, d.PlaceID).Scan(&ok)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) && !isInvalidInput(err) {
+			s.internal(w, "check place", err)
+			return
+		}
+		if !ok {
+			bad("ไม่พบห้างหรือตลาดนี้ กรุณาเลือกใหม่")
+			return
+		}
+	}
+	if d.AreaID != "" && !uuidRe.MatchString(d.AreaID) {
+		bad("ไม่พบย่านนี้ กรุณาเลือกใหม่")
+		return
+	}
+	if !s.allow(ctx, "rl:shop:"+sess.UserID, shopSendsPerDay, 24*time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ส่งบ่อยเกินไป กรุณาลองใหม่พรุ่งนี้")
+		return
+	}
+	contact, err := s.Phone.Encrypt(d.ContactName)
+	if err != nil {
+		s.internal(w, "encrypt contact", err)
+		return
+	}
+	args := []any{sess.UserID, d.ShopName, d.LinkName, d.Category, d.InPlace, d.PlaceID, d.PlaceOther, d.Floor, d.AreaID, d.AreaOther,
+		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion}
+	var id string
+	if r.PathValue("id") == "" {
+		err = s.DB.QueryRow(ctx, `
+			INSERT INTO shop_applications (user_id, shop_name, link_name, category, in_place, place_id, place_other, floor, area_id, area_other,
+				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, $8, NULLIF($9, '')::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			RETURNING id::text`, args...).Scan(&id)
+	} else {
+		err = s.DB.QueryRow(ctx, `
+			UPDATE shop_applications SET shop_name = $2, link_name = $3, category = $4, in_place = $5, place_id = NULLIF($6, '')::uuid, place_other = $7,
+				floor = $8, area_id = NULLIF($9, '')::uuid, area_other = $10, province = $11, lat = $12, lng = $13, photo_url = $14, hours = $15,
+				line_oa = $16, contact_name_enc = $17, terms_version = $18, terms_at = now(),
+				status = 'pending', rev = rev + 1, submitted_at = now()
+			WHERE id = $19 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
+	}
+	switch {
+	case isUniqueViolation(err):
+		writeErr(w, http.StatusConflict, "exists", "มีร้านที่รอตรวจอยู่แล้ว")
+	case pgCode(err) == "23503":
+		bad("ไม่พบย่านหรือสถานที่นี้ กรุณาเลือกใหม่")
+	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
+		writeErr(w, http.StatusConflict, "not_open", "แก้ไขไม่ได้แล้ว กรุณาเปิดหน้านี้ใหม่")
+	case err != nil:
+		s.internal(w, "send application", err)
+	default:
+		s.replyApplications(w, ctx, sess.UserID)
+	}
+}

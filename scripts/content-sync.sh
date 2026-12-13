@@ -24,7 +24,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # In the order they are loaded (a table after those it points to).
-TABLES=(workspaces places branches campaigns campaign_branches coupon_codes
+TABLES=(workspaces areas places link_names branches campaigns campaign_branches coupon_codes
         home_banners home_banner_items home_shelves home_shelf_items
         series_info near_campaign near_hidden
         search_synonyms search_brands app_texts link_domains)
@@ -92,7 +92,7 @@ import_content() {
 		echo "BEGIN;"
 		echo "DELETE FROM workspaces;" # campaigns, branches, codes, claims, members go with them
 		local t
-		for t in places home_banners home_shelves series_info near_campaign near_hidden search_synonyms search_brands app_texts link_domains; do
+		for t in link_names places areas home_banners home_shelves series_info near_campaign near_hidden search_synonyms search_brands app_texts link_domains; do
 			echo "DELETE FROM $t;"
 		done
 		for t in "${TABLES[@]}"; do

@@ -495,6 +495,84 @@ export interface Place {
   lng: number | null;
   i18n: I18n;
   radius: number; // metres around it that count as being there
+  kind: PlaceKind;
+  areaId: string; // '' = in no area yet
+  linkName: string; // kept from shops; '' = none yet. Saving '' leaves it as it is
+}
+export type PlaceKind = 'mall' | 'market' | 'store' | 'other';
+export const placeKinds: [PlaceKind, string][] = [
+  ['mall', 'ห้าง'],
+  ['market', 'ตลาด'],
+  ['store', 'ร้านเดี่ยวนอกห้าง'],
+  ['other', 'ถนน ตึก หรืออื่นๆ'],
+];
+
+// Shops joining (JoinDesk.tsx).
+export interface Area {
+  id: string;
+  name: string;
+  province: string;
+  linkName: string;
+  places: number;
+}
+export interface Application {
+  id: string;
+  status: 'pending' | 'changes' | 'approved' | 'rejected';
+  rev: number; // times it was sent; approving names the one that was read
+  note: string;
+  submittedAt: string;
+  shopName: string;
+  linkName: string;
+  category: string;
+  inPlace: boolean; // in a mall or market
+  placeId: string;
+  placeOther: string; // one not in our list
+  placeName: string;
+  floor: string;
+  areaId: string;
+  areaOther: string;
+  areaName: string;
+  province: string;
+  lat: number | null;
+  lng: number | null;
+  photoUrl: string;
+  hours: string;
+  contactName: string;
+  lineOa: string;
+  customerId: string;
+  phone: string; // masked
+  shopId: string; // once approved
+  reviewedBy: string;
+  reviewedAt: string | null;
+}
+export interface LinkCheck {
+  state: 'free' | 'bad' | 'special' | 'brand' | 'taken' | '';
+  message: string;
+  warn?: string[]; // malls' and brands' names inside it
+}
+export interface ApplicationChecks {
+  link: LinkCheck;
+  ownerShops: number;
+  similar: { name: string; place: string; metres: number | null }[];
+}
+export type SpecialKind = 'area' | 'place' | 'brand' | 'system' | 'rude';
+export const linkKinds: [SpecialKind | 'shop', string][] = [
+  ['shop', 'ร้าน'],
+  ['area', 'ย่าน'],
+  ['place', 'ห้างหรือตลาด'],
+  ['brand', 'แบรนด์'],
+  ['system', 'คำของระบบ'],
+  ['rude', 'คำไม่เหมาะสม'],
+];
+export interface LinkName {
+  name: string;
+  kind: SpecialKind | 'shop';
+  current: boolean; // false: a shop's earlier name
+  note: string;
+  owner: string; // the shop, area or place; '' = only reserved
+  shopId: string;
+  addedBy: string;
+  at: string;
 }
 export interface Branch {
   id: string;
@@ -625,6 +703,26 @@ export const api = {
   branches: () => call<BranchesData>('GET', '/branches'),
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
+  applications: () => call<Application[]>('GET', '/shops/applications'),
+  applicationsWaiting: () => call<{ waiting: number }>('GET', '/shops/applications/waiting'),
+  applicationChecks: (id: string) => call<ApplicationChecks>('GET', `/shops/applications/${id}/checks`),
+  replyApplication: (id: string, body: { rev: number; status: 'changes' | 'rejected'; note: string }) =>
+    call<{ ok: boolean }>('POST', `/shops/applications/${id}/reply`, body),
+  approveApplication: (
+    id: string,
+    body: { rev: number; areaId: string; placeId: string; branchName: string; linkName: string; brandProven: boolean },
+  ) => call<{ shopId: string }>('POST', `/shops/applications/${id}/approve`, body),
+  areas: () => call<Area[]>('GET', '/areas'),
+  saveArea: (id: string | null, body: Pick<Area, 'name' | 'province' | 'linkName'>) =>
+    call<Area>(id ? 'PATCH' : 'POST', id ? `/areas/${id}` : '/areas', body),
+  deleteArea: (id: string) => call<{ ok: boolean }>('DELETE', `/areas/${id}`),
+  linkNames: () => call<LinkName[]>('GET', '/link-names'),
+  addLinkName: (body: { name: string; kind: SpecialKind; note: string }) => call<LinkName>('POST', '/link-names', body),
+  deleteLinkName: (name: string) => call<{ ok: boolean }>('DELETE', `/link-names/${encodeURIComponent(name)}`),
+  checkLinkName: (name: string, shop: string) =>
+    call<LinkCheck>('GET', `/link-names/check?name=${encodeURIComponent(name)}&shop=${encodeURIComponent(shop)}`),
+  setShopLink: (ws: string, name: string, brandProven: boolean) =>
+    call<{ ok: boolean }>('PUT', `/workspaces/${ws}/link-name`, { name, brandProven }),
   deletePlace: (id: string) => call<{ ok: boolean }>('DELETE', `/places/${id}`),
   saveBranch: (ws: string, id: string | null, body: Pick<Branch, 'name' | 'placeId' | 'redeemCode' | 'i18n'>) =>
     call<Branch>(id ? 'PATCH' : 'POST', `/workspaces/${ws}/branches${id ? `/${id}` : ''}`, body),
@@ -730,6 +828,8 @@ function appLink(query: string): string {
   // Local / no LIFF ID: open the LIFF site directly (admin.x -> liff.x).
   return `${location.origin.replace('//admin', '//liff').replace(':5174', ':5173')}/?${query}`;
 }
+/** The form a shop fills in to join. */
+export const shopJoinLink = () => appLink('shop=1');
 export const campaignLink = (id: string) => appLink(`c=${id}`);
 /** Straight to a campaign's page, or to "near me": for a rich menu or a message. */
 export const seriesLink = (name: string) => appLink(name === NEAR ? 'near=1' : `s=${encodeURIComponent(name)}`);

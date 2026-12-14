@@ -15,6 +15,8 @@ COPY apps/${APP}/ ./
 COPY apps/api/internal/apptexts/texts.json /src/apps/api/internal/apptexts/
 # The console draws the customers' app's icons (Homepage buttons).
 COPY apps/liff/src/icons.json /src/apps/liff/src/
+# ... and shows its share picture (SEO).
+COPY apps/liff/public/og.png /src/apps/liff/public/
 RUN npm run build
 
 # Unprivileged nginx: runs as non-root on port 8080.

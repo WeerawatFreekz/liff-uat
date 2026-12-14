@@ -34,6 +34,7 @@ type Server struct {
 
 	OTPFixedCode string
 	Turnstile    *Turnstile // bot check; nil or no secret = off
+	WebURL       string     // the customers' app on the web: https://app.sluxpop.com
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
 	AdminIssuer  string           // name shown in the authenticator app
@@ -71,6 +72,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/me/picture", s.requireUser(s.savePicture))
 	mux.HandleFunc("DELETE /v1/me/picture", s.requireUser(s.removePicture))
 	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.setProvince))
+	mux.HandleFunc("GET /v1/seo/head", s.seoHeadHTML)
 	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
 	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
 	mux.HandleFunc("POST /v1/human", s.optionalUser(s.human))
@@ -184,6 +186,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/link-names", s.requireAdmin(s.adminAddLinkName))
 	mux.HandleFunc("GET /v1/admin/link-names/check", s.requireAdmin(s.adminCheckLinkName))
 	mux.HandleFunc("DELETE /v1/admin/link-names/{name}", s.requireAdmin(s.adminDeleteLinkName))
+	mux.HandleFunc("GET /v1/admin/seo", s.requireAdmin(s.adminSEO))
+	mux.HandleFunc("PUT /v1/admin/seo", s.requireAdmin(s.adminSaveSEO))
 	mux.HandleFunc("GET /v1/admin/areas", s.requireAdmin(s.adminAreas))
 	mux.HandleFunc("POST /v1/admin/areas", s.requireAdmin(s.adminSaveArea))
 	mux.HandleFunc("PATCH /v1/admin/areas/{id}", s.requireAdmin(s.adminSaveArea))

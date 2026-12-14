@@ -20,7 +20,7 @@ export default defineConfig({
   server: {
     port: 5174,
     // The customers' app's icons are drawn here too (../liff/src/icons.json).
-    fs: { allow: ['.', '../liff/src/icons.json'] },
+    fs: { allow: ['.', '../liff/src/icons.json', '../liff/public/og.png'] },
     proxy: {
       '/v1': {
         target: apiTarget,

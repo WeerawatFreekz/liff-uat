@@ -180,7 +180,7 @@ func run(log *slog.Logger) error {
 		log.Warn("TEST MODE: dev login and/or fixed OTP enabled; never use in production")
 	}
 	api := &httpapi.Server{
-		DB: db, Redis: rdb, Log: log,
+		DB: db, Redis: rdb, Log: log, WebURL: cfg.WebURL,
 		Line: &auth.LineVerifier{
 			ChannelIDs: cfg.LineChannelIDs,
 			DevBypass:  cfg.AuthDevBypass,

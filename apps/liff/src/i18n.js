@@ -46,7 +46,8 @@ export const locale = () => LOCALES[current];
 // showLang: the page itself says which language it is in (screen readers, fonts).
 export function showLang() {
   document.documentElement.lang = current === 'zh' ? 'zh-Hans' : current;
-  document.title = t('รับสิทธิ์');
+  // On the web the title is the one set in Admin, "SEO และการแชร์".
+  if (import.meta.env?.VITE_WEB !== '1') document.title = t('รับสิทธิ์');
 }
 
 // What admins changed since this version was built (Admin, ข้อความในแอป). Never in

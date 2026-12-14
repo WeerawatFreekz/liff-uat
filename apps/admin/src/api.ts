@@ -395,6 +395,18 @@ export interface CustomerDetail extends Customer {
 export type CareAction = 'phone-reset' | 'block' | 'unblock' | 'delete';
 
 /** How long a customer's sign-in lasts, and the consent links (owners). */
+export interface SeoSettings {
+  title: string;
+  description: string;
+  imageUrl: string; // '' = the app's own picture
+  indexed: boolean; // search engines may list the site
+  googleVerification: string;
+}
+export interface SeoView extends SeoSettings {
+  siteUrl: string;
+  updatedBy: string;
+  updatedAt: string;
+}
 export interface LoginSettings {
   webIdleMinutes: number;
   webMaxDays: number;
@@ -771,6 +783,8 @@ export const api = {
   customerPhone: (id: string) => call<{ phone: string }>('GET', `/customers/${id}/phone`),
   customerOTPUnlock: (id: string) => call<CustomerDetail>('POST', `/customers/${id}/otp-unlock`, {}),
   customerLogout: (id: string) => call<CustomerDetail>('POST', `/customers/${id}/logout`, {}),
+  seo: () => call<SeoView>('GET', '/seo'),
+  saveSeo: (s: SeoSettings) => call<SeoView>('PUT', '/seo', s),
   loginSettings: () => call<LoginSettingsView>('GET', '/login'),
   saveLoginSettings: (s: LoginSettings) => call<LoginSettingsView>('PUT', '/login', s),
   customerAction: (id: string, action: CareAction, code: string, reason: string) =>

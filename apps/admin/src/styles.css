@@ -522,3 +522,14 @@ p.ok { color: var(--ok); }
 .desk-checks .pill { flex: none; }
 .desk-no { margin-left: auto; }
 @media (max-width: 900px) { .desk, .desk-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* SEO (Seo.tsx): how it looks on Google, and shared */
+.seo-previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
+.seo-previews p { margin: 0; overflow-wrap: anywhere; }
+.seo-google { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; color: #4d5156; }
+.seo-google strong { color: #1a0dab; font-weight: 500; font-size: 1.1rem; line-height: 1.4; }
+.seo-google p, .seo-share p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.seo-share { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seo-share img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--bg); }
+.seo-share div { display: grid; gap: 4px; padding: 12px 14px; }
+.seo-share .small { color: var(--muted); }

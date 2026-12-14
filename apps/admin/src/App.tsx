@@ -25,6 +25,7 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { JoinDesk } from './JoinDesk';
+import { Seo } from './Seo';
 import { Screens } from './Screens';
 import { AppTexts } from './AppTexts';
 import { System } from './System';
@@ -267,6 +268,7 @@ export function App() {
         {view.name === 'screens' && <Screens {...page} />}
         {view.name === 'home' && <HomeAdmin {...page} />}
         {view.name === 'texts' && <AppTexts {...page} />}
+        {view.name === 'seo' && <Seo {...page} />}
         {view.name === 'customers' && <Customers owner={me.role === 'owner'} {...page} />}
         {view.name === 'reports' && <Reports {...page} />}
         {view.name === 'login' && me.role === 'owner' && <LoginSettings {...page} />}

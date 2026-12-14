@@ -642,6 +642,28 @@ paths:
       security:
         - userBearer: []
         - userCookie: []
+  "/v1/seo/head":
+    get:
+      tags:
+        - "ลูกค้า: คูปอง หน้าแรก ค้นหา สิทธิ์ของฉัน"
+      summary: "ส่วน head ของเว็บลูกค้า (title, description, รูปแชร์) เป็น HTML ให้ nginx ใส่ลงหน้าเว็บ"
+      operationId: "seoHeadHTML"
+      description: "a piece of HTML, not JSON.\n\n**Access:** public."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "text/html; charset=utf-8":
+              schema:
+                type: "string"
+                format: "binary"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security: []
   "/v1/provinces":
     get:
       tags:
@@ -7037,6 +7059,87 @@ paths:
       security:
         - adminCookie: []
         - adminToken: []
+  "/v1/admin/seo":
+    get:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "ค่า SEO และการแชร์ของเว็บลูกค้า"
+      operationId: "adminSEO"
+      description: "**Access:** Admin (or the ADMIN_TOKEN script token)."
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/seoView"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
+    put:
+      tags:
+        - "Admin: ร้าน คูปอง แคมเปญ สาขา"
+      summary: "บันทึก SEO: title, description, รูปแชร์, ให้ Google แสดงไหม"
+      operationId: "adminSaveSEO"
+      description: "**Access:** Admin (or the ADMIN_TOKEN script token)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/seoSettings"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/seoView"
+        "400":
+          description: "Bad Request. error: bad_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: "Unauthorized. error: session_idle, unauthorized"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: "Forbidden. error: forbidden"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "500":
+          description: "Internal Server Error. error: internal"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - adminCookie: []
+        - adminToken: []
   "/v1/admin/areas":
     get:
       tags:
@@ -10412,6 +10515,46 @@ components:
         at:
           type: "string"
           format: "date-time"
+    seoView:
+      type: "object"
+      properties:
+        title:
+          type: "string"
+        description:
+          type: "string"
+        imageUrl:
+          type: "string"
+          description: "\"\" = the app's own picture"
+        indexed:
+          type: "boolean"
+          description: "search engines may list the site"
+        googleVerification:
+          type: "string"
+          description: "the code in Search Console's HTML tag"
+        siteUrl:
+          type: "string"
+          description: "https://app.sluxpop.com"
+        updatedBy:
+          type: "string"
+        updatedAt:
+          type: "string"
+          format: "date-time"
+    seoSettings:
+      type: "object"
+      properties:
+        title:
+          type: "string"
+        description:
+          type: "string"
+        imageUrl:
+          type: "string"
+          description: "\"\" = the app's own picture"
+        indexed:
+          type: "boolean"
+          description: "search engines may list the site"
+        googleVerification:
+          type: "string"
+          description: "the code in Search Console's HTML tag"
     areaRow:
       type: "object"
       properties:

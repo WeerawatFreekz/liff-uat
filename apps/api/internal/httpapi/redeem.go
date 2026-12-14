@@ -18,10 +18,25 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 )
 
-// expiresSQL: a coupon is usable for redeem_days after it was won, or until
-// the campaign closes when the campaign sets no limit.
-const expiresSQL = `CASE WHEN c.redeem_days IS NULL THEN c.closes_at
-	ELSE cl.created_at + make_interval(days => c.redeem_days) END`
+// expiresSQL: the deadline set when it was claimed, or the campaign's closing
+// time when the campaign set no limit.
+const expiresSQL = `COALESCE(cl.expires_at, c.closes_at)`
+
+// limitedSQL: it has a deadline of its own, so past it "time ran out" is what
+// happened. usableSQL: an UPDATE of claims that uses one must not take a
+// coupon out of time, whose seat may be someone else's by now.
+const (
+	limitedSQL = `cl.expires_at IS NOT NULL`
+	usableSQL  = `redeemed_at IS NULL AND released_at IS NULL AND (expires_at IS NULL OR expires_at > now())`
+)
+
+func writeExpired(w http.ResponseWriter, m myClaim) {
+	msg := "สิทธิ์นี้หมดอายุแล้ว"
+	if m.TimedOut {
+		msg = "หมดเวลาใช้สิทธิ์นี้แล้ว"
+	}
+	writeErr(w, http.StatusConflict, "expired", msg)
+}
 
 func couponState(redeemedAt *time.Time, expiresAt, now time.Time) string {
 	switch {
@@ -49,6 +64,10 @@ type myClaim struct {
 	ExpiresAt   time.Time  `json:"expiresAt"`
 	RedeemedAt  *time.Time `json:"redeemedAt"`
 	State       string     `json:"state"` // ready | used | expired
+	// expired because it was not used in time after claiming. The code is left
+	// out then: it may be another person's.
+	TimedOut bool `json:"timedOut,omitempty"`
+	Limited  bool `json:"limited,omitempty"` // has a deadline of its own
 	// Where it can be used: the branch chosen, else the coupon's branches, else
 	// its provinces; empty = everywhere.
 	Places []string `json:"places"`
@@ -64,7 +83,7 @@ type myClaim struct {
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, ` + couponI18n + `, w.name, w.i18n, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at,
+	SELECT c.id::text, c.title, c.image_url, ` + couponI18n + `, w.name, w.i18n, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at, ` + limitedSQL + `,
 	       (SELECT COALESCE(json_agg(json_build_object('name', b.name, 'i18n', b.i18n) ORDER BY b.name), '[]') FROM branches b
 	        WHERE b.id = cl.branch_id OR cl.branch_id IS NULL
 	          AND b.id IN (SELECT cb.branch_id FROM campaign_branches cb WHERE cb.campaign_id = c.id)),
@@ -82,7 +101,7 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	var branches []campaignBranch
 	*m = myClaim{}
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Limited, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode); err != nil {
 		return err
 	}
 	if title := tr.title(lang, m.Title); title != m.Title {
@@ -99,6 +118,9 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 		}
 	}
 	m.State = couponState(m.RedeemedAt, m.ExpiresAt, now)
+	if m.TimedOut = m.Limited && m.State == "expired"; m.TimedOut {
+		m.Code = ""
+	}
 	return nil
 }
 
@@ -214,7 +236,7 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m) // already stamped: show the stamp again
 		return
 	case "expired":
-		writeErr(w, http.StatusConflict, "expired", "สิทธิ์นี้หมดอายุแล้ว")
+		writeExpired(w, m)
 		return
 	}
 	rows, err := s.DB.Query(ctx, `
@@ -248,7 +270,7 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE claims SET redeemed_at = now(), `+usedAtSQL("NULLIF($3, '')::uuid")+`
-			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID, branch)
+			WHERE id = $1 AND workspace_id = $2 AND `+usableSQL, claimID, wsID, branch)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // 0 rows: a second tap at the same moment already stamped it
 		}
@@ -266,6 +288,10 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.internal(w, "reload coupon", err)
+		return
+	}
+	if m.State != "used" { // its time ran out between the check and the stamp
+		writeExpired(w, m)
 		return
 	}
 	ms := []myClaim{m}
@@ -372,7 +398,7 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 	set := "NULL, used_branch_id = NULL, used_province = ''"
 	cond := "redeemed_at IS NOT NULL"
 	if *in.Used {
-		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "redeemed_at IS NULL"
+		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "redeemed_at IS NULL AND released_at IS NULL"
 	}
 
 	var c adminClaim
@@ -398,6 +424,10 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.internal(w, "set redeemed", err)
+		return
+	}
+	if *in.Used && !changed && c.RedeemedAt == nil {
+		writeErr(w, http.StatusConflict, "released", "หมดเวลาใช้แล้ว และสิทธิ์ถูกคืนเข้าคูปองไปแล้ว ทำเครื่องหมายว่าใช้ไม่ได้")
 		return
 	}
 	if changed {

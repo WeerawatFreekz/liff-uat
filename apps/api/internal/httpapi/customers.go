@@ -174,7 +174,8 @@ type customerClaim struct {
 	ClaimedAt   time.Time  `json:"claimedAt"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
 	RedeemedAt  *time.Time `json:"redeemedAt"`
-	UsedAt      string     `json:"usedAt"` // branch name, if used at one
+	TimedOut    bool       `json:"timedOut"` // expired: not used in time after claiming
+	UsedAt      string     `json:"usedAt"`   // branch name, if used at one
 }
 
 type otpState struct {
@@ -231,7 +232,7 @@ func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, e
 	err = platform.WithUser(ctx, s.DB, id, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT cl.id::text, cl.workspace_id::text, c.id::text, c.title, w.name, cl.status, COALESCE(cl.code, ''), c.use_mode,
-			       cl.created_at, `+expiresSQL+`, cl.redeemed_at, COALESCE(b.name, '')
+			       cl.created_at, `+expiresSQL+`, cl.redeemed_at, `+limitedSQL+`, COALESCE(b.name, '')
 			FROM claims cl
 			JOIN campaigns c ON c.id = cl.campaign_id
 			JOIN workspaces w ON w.id = cl.workspace_id
@@ -244,10 +245,11 @@ func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, e
 		d.Claims, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (customerClaim, error) {
 			var c customerClaim
 			err := row.Scan(&c.ClaimID, &c.WorkspaceID, &c.CampaignID, &c.Title, &c.ShopName, &c.Status, &c.Code, &c.UseMode,
-				&c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.UsedAt)
+				&c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.TimedOut, &c.UsedAt)
 			if c.Status == "granted" {
 				c.State = couponState(c.RedeemedAt, c.ExpiresAt, now)
 			}
+			c.TimedOut = c.TimedOut && c.State == "expired"
 			return c, err
 		})
 		return err

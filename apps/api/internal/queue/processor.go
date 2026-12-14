@@ -171,7 +171,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			userIDs = append(userIDs, r.userID)
 		}
 		rows, err := tx.Query(ctx,
-			`SELECT user_id::text, status FROM claims WHERE campaign_id = $1 AND user_id = ANY($2::uuid[])`,
+			`SELECT user_id::text, `+StatusSQL+` FROM claims WHERE campaign_id = $1 AND user_id = ANY($2::uuid[])`,
 			cid, userIDs)
 		if err != nil {
 			return err
@@ -207,8 +207,8 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			}
 			results[r.userID] = st
 			batch.Queue(
-				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id)
-				 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
+				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id, expires_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, CASE WHEN $5 = 'granted' THEN `+claimExpiresSQL+` END) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
 				cid, workspaceID, r.userID, r.queueNo, st, r.source, r.branch)
 		}
 		if len(winners) > 0 {

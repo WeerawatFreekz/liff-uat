@@ -205,7 +205,7 @@ func (s *Server) selfUseClaim(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m)
 		return
 	case m.State == "expired":
-		writeErr(w, http.StatusConflict, "expired", "สิทธิ์นี้หมดอายุแล้ว")
+		writeExpired(w, m)
 		return
 	case m.UseMode == "qr":
 		writeErr(w, http.StatusConflict, "staff_confirm", "คูปองนี้ใช้ที่ร้าน ให้พนักงานเป็นคนกดยืนยัน")
@@ -213,7 +213,7 @@ func (s *Server) selfUseClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE claims SET redeemed_at = now(), `+usedAtSQL("NULL::uuid")+`
-			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NULL`, claimID, wsID)
+			WHERE id = $1 AND workspace_id = $2 AND `+usableSQL, claimID, wsID)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
@@ -230,6 +230,10 @@ func (s *Server) selfUseClaim(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.internal(w, "reload coupon", err)
+		return
+	}
+	if m.State != "used" { // its time ran out between the check and the stamp
+		writeExpired(w, m)
 		return
 	}
 	ms := []myClaim{m}

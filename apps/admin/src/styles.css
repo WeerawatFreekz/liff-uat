@@ -134,6 +134,9 @@ details summary { cursor: pointer; }
 
 .pill.coupon-ready { background: var(--ok-soft); color: var(--ok); }
 .pill.coupon-used { background: var(--danger-soft); color: var(--danger); }
+.use-within { display: flex; gap: 8px; }
+.use-within input { flex: 1; min-width: 0; }
+.use-within select { width: auto; }
 .pill.coupon-expired { background: var(--line); color: var(--muted); }
 tr.history td { background: var(--bg); }
 

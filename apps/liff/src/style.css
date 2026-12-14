@@ -200,6 +200,13 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
   animation: stamp-in 0.35s ease-out, stamp-glow 2.4s ease-in-out 0.35s infinite;
 }
 .stamp span { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.04em; }
+.stamp.late { border-color: var(--muted); color: var(--muted); animation: stamp-in 0.35s ease-out; }
+.stamp.late span { font-size: 1.7rem; text-align: center; line-height: 1.2; }
+.use-within { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.use-within svg { width: 18px; height: 18px; flex: none; }
+.card > .use-within:not(:has(.use-left)) { justify-content: flex-start; font-weight: 700; }
+.use-left { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.use-left.soon { color: var(--danger); }
 @keyframes stamp-in { from { transform: rotate(-12deg) scale(1.8); opacity: 0; } }
 @keyframes stamp-glow { 50% { box-shadow: 0 0 0 10px var(--danger-soft); } }
 .clock { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }

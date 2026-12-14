@@ -68,6 +68,8 @@ func run(log *slog.Logger) error {
 	}
 	// Old search statistics are deleted once a day.
 	go (&search.RetentionJob{DB: db, Log: log}).Run(ctx)
+	// Coupons not used in time: the seats go back.
+	go (&queue.Releaser{Q: &queue.Queue{R: rdb}, DB: db, Log: log}).Run(ctx)
 	(&queue.Processor{Q: &queue.Queue{R: rdb}, DB: db, Log: log, Owner: owner}).Run(ctx)
 	log.Info("worker shutting down")
 	return nil

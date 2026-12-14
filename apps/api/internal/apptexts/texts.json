@@ -170,7 +170,20 @@
       {"th": "เลือกสาขาที่จะใช้คูปอง", "en": "Choose the branch where you will use it", "zh": "选择使用优惠券的分店"},
       {"th": "คูปองใช้ได้เฉพาะสาขาที่เลือก เปลี่ยนสาขาภายหลังไม่ได้", "en": "The coupon works only at the branch you choose. It can’t be changed later.", "zh": "优惠券仅限所选分店使用，之后不可更改。"},
       {"th": "ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์", "en": "First come, first served. One per LINE account.", "zh": "按点击时间先后领取，每个 LINE 账号限领 1 张。"},
-      {"th": "กำลังรับสิทธิ์…", "en": "Getting your coupon…", "zh": "正在领取…"}
+      {"th": "กำลังรับสิทธิ์…", "en": "Getting your coupon…", "zh": "正在领取…"},
+      {"th": "{n} นาที", "en": "{n} [minute|minutes]", "zh": "{n} 分钟"},
+      {"th": "{n} ชั่วโมง", "en": "{n} [hour|hours]", "zh": "{n} 小时"},
+      {"th": "{n} วัน", "en": "{n} [day|days]", "zh": "{n} 天"},
+      {"th": "กดรับแล้วต้องใช้ภายใน {time}", "en": "Use within {time} of claiming", "zh": "领取后须在 {time}内使用", "note": "ในหน้าคูปอง เช่น \"ภายใน 2 ชั่วโมง\""},
+      {"th": "ต้องใช้ภายใน {time}", "en": "Use it within {time}", "zh": "须在 {time}内使用", "note": "หัวข้อข้อความเตือนก่อนกดรับ"},
+      {"th": "ต้องใช้ก่อน {date}", "en": "Use it before {date}", "zh": "须在 {date} 前使用"},
+      {"th": "ถ้ากดรับตอนนี้ ต้องใช้คูปองก่อน {date}", "en": "If you claim it now, use it before {date}.", "zh": "现在领取，须在 {date} 前使用。"},
+      {"th": "ใช้ไม่ทันเวลา สิทธิ์จะหมดทันที และรับคูปองนี้ซ้ำไม่ได้", "en": "If you don’t use it in time, you lose it and can’t claim this coupon again.", "zh": "逾时未使用，优惠券将立即失效，且不能再次领取。"},
+      {"th": "ตกลง รับสิทธิ์", "en": "OK, get coupon", "zh": "好的，领取"},
+      {"th": "ยังไม่รับ", "en": "Not now", "zh": "暂不领取"},
+      {"th": "ต้องใช้ภายใน {time} หลังกดรับ", "en": "Use it within {time} of claiming", "zh": "须在领取后 {time}内使用"},
+      {"th": "หมดเวลาใช้สิทธิ์", "en": "Time ran out", "zh": "已超过使用时间"},
+      {"th": "คุณเคยรับคูปองนี้แล้วแต่ไม่ได้ใช้ในเวลาที่กำหนด จึงรับซ้ำไม่ได้", "en": "You claimed this coupon but didn’t use it in time, so you can’t claim it again.", "zh": "您领取过此优惠券但未在规定时间内使用，因此不能再次领取。"}
     ]
   },
   {
@@ -189,6 +202,11 @@
       {"th": "พร้อมใช้", "en": "Ready to use", "zh": "可使用"},
       {"th": "ใช้แล้ว", "en": "Used", "zh": "已使用", "note": "คูปองที่ใช้ที่ร้านไปแล้ว"},
       {"th": "หมดอายุ", "en": "Expired", "zh": "已过期"},
+      {"th": "หมดเวลา", "en": "Time’s up", "zh": "已超时", "note": "ตราประทับและป้าย: รับแล้วแต่ไม่ได้ใช้ในเวลาที่กำหนด"},
+      {"th": "หมดเวลาเมื่อ {date}", "en": "Time ran out {date}", "zh": "超时时间 {date}"},
+      {"th": "ไม่ได้ใช้คูปองในเวลาที่กำหนด สิทธิ์นี้ใช้ไม่ได้แล้ว", "en": "This coupon wasn’t used in time and can no longer be used.", "zh": "未在规定时间内使用，此优惠券已失效。"},
+      {"th": "เหลือเวลาใช้", "en": "Time left to use", "zh": "剩余使用时间"},
+      {"th": "เหลือ {time}", "en": "{time} left", "zh": "剩余 {time}", "note": "บนการ์ดกระเป๋า ต้องสั้น"},
       {"th": "ใช้เมื่อ {date}", "en": "Used {date}", "zh": "使用时间 {date}"},
       {"th": "หมดอายุ {date}", "en": "Expired {date}", "zh": "过期时间 {date}"},
       {"th": "ใช้ได้ถึง {date}", "en": "Valid until {date}", "zh": "有效期至 {date}"},

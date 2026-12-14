@@ -70,7 +70,8 @@
           "capacity": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "จำนวนสิทธิ์ทั้งหมด (code.mode random ไม่เกิน 100000) ไม่ต้องใส่เมื่อทุกสาขามี quota หรือใช้ code.codes" },
           "opensAt": { "type": "string", "description": "ต้องมีก่อนนำเข้า เวลาไทย ปี ค.ศ. เช่น 2027-01-01T10:00 ถ้าใส่แค่วันที่ = 00:00" },
           "closesAt": { "type": "string", "description": "ต้องมีก่อนนำเข้า เวลาไทย ปี ค.ศ. ถ้าใส่แค่วันที่ = 23:59 ของวันนั้น" },
-          "redeemDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "ใช้คูปองได้กี่วันหลังได้สิทธิ์ 0 = ใช้ได้ถึง closesAt" },
+          "useMinutes": { "type": "integer", "minimum": 0, "maximum": 5256000, "description": "กดรับแล้วต้องใช้ภายในกี่นาที (1 ชั่วโมง = 60, 1 วัน = 1440) ใช้ไม่ทันสิทธิ์กลับเข้าคูปอง 0 = ใช้ได้ถึง closesAt" },
+          "redeemDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "แบบเดิมที่เป็นจำนวนวัน ใช้ useMinutes แทน" },
           "claimMode": { "enum": ["queue", "instant"], "description": "queue (ค่าเริ่มต้น) = เข้าคิว เหมาะกับคนกดพร้อมกันมาก, instant = ได้ทันที" },
           "showOnHome": { "type": "boolean", "description": "ค่าเริ่มต้น true, false = แจกผ่านลิงก์อย่างเดียว" },
           "code": {

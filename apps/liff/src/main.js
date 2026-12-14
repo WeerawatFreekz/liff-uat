@@ -175,6 +175,10 @@ const fmtDate = (s) =>
 const fmtNum = (n) => Number(n).toLocaleString(locale());
 const serverNow = () => Date.now() + state.clockOffset;
 
+// How long a coupon can be used after claiming, in the unit it was set in.
+const fmtWithin = (min) =>
+  min % 1440 === 0 ? t('{n} วัน', { n: fmtNum(min / 1440) }) : min % 60 === 0 ? t('{n} ชั่วโมง', { n: fmtNum(min / 60) }) : t('{n} นาที', { n: fmtNum(min) });
+
 function fmtCountdown(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(s / 86400);
@@ -433,6 +437,35 @@ function sheet(build) {
   document.addEventListener('keydown', onKey);
   app.append(bg);
   return close;
+}
+
+// A coupon to be used within a time after claiming says so before it is
+// claimed, as not using it in time loses it. go: claims it. c: a coupon of the
+// campaign page or a card.
+function agreeTime(c, go) {
+  if (!c.useMinutes) return go();
+  const now = Date.now() + (state.clockOffset || 0);
+  const closes = Date.parse(c.closesAt);
+  const full = now + c.useMinutes * 60e3 <= closes; // else the closing time comes first
+  const date = fmtDate(full ? now + c.useMinutes * 60e3 : closes);
+  sheet((close) => [
+    h('h2', null, full ? t('ต้องใช้ภายใน {time}', { time: fmtWithin(c.useMinutes) }) : t('ต้องใช้ก่อน {date}', { date })),
+    full ? h('p', null, t('ถ้ากดรับตอนนี้ ต้องใช้คูปองก่อน {date}', { date })) : null,
+    h('p', { class: 'notice' }, t('ใช้ไม่ทันเวลา สิทธิ์จะหมดทันที และรับคูปองนี้ซ้ำไม่ได้')),
+    h(
+      'button',
+      {
+        class: 'btn',
+        type: 'button',
+        onclick: () => {
+          close();
+          go();
+        },
+      },
+      t('ตกลง รับสิทธิ์'),
+    ),
+    h('button', { class: 'btn secondary', type: 'button', onclick: close }, t('ยังไม่รับ')),
+  ].filter(Boolean));
 }
 
 // A province <select>; the list comes from the server once.
@@ -1278,13 +1311,16 @@ async function campaignView() {
       picker.querySelector('input:enabled')?.focus({ preventScroll: true });
       return;
     }
+    agreeTime(c, () => claim(picked));
+  };
+  const claim = async (picked) => {
     busy(btn, true, t('กำลังรับสิทธิ์…'));
     try {
       const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
       if (st.status === 'branch_full') return branchFull(c, picked?.name);
       if (picked) st.branch ||= picked.id;
       claimedFromSearch(c, st);
-      resultView(c, st);
+      resultView(c, st, true);
     } catch (x) {
       if (x.code === 'phone_required') return signIn();
       busy(btn, false);
@@ -1324,6 +1360,7 @@ async function campaignView() {
       c.byBranch ? seats : null,
       c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => t('สาขา{name}', { name: b.name })) : c.provinces),
       h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
+      c.useMinutes ? h('p', { class: 'use-within' }, icon('alert'), t('กดรับแล้วต้องใช้ภายใน {time}', { time: fmtWithin(c.useMinutes) })) : null,
       textTabs(c.description, c.conditions, 'muted'),
     ),
     h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
@@ -1347,7 +1384,9 @@ function claimedFromSearch(c, st) {
 // The answer, straight away. In the queue = a seat (the server lets in only as
 // many as there are seats), so "queued" is already a win: the worker puts the
 // coupon into the wallet within seconds, watched quietly here.
-function resultView(c, st) {
+// fresh: claimed just now, so the time to use it starts here.
+function resultView(c, st, fresh = false) {
+  if (st.status === 'timeout') return timedOutView(c);
   const pending = st.status === 'queued';
   const granted = pending || st.status === 'granted';
   let done = !pending;
@@ -1372,6 +1411,8 @@ function resultView(c, st) {
     busy(wallet, true, t('กำลังโหลด…'));
     onDone = walletView;
   };
+  const until = fresh && c.useMinutes ? Math.min(Date.now() + (state.clockOffset || 0) + c.useMinutes * 60e3, Date.parse(c.closesAt)) : 0;
+  const within = !c.useMinutes ? null : until ? t('ต้องใช้ก่อน {date}', { date: fmtDate(until) }) : t('ต้องใช้ภายใน {time} หลังกดรับ', { time: fmtWithin(c.useMinutes) });
   const where = branchName(c, st) ? t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }) : '';
   const alive = render(
     topbar(from),
@@ -1390,7 +1431,7 @@ function resultView(c, st) {
               h('p', { class: 'qt-title' }, c.title),
               where ? h('p', { class: 'qt-where' }, where) : null,
             ),
-            h('div', { class: 'qt-bottom stack' }, note, wallet, others, ask),
+            h('div', { class: 'qt-bottom stack' }, within ? h('p', { class: 'notice' }, within) : null, note, wallet, others, ask),
           )
         : h(
             'div',
@@ -1423,6 +1464,28 @@ function resultView(c, st) {
   later(1000, poll);
 }
 
+// Claimed before, and not used in time: the seat went back to the coupon.
+function timedOutView(c) {
+  render(
+    topbar(state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'card stack result' },
+        timeoutStamp(),
+        h('h1', null, t('หมดเวลาใช้สิทธิ์')),
+        h('p', { class: 'result-title' }, c.title),
+        h('p', { class: 'muted small' }, t('คุณเคยรับคูปองนี้แล้วแต่ไม่ได้ใช้ในเวลาที่กำหนด จึงรับซ้ำไม่ได้')),
+        h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองอื่น')),
+      ),
+    ),
+  );
+}
+const timeoutStamp = () => h('div', { class: 'stamp late' }, h('span', null, t('หมดเวลา')));
+
+const pillOf = (it) => (it.timedOut ? h('span', { class: 'pill off' }, t('หมดเวลา')) : couponPill[it.state]());
 const couponPill = {
   ready: () => h('span', { class: 'pill' }, t('พร้อมใช้')),
   used: () => h('span', { class: 'pill off' }, t('ใช้แล้ว')),
@@ -1451,7 +1514,9 @@ async function walletView() {
           it.state === 'used'
             ? t('ใช้เมื่อ {date}', { date: fmtDate(it.redeemedAt) })
             : it.state === 'expired'
-              ? t('หมดอายุ {date}', { date: fmtDate(it.expiresAt) })
+              ? it.timedOut
+                ? t('หมดเวลาเมื่อ {date}', { date: fmtDate(it.expiresAt) })
+                : t('หมดอายุ {date}', { date: fmtDate(it.expiresAt) })
               : t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) });
         return h(
           'button',
@@ -1464,7 +1529,7 @@ async function walletView() {
             h('div', { class: 'muted small' }, it.shopName),
             h('div', { class: 'muted small' }, sub),
           ),
-          couponPill[it.state](),
+          pillOf(it),
         );
       })
     : [h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('ticket')), h('p', null, t('ยังไม่มีสิทธิ์')), h('p', { class: 'small' }, t('สิทธิ์ที่รับได้จะแสดงที่นี่')))];
@@ -1602,6 +1667,8 @@ const couponTitle = (it, style) => [
 // the time it was used and a running clock, so staff can tell it from a screenshot.
 async function couponView(it) {
   state.again = () => couponAgain(it);
+  const left = () => Date.parse(it.expiresAt) - Date.now() - (state.clockOffset || 0);
+  if (it.state === 'ready' && it.limited && left() <= 0) Object.assign(it, { state: 'expired', timedOut: true });
   const img = safeImage(it.imageUrl);
   const claimed = h('p', { class: 'muted small' }, t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) }));
   const head = [
@@ -1609,7 +1676,7 @@ async function couponView(it) {
     h(
       'section',
       { class: 'card stack' },
-      h('div', null, couponPill[it.state](), couponTitle(it, 'margin-top:8px')),
+      h('div', null, pillOf(it), couponTitle(it, 'margin-top:8px')),
       h('p', { class: 'muted' }, it.shopName),
       usableIn(it.places),
       claimed,
@@ -1644,11 +1711,16 @@ async function couponView(it) {
   }
 
   if (it.state === 'expired') {
-    render(
-      topbar(back),
-      ...head,
-      h('p', { class: 'notice' }, t('สิทธิ์นี้หมดอายุเมื่อ {date}', { date: fmtDate(it.expiresAt) })),
-    );
+    const stamp = it.timedOut
+      ? h(
+          'section',
+          { class: 'card stack', style: 'text-align:center' },
+          timeoutStamp(),
+          h('p', null, h('strong', null, t('หมดเวลาเมื่อ {date}', { date: fmtDate(it.expiresAt) }))),
+          h('p', { class: 'muted' }, t('ไม่ได้ใช้คูปองในเวลาที่กำหนด สิทธิ์นี้ใช้ไม่ได้แล้ว')),
+        )
+      : null;
+    render(topbar(back), stamp, ...head, stamp ? null : h('p', { class: 'notice' }, t('สิทธิ์นี้หมดอายุเมื่อ {date}', { date: fmtDate(it.expiresAt) })));
     return;
   }
 
@@ -1680,6 +1752,9 @@ async function couponView(it) {
   // buttons straight under it.
   const card = it.code ? codeCard(it.code, online ? 'text' : it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
   card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) }))));
+  // To be used within a time: it runs on the page, and at zero the coupon is out.
+  const clock = it.limited ? h('strong', { class: 'use-left' }) : null;
+  if (clock) card.prepend(h('p', { class: 'use-within' }, icon('alert'), t('เหลือเวลาใช้'), clock));
   const alive = online
     ? render(
         topbar(back),
@@ -1697,6 +1772,16 @@ async function couponView(it) {
         h('p', { class: 'notice' }, it.noCode ? t('แสดงหน้านี้ที่ร้าน แล้วกด “ใช้คูปองนี้” ตอนชำระเงิน') : t('แสดงหน้านี้ที่ร้าน ให้พนักงานสแกนหรือกรอกรหัส แล้วให้พนักงานเป็นคนกดยืนยัน')),
         open,
       );
+  if (clock) {
+    const tick = () => {
+      const ms = left();
+      if (ms <= 0) return void couponView(it);
+      clock.textContent = fmtCountdown(ms);
+      clock.classList.toggle('soon', ms < 10 * 60e3);
+    };
+    tick();
+    every(1000, tick);
+  }
   // Not in the list of coupons (it can be long). Kept for coming back here;
   // without it the coupon still works.
   if (it.description == null) {
@@ -2075,6 +2160,13 @@ function daysLeft(iso) {
   return n <= 0 ? t('หมดวันนี้') : n === 1 ? t('หมดพรุ่งนี้') : t('เหลือ {n} วัน', { n });
 }
 
+// The same for a coupon to be used within a time: hours and minutes on its last day.
+function timeLeft(iso) {
+  const min = Math.ceil((Date.parse(iso) - Date.now() - (state.clockOffset || 0)) / 60e3);
+  if (min >= 1440) return daysLeft(iso);
+  return t('เหลือ {time}', { time: min >= 60 ? t('{n} ชั่วโมง', { n: Math.floor(min / 60) }) : t('{n} นาที', { n: Math.max(min, 1) }) });
+}
+
 // The person's coupons that can still be used, as cards in a wallet: all the
 // same size, the one ending soonest in front, the others stacked under it
 // with only their top showing. Tapping one brings it to the front. Each
@@ -2095,7 +2187,7 @@ function walletShelf(s) {
     const top = h(
       'button',
       { class: 'wcard-top', type: 'button', onclick: () => front(i) },
-      h('span', { class: `wcard-days${soon ? ' soon' : ''}` }, daysLeft(it.expiresAt)),
+      h('span', { class: `wcard-days${soon ? ' soon' : ''}` }, it.limited ? timeLeft(it.expiresAt) : daysLeft(it.expiresAt)),
       h('span', { class: 'wcard-shop' }, it.shopName, h('span', { class: 'wcard-peek' }, ` · ${it.title}`)),
     );
     return h(
@@ -2396,6 +2488,9 @@ function leadCard(c, open) {
     if (c.claimed) return walletView();
     if (!quick) return open();
     err.textContent = '';
+    agreeTime(c, claim);
+  };
+  const claim = async () => {
     busy(btn, true, t('กำลังรับสิทธิ์…'));
     const seq = viewSeq;
     try {
@@ -2403,7 +2498,7 @@ function leadCard(c, open) {
       if (seq !== viewSeq) return;
       Object.assign(state, { campaignId: c.id, source: 'near', fromHome: true, fromSearch: false, fromList: { near: true, source: 'near' }, again: campaignView });
       if (st.status === 'branch_full') return campaignView(); // its seats were split since
-      resultView(c, st);
+      resultView(c, st, true);
     } catch (x) {
       if (seq !== viewSeq) return;
       if (x.code === 'phone_required') return signIn();

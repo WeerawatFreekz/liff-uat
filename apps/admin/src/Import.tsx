@@ -42,7 +42,7 @@ export async function exportCoupons(list: Campaign[]) {
       capacity: c.codeMode === 'import' ? undefined : c.capacity, // one per code
       opensAt: thai(c.opensAt),
       closesAt: thai(c.closesAt),
-      redeemDays: c.redeemDays ?? 0,
+      useMinutes: c.useMinutes ?? 0,
       claimMode: c.claimMode,
       showOnHome: c.showOnHome,
       code: {
@@ -80,7 +80,7 @@ function sample() {
         tags: ['กาแฟ', 'คาเฟ่'],
         opensAt: `${y}-01-01T10:00`,
         closesAt: `${y}-01-31`,
-        redeemDays: 7,
+        useMinutes: 1440,
         claimMode: 'queue',
         showOnHome: true,
         code: { mode: 'random', prefix: 'NY-', length: 8 },

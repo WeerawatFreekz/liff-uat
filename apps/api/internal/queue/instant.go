@@ -34,7 +34,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		return st, nil
 	}
 
-	var capacity, granted int
+	var capacity, granted, released int
 	var closesAt time.Time
 	var seats branchSeats
 	fresh := false // a seat handed out by this call
@@ -48,13 +48,13 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		}
 		var codeMode, sharedCode string
 		if err := tx.QueryRow(ctx, `
-			SELECT capacity, granted_count, code_mode, shared_code, closes_at
+			SELECT capacity, granted_count, released_count, code_mode, shared_code, closes_at
 			FROM campaigns WHERE id = $1 FOR UPDATE`, cid,
-		).Scan(&capacity, &granted, &codeMode, &sharedCode, &closesAt); err != nil {
+		).Scan(&capacity, &granted, &released, &codeMode, &sharedCode, &closesAt); err != nil {
 			return err
 		}
 		// A result stored earlier (a double tap, or Redis lost its copy).
-		err := tx.QueryRow(ctx, `SELECT status, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
+		err := tx.QueryRow(ctx, `SELECT `+StatusSQL+`, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
 			cid, userID).Scan(&st.Status, &st.QueueNo, &st.Branch)
 		if err == nil || !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -73,10 +73,10 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		st.Branch = branch
 		granted++
 		fresh = true
-		st.Status, st.QueueNo = StatusGranted, int64(granted) // queue number = seat number
+		st.Status, st.QueueNo = StatusGranted, int64(granted+released) // the next number, never one given before
 		batch := &pgx.Batch{}
-		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id)
-			VALUES ($1, $2, $3, $4, 'granted', $5, NULLIF($6, '')::uuid)`, cid, workspaceID, userID, st.QueueNo, source, branch)
+		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id, expires_at)
+			VALUES ($1, $2, $3, $4, 'granted', $5, NULLIF($6, '')::uuid, `+claimExpiresSQL+`)`, cid, workspaceID, userID, st.QueueNo, source, branch)
 		seats.save(batch, cid)
 		queueCodes(batch, cid, codeMode, sharedCode, []string{userID})
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
@@ -86,7 +86,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		return State{}, err
 	}
 	st.Full = granted >= capacity
-	st.Processed = int64(granted)
+	st.Processed = int64(granted + released)
 
 	// Publish like the worker does. The keys expire a week after the
 	// campaign closes (the worker's sweep never sees instant campaigns).
@@ -102,7 +102,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		if fresh {
 			pipe.Incr(ctx, k.seq()) // admin "pressed" count; also locks seats and timing
 		}
-		pipe.Set(ctx, k.done(), granted, 0)
+		pipe.Set(ctx, k.done(), st.Processed, 0)
 	}
 	if st.Full {
 		pipe.Set(ctx, k.full(), "1", 0)

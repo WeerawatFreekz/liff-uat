@@ -124,13 +124,13 @@ func demoBranchCoupon(ctx context.Context, db *pgxpool.Pool) (int, error) {
 		now := time.Now()
 		var id string
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status, redeem_days,
+			INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status, use_minutes,
 			                       code_mode, code_prefix, code_length, show_on_home, category, claim_mode, tags, series)
 			VALUES ($1, 'คูปอง A: ก๋วยเตี๋ยวเรือ 1 ชาม ฟรี',
 			        E'เลือกสาขาที่จะใช้ก่อนกดรับ แต่ละสาขามีจำนวนสิทธิ์ของตัวเอง
 
 ข้อมูลตัวอย่างสำหรับทดสอบระบบ ไม่ใช่โปรโมชั่นจริง',
-			        $2, $3, $4, 'open', 30, 'random', 'DEMO', 8, true, 'food', 'instant', '{}', 'อิ่มคุ้มทั้งแก๊ง')
+			        $2, $3, $4, 'open', 43200, 'random', 'DEMO', 8, true, 'food', 'instant', '{}', 'อิ่มคุ้มทั้งแก๊ง')
 			RETURNING id::text`, ws, total, now.Add(-time.Hour), now.AddDate(0, 0, 60)).Scan(&id); err != nil {
 			return err
 		}

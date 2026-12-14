@@ -53,9 +53,14 @@ func (k keys) branch() string     { return "q:{" + k.cid + "}:br" }     // userI
 func (k keys) branchFull() string { return "q:{" + k.cid + "}:brfull" } // branches with no seats left
 func (k keys) branchSeq() string  { return "q:{" + k.cid + "}:brseq" }  // branch -> requests accepted
 
+// Seats that came back because the coupon was not used in time (release.go).
+// seq and brseq never go down: the seats taken are seq - back.
+func (k keys) back() string       { return "q:{" + k.cid + "}:back" }
+func (k keys) branchBack() string { return "q:{" + k.cid + "}:brback" } // branch -> seats
+
 // all: what a finished campaign leaves behind.
 func (k keys) all() []string {
-	return []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done(), k.branch(), k.branchFull(), k.branchSeq()}
+	return []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done(), k.branch(), k.branchFull(), k.branchSeq(), k.back(), k.branchBack()}
 }
 
 const activeSet = "q:active" // campaigns that may have unprocessed requests
@@ -72,10 +77,12 @@ if redis.call('EXISTS', KEYS[2]) == 0 then return {-3, 0} end
 local b = ARGV[5]
 if b ~= '' then
   if redis.call('SISMEMBER', KEYS[8], b) == 1 then return {-2, 0} end
-  if redis.call('HINCRBY', KEYS[9], b, 1) > tonumber(ARGV[6]) then return {-2, 0} end
+  local taken = tonumber(redis.call('HGET', KEYS[9], b) or '0') - tonumber(redis.call('HGET', KEYS[11], b) or '0')
+  if taken >= tonumber(ARGV[6]) then return {-2, 0} end
+  redis.call('HINCRBY', KEYS[9], b, 1)
   redis.call('HSET', KEYS[7], ARGV[1], b)
 end
-if tonumber(ARGV[3]) > 0 and tonumber(redis.call('GET', KEYS[2])) >= tonumber(ARGV[3]) then
+if tonumber(ARGV[3]) > 0 and tonumber(redis.call('GET', KEYS[2])) - tonumber(redis.call('GET', KEYS[10]) or '0') >= tonumber(ARGV[3]) then
   return {-1, 0}
 end
 local n = redis.call('INCR', KEYS[2])
@@ -107,7 +114,7 @@ func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch 
 	run := func() ([]int64, error) {
 		return enqueueScript.Run(ctx, q.R,
 			[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet,
-				k.branch(), k.branchFull(), k.branchSeq()},
+				k.branch(), k.branchFull(), k.branchSeq(), k.back(), k.branchBack()},
 			userID, campaignID, queueLimit, source, branch, branchLimit,
 		).Int64Slice()
 	}
@@ -117,12 +124,11 @@ func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch 
 		if sd, err = seed(); err != nil {
 			return 0, false, err
 		}
-		pipe := q.R.TxPipeline()
-		pipe.SetNX(ctx, k.seq(), sd.Granted, 0)
+		args := []any{sd.Granted + sd.Released, sd.Released}
 		for b, g := range sd.Branches {
-			pipe.HSetNX(ctx, k.branchSeq(), b, g)
+			args = append(args, b, g+sd.BranchReleased[b], sd.BranchReleased[b])
 		}
-		if _, err = pipe.Exec(ctx); err != nil {
+		if err = seedScript.Run(ctx, q.R, []string{k.seq(), k.back(), k.branchSeq(), k.branchBack()}, args...).Err(); err != nil {
 			return 0, false, err
 		}
 		res, err = run()
@@ -142,11 +148,23 @@ func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch 
 	}
 }
 
-// Seed: seats already given, overall and per branch.
+// Seed: seats taken now, and given back before, overall and per branch.
 type Seed struct {
-	Granted  int64
-	Branches map[string]int64
+	Granted, Released        int64
+	Branches, BranchReleased map[string]int64
 }
+
+// All or nothing: the counts belong together.
+var seedScript = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1])
+redis.call('SET', KEYS[2], ARGV[2])
+redis.call('DEL', KEYS[3], KEYS[4])
+for i = 3, #ARGV, 3 do
+  redis.call('HSET', KEYS[3], ARGV[i], ARGV[i+1])
+  redis.call('HSET', KEYS[4], ARGV[i], ARGV[i+2])
+end
+return 1`)
 
 type State struct {
 	QueueNo   int64  `json:"queueNo"`

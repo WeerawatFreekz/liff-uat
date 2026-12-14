@@ -223,9 +223,9 @@ func SeedShowcase(ctx context.Context, db *pgxpool.Pool, store *images.Store) (i
 				var id string
 				if err := tx.QueryRow(ctx, `
 					INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status,
-					                       redeem_days, code_mode, code_prefix, code_length, show_on_home, category,
+					                       use_minutes, code_mode, code_prefix, code_length, show_on_home, category,
 					                       claim_mode, tags)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', 30, 'random', $8, 8, true, $9, $10, $11)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', 43200, 'random', $8, 8, true, $9, $10, $11)
 					RETURNING id::text`,
 					wsID, c.Title, c.Desc+showcaseNotice, pics[c.Key], c.Capacity, opens, closes, prefix,
 					c.Category, c.Mode, tags,

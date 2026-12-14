@@ -66,6 +66,21 @@ const fmt = (iso: string) =>
   new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const num = (n: number) => n.toLocaleString('th-TH');
 
+// Time to use a coupon after claiming, kept in minutes.
+const USE_UNITS: [number, string][] = [
+  [1, 'นาที'],
+  [60, 'ชั่วโมง'],
+  [1440, 'วัน'],
+];
+const splitMinutes = (m: number): [number, number] => {
+  const unit = m % 1440 === 0 ? 1440 : m % 60 === 0 ? 60 : 1;
+  return [m / unit, unit];
+};
+const withinText = (m: number) => {
+  const [n, unit] = splitMinutes(m);
+  return `${num(n)} ${USE_UNITS.find(([u]) => u === unit)![1]}`;
+};
+
 // <input type="datetime-local"> works in the browser's time zone (Thai time for us).
 const toLocalInput = (iso: string) => {
   const d = new Date(iso);
@@ -482,7 +497,9 @@ function CampaignForm({
   const [closesAt, setClosesAt] = useState(() =>
     campaign ? toLocalInput(campaign.closesAt) : toLocalInput(new Date(Date.now() + 7 * 86400_000).toISOString()),
   );
-  const [redeemDays, setRedeemDays] = useState(campaign?.redeemDays ? String(campaign.redeemDays) : '');
+  const [useN, setUseN] = useState(() => (campaign?.useMinutes ? String(splitMinutes(campaign.useMinutes)[0]) : ''));
+  const [useUnit, setUseUnit] = useState(() => (campaign?.useMinutes ? splitMinutes(campaign.useMinutes)[1] : 60));
+  const useMinutes = (Number(useN) || 0) * useUnit; // 0 = until it closes
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
@@ -573,8 +590,8 @@ function CampaignForm({
     const useErr = validateUse(useMode, useUrl, linkDomains);
     if (useErr) return useErr;
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
-    if (redeemDays && !(Number.isInteger(Number(redeemDays)) && Number(redeemDays) >= 1 && Number(redeemDays) <= 3650))
-      return 'อายุคูปองต้องเป็นจำนวนวัน 1–3650 หรือเว้นว่าง';
+    if (useN && !(Number.isInteger(Number(useN)) && useMinutes >= 1 && useMinutes <= 3650 * 1440))
+      return 'เวลาที่ต้องใช้หลังกดรับต้องเป็นจำนวนเต็มตั้งแต่ 1 (ไม่เกิน 3,650 วัน) หรือเว้นว่าง';
     return !editing && wsChoice === NEW_WS ? badSlug() : '';
   }
 
@@ -601,7 +618,7 @@ function CampaignForm({
         if (!locked && fromLocalInput(opensAt) !== new Date(campaign.opensAt).toISOString())
           body.opensAt = fromLocalInput(opensAt);
         if (fromLocalInput(closesAt) !== new Date(campaign.closesAt).toISOString()) body.closesAt = fromLocalInput(closesAt);
-        if ((Number(redeemDays) || 0) !== (campaign.redeemDays ?? 0)) body.redeemDays = Number(redeemDays) || 0;
+        if (useMinutes !== (campaign.useMinutes ?? 0)) body.useMinutes = useMinutes;
         if (showOnHome !== campaign.showOnHome) body.showOnHome = showOnHome;
         if (category !== campaign.category) body.category = category;
         if (series.trim() !== campaign.series) body.series = series.trim();
@@ -630,7 +647,7 @@ function CampaignForm({
           capacity: seats,
           opensAt: fromLocalInput(opensAt),
           closesAt: fromLocalInput(closesAt),
-          redeemDays: Number(redeemDays) || 0,
+          useMinutes,
           status,
           showOnHome,
           category,
@@ -832,10 +849,21 @@ function CampaignForm({
                   disabled={locked || importSeats != null || branchTotal != null}
                 />
               </label>
-              <label className="field">
-                ใช้คูปองได้กี่วันหลังได้สิทธิ์ <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
-                <input type="number" min={1} max={3650} step={1} value={redeemDays} onChange={(e) => setRedeemDays(e.target.value)} placeholder="เช่น 30" />
-              </label>
+              <div className="field">
+                <label htmlFor="use-n">
+                  กดรับแล้วต้องใช้ภายใน <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
+                </label>
+                <span className="use-within">
+                  <input id="use-n" type="number" min={1} step={1} value={useN} onChange={(e) => setUseN(e.target.value)} placeholder="เช่น 2" />
+                  <select value={useUnit} onChange={(e) => setUseUnit(Number(e.target.value))} aria-label="หน่วยเวลา">
+                    {USE_UNITS.map(([m, label]) => (
+                      <option key={m} value={m}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              </div>
               <label className="field">
                 เปิดให้กดรับ <span className="hint">เวลาไทย</span>
                 <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={locked} />
@@ -858,7 +886,14 @@ function CampaignForm({
                 <>
                   ลูกค้ากดรับได้ <b>{fmtLocal(opensAt)}</b> ถึง <b>{fmtLocal(closesAt)}</b> ({howLong(opensAt, closesAt)})
                   <br />
-                  {Number(redeemDays) > 0 ? `ได้สิทธิ์แล้วใช้ที่ร้านได้ ${num(Number(redeemDays))} วัน` : 'ได้สิทธิ์แล้วใช้ที่ร้านได้จนถึงเวลาปิดรับ'}
+                  {useMinutes > 0 ? (
+                    <>
+                      กดรับแล้วต้องใช้ภายใน <b>{withinText(useMinutes)}</b> และไม่เกินเวลาปิดรับ ใช้ไม่ทันขึ้น "หมดเวลา" สิทธิ์กลับเข้าคูปองให้คนอื่น คนเดิมรับซ้ำไม่ได้
+                      {locked && <> · การแก้มีผลกับคนที่กดรับหลังจากนี้</>}
+                    </>
+                  ) : (
+                    'กดรับแล้วใช้ที่ร้านได้จนถึงเวลาปิดรับ'
+                  )}
                 </>
               ) : (
                 'เวลาปิดรับต้องอยู่หลังเวลาเปิด'
@@ -948,7 +983,7 @@ function CampaignForm({
 }
 
 const couponLabel = (r: Claim) =>
-  r.state === 'used' ? 'ใช้แล้ว' : r.state === 'expired' ? 'หมดอายุ' : r.state === 'ready' ? 'ยังไม่ใช้' : '-';
+  r.state === 'used' ? 'ใช้แล้ว' : r.state === 'expired' ? (r.timedOut ? 'หมดเวลา' : 'หมดอายุ') : r.state === 'ready' ? 'ยังไม่ใช้' : '-';
 
 function Claims({
   campaign,
@@ -1061,7 +1096,7 @@ function Claims({
           <h1>{campaign.title}</h1>
           <p className="muted small">
             {campaign.workspaceName} · คูปอง
-            {campaign.redeemDays ? `ใช้ได้ ${num(campaign.redeemDays)} วันหลังได้สิทธิ์` : 'ใช้ได้จนถึงเวลาปิดรับ'} · รหัส
+            {campaign.useMinutes ? `ต้องใช้ภายใน ${withinText(campaign.useMinutes)}หลังกดรับ` : 'ใช้ได้จนถึงเวลาปิดรับ'} · รหัส
             {campaign.codeMode === 'shared'
               ? ` ${campaign.sharedCode} (ทุกคน)`
               : campaign.codeMode === 'import'
@@ -1083,6 +1118,12 @@ function Claims({
             {num(status === 'granted' && used !== undefined ? used : campaign.redeemed)} / {num(campaign.granted)}
           </div>
         </div>
+        {(campaign.useMinutes || campaign.released > 0) && (
+          <div className="stat">
+            <div className="muted small">หมดเวลา คืนสิทธิ์แล้ว</div>
+            <div className="v">{num(campaign.released)}</div>
+          </div>
+        )}
         <div className="stat">
           <div className="muted small">เข้าคิวทั้งหมด</div>
           <div className="v">{num(campaign.queued)}</div>
@@ -1109,6 +1150,7 @@ function Claims({
             <option value="granted">ได้สิทธิ์ทั้งหมด</option>
             <option value="unused">ได้สิทธิ์ · ยังไม่ใช้</option>
             <option value="used">ได้สิทธิ์ · ใช้แล้ว</option>
+            <option value="timeout">ได้สิทธิ์ · หมดเวลา</option>
             <option value="full">ไม่ได้ (เต็ม)</option>
             <option value="all">ทั้งหมด</option>
           </select>
@@ -1166,14 +1208,16 @@ function Claims({
                         {(r.usedBranch || r.usedProvince) && (
                           <div className="muted small">{[r.usedBranch && `สาขา${r.usedBranch}`, r.usedProvince].filter(Boolean).join(' ')}</div>
                         )}
-                        {r.state === 'ready' && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
+                        {(r.state === 'ready' || r.timedOut) && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
                       </td>
                       <td>
                         {r.state && (
                           <div className="actions">
-                            <button className="btn ghost small" onClick={() => toggle(r)}>
-                              {r.state === 'used' ? 'เปลี่ยนเป็นยังไม่ใช้' : 'ทำเครื่องหมายว่าใช้แล้ว'}
-                            </button>
+                            {!r.timedOut && (
+                              <button className="btn ghost small" onClick={() => toggle(r)}>
+                                {r.state === 'used' ? 'เปลี่ยนเป็นยังไม่ใช้' : 'ทำเครื่องหมายว่าใช้แล้ว'}
+                              </button>
+                            )}
                             <button className="btn link small" onClick={() => showHistory(r.id)}>
                               {history?.id === r.id ? 'ซ่อนประวัติ' : 'ประวัติ'}
                             </button>

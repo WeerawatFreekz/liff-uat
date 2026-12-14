@@ -37,6 +37,9 @@ type campaignView struct {
 	Paused   bool         `json:"paused"`   // no coupon can be claimed for now (Admin, สถานะระบบ)
 	Now      time.Time    `json:"now"`      // server time, so the countdown is not off by the phone's clock
 
+	// Minutes to use it after claiming; 0 = until it closes.
+	UseMinutes int `json:"useMinutes"`
+
 	Me *queue.State `json:"me,omitempty"`
 }
 
@@ -133,7 +136,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description),
 		Conditions: row.I18n.conditions(lang, row.Conditions), ImageURL: row.I18n.image(lang, row.ImageURL),
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
-		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)),
+		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)), UseMinutes: row.UseMinutes,
 	}
 	for i, b := range row.Branches {
 		c.Branches[i] = viewBranch{ID: b.ID, Name: b.I18n.title(lang, b.Name), Place: b.PlaceI18n.title(lang, b.Place)}
@@ -176,10 +179,10 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n,
+		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n, COALESCE(use_minutes, 0),
 		       `+campaignBranchesSQL+`
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.Branches)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.Branches)
 	return r, err
 }
 
@@ -271,17 +274,22 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 
 // queueSeed: the seats a campaign has already given, overall and per branch.
 func (s *Server) queueSeed(ctx context.Context, id string) (queue.Seed, error) {
-	sd := queue.Seed{Branches: map[string]int64{}}
-	var br []byte
+	var sd queue.Seed
+	var br, back []byte
 	err := s.DB.QueryRow(ctx, `
-		SELECT granted_count,
+		SELECT granted_count, released_count,
 		       COALESCE((SELECT jsonb_object_agg(branch_id::text, granted) FROM campaign_branches
+		                 WHERE campaign_id = c.id AND quota IS NOT NULL), '{}'),
+		       COALESCE((SELECT jsonb_object_agg(branch_id::text, released) FROM campaign_branches
 		                 WHERE campaign_id = c.id AND quota IS NOT NULL), '{}')
-		FROM campaigns c WHERE id = $1`, id).Scan(&sd.Granted, &br)
+		FROM campaigns c WHERE id = $1`, id).Scan(&sd.Granted, &sd.Released, &br, &back)
 	if err != nil {
 		return sd, err
 	}
-	return sd, json.Unmarshal(br, &sd.Branches)
+	if err := json.Unmarshal(br, &sd.Branches); err != nil {
+		return sd, err
+	}
+	return sd, json.Unmarshal(back, &sd.BranchReleased)
 }
 
 // GET /v1/campaigns/{id}/status — polled by the queue screen.
@@ -304,7 +312,7 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	}
 	err = platform.WithUser(ctx, s.DB, userID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx,
-			`SELECT status, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
+			`SELECT `+queue.StatusSQL+`, queue_no, COALESCE(branch_id::text, '') FROM claims WHERE campaign_id = $1 AND user_id = $2`,
 			campaignID, userID).Scan(&st.Status, &st.QueueNo, &st.Branch)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -312,6 +320,13 @@ func (s *Server) state(ctx context.Context, campaignID, userID string) (queue.St
 	}
 	return st, err
 }
+
+const badUseMinutes = "เวลาที่ต้องใช้หลังกดรับต้องอยู่ระหว่าง 1 นาที ถึง 3650 วัน"
+
+func validUseMinutes(n int) bool { return n >= 0 && n <= 3650*1440 }
+
+// Out of range stays out of range, whatever its size.
+func daysToMinutes(d int) int { return max(-1, min(d, 3651)) * 1440 }
 
 const longDescription = "รายละเอียดยาวได้ไม่เกิน 30,000 ตัวอักษร"
 const longConditions = "เงื่อนไขยาวได้ไม่เกิน 30,000 ตัวอักษร"
@@ -327,7 +342,8 @@ type newCampaign struct {
 	OpensAt     time.Time    `json:"opensAt"`
 	ClosesAt    time.Time    `json:"closesAt"`
 	Status      string       `json:"status"`     // draft | open (default open)
-	RedeemDays  int          `json:"redeemDays"` // 0 = coupon usable until the campaign closes
+	UseMinutes  int          `json:"useMinutes"` // to use it after claiming; 0 = until the campaign closes
+	RedeemDays  int          `json:"redeemDays"` // the same in days, from before useMinutes
 	ShowOnHome  *bool        `json:"showOnHome"` // default true
 	Category    string       `json:"category"`
 	ClaimMode   string       `json:"claimMode"` // queue (default) | instant
@@ -416,8 +432,11 @@ func (c *newCampaign) check(s *Server) string {
 	if !campaignCategories[c.Category] {
 		return "หมวดหมู่ไม่ถูกต้อง"
 	}
-	if c.RedeemDays < 0 || c.RedeemDays > 3650 {
-		return "อายุคูปองต้องอยู่ระหว่าง 1–3650 วัน"
+	if c.UseMinutes == 0 {
+		c.UseMinutes = daysToMinutes(c.RedeemDays)
+	}
+	if !validUseMinutes(c.UseMinutes) {
+		return badUseMinutes
 	}
 	if utf8.RuneCountInString(c.Description) > maxDescription {
 		return longDescription
@@ -441,12 +460,12 @@ func (c *newCampaign) check(s *Server) string {
 // scoped to the workspace.
 func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id string, err error) {
 	err = tx.QueryRow(ctx, `
-		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, redeem_days,
+		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, use_minutes,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
 		                       series, provinces, i18n, use_mode, use_url, conditions)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}'),
 		        COALESCE($22, 'qr'), COALESCE($23, ''), $24) RETURNING id::text`,
-		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.RedeemDays,
+		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.UseMinutes,
 		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
 		c.useMode, c.useURL, c.Conditions,
 	).Scan(&id)

@@ -108,8 +108,8 @@ func DemoMore(ctx context.Context, db *pgxpool.Pool, store *images.Store) (DemoM
 			var id string
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO campaigns (workspace_id, title, description, conditions, image_url, capacity, opens_at, closes_at, status,
-				                       redeem_days, code_mode, code_prefix, code_length, show_on_home, category, claim_mode, tags, series, i18n)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', 30, 'random', $9, 8, true, $10, $11, $12, $13, $14::jsonb)
+				                       use_minutes, code_mode, code_prefix, code_length, show_on_home, category, claim_mode, tags, series, i18n)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', 43200, 'random', $9, 8, true, $10, $11, $12, $13, $14::jsonb)
 				RETURNING id::text`,
 				ws, c.Title, c.Desc, numbered(c.Cond, "th"), pic, c.Capacity, opens, closes, prefix,
 				c.Category, c.Mode, c.Tags, c.Series, tr).Scan(&id); err != nil {

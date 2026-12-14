@@ -158,9 +158,9 @@ func SeedDemo(ctx context.Context, db *pgxpool.Pool, remove bool) (int, error) {
 				var id string
 				if err := tx.QueryRow(ctx, `
 					INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status,
-					                       redeem_days, code_mode, code_prefix, code_length, show_on_home, category,
+					                       use_minutes, code_mode, code_prefix, code_length, show_on_home, category,
 					                       claim_mode, tags)
-					VALUES ($1, $2, $3, 200, $4, $5, 'open', 30, 'random', 'DEMO', 8, true, $6, 'instant', $7)
+					VALUES ($1, $2, $3, 200, $4, $5, 'open', 43200, 'random', 'DEMO', 8, true, $6, 'instant', $7)
 					RETURNING id::text`,
 					wsID, c.title, c.desc, now.Add(-time.Hour), now.AddDate(0, 0, 60), c.category, tags,
 				).Scan(&id); err != nil {

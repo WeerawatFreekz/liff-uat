@@ -29,23 +29,24 @@ const homeTTL = 15 * time.Second
 var thaiTime = time.FixedZone("ICT", 7*3600)
 
 type homeCard struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	ImageURL  string    `json:"imageUrl"`
-	ShopName  string    `json:"shopName"`
-	Capacity  int       `json:"capacity"`
-	Remaining int       `json:"remaining"`
-	OpensAt   time.Time `json:"opensAt"`
-	ClosesAt  time.Time `json:"closesAt"`
-	Phase     string    `json:"phase"` // upcoming | open | full | closed
-	Claimed   bool      `json:"claimed"`
-	Category  string    `json:"category"`
-	ByBranch  bool      `json:"byBranch"`           // seats per branch: the total says nothing to the customer
-	BranchID  string    `json:"branchId,omitempty"` // in a place's list: the branch there, chosen for them
-	shopID    string
-	series    string
-	i18n      translations
-	shopI18n  translations
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	ImageURL   string    `json:"imageUrl"`
+	ShopName   string    `json:"shopName"`
+	Capacity   int       `json:"capacity"`
+	Remaining  int       `json:"remaining"`
+	OpensAt    time.Time `json:"opensAt"`
+	ClosesAt   time.Time `json:"closesAt"`
+	Phase      string    `json:"phase"` // upcoming | open | full | closed
+	Claimed    bool      `json:"claimed"`
+	Category   string    `json:"category"`
+	ByBranch   bool      `json:"byBranch"`             // seats per branch: the total says nothing to the customer
+	BranchID   string    `json:"branchId,omitempty"`   // in a place's list: the branch there, chosen for them
+	UseMinutes int       `json:"useMinutes,omitempty"` // to use it after claiming
+	shopID     string
+	series     string
+	i18n       translations
+	shopI18n   translations
 }
 
 func (c homeCard) in(lang string) homeCard {
@@ -147,7 +148,7 @@ var defaultShelves = []homeShelf{
 
 const cardSelect = `
 	SELECT c.id::text, c.title, c.image_url, w.name, c.capacity, c.granted_count, c.opens_at, c.closes_at, c.status,
-	       c.category, c.workspace_id::text, c.branch_quota, c.series, ` + couponI18n + `, w.i18n
+	       c.category, c.workspace_id::text, c.branch_quota, c.series, ` + couponI18n + `, w.i18n, COALESCE(c.use_minutes, 0)
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
@@ -194,7 +195,7 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 		var granted int
 		var status string
 		err := r.Scan(&c.ID, &c.Title, &c.ImageURL, &c.ShopName, &c.Capacity, &granted, &c.OpensAt, &c.ClosesAt, &status,
-			&c.Category, &c.shopID, &c.ByBranch, &c.series, &c.i18n, &c.shopI18n)
+			&c.Category, &c.shopID, &c.ByBranch, &c.series, &c.i18n, &c.shopI18n, &c.UseMinutes)
 		c.Remaining = max(c.Capacity-granted, 0)
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
 		return c, err

@@ -53,7 +53,8 @@ export interface Campaign {
   status: Status;
   phase: Phase;
   createdAt: string;
-  redeemDays: number | null; // null = coupon usable until the campaign closes
+  useMinutes: number | null; // to use it after claiming; null = until the campaign closes
+  released: number; // claims not used in time: seats given back
   redeemed: number;
   codeMode: CodeMode;
   codePrefix: string;
@@ -122,6 +123,7 @@ export interface Claim {
   branch: string; // chosen when claiming; '' = none
   usedBranch: string; // '' = not known
   state?: CouponState; // granted claims only
+  timedOut: boolean; // expired: not used in time after claiming
 }
 
 export interface RedeemEvent {
@@ -366,6 +368,7 @@ export interface CustomerClaim {
   shopName: string;
   status: 'granted' | 'full' | 'rejected';
   state?: 'ready' | 'used' | 'expired';
+  timedOut: boolean; // expired: not used in time after claiming
   code: string;
   useMode: UseMode;
   claimedAt: string;

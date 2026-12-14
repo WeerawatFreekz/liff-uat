@@ -52,7 +52,7 @@ function claimLabel(c: CustomerClaim) {
   if (c.status === 'full') return { pill: 'full', label: 'สิทธิ์เต็ม' };
   if (c.status === 'rejected') return { pill: 'closed', label: 'ไม่ได้รับสิทธิ์' };
   if (c.state === 'used') return { pill: 'draft', label: 'ใช้แล้ว' };
-  if (c.state === 'expired') return { pill: 'closed', label: 'หมดอายุ' };
+  if (c.state === 'expired') return { pill: 'closed', label: c.timedOut ? 'หมดเวลา' : 'หมดอายุ' };
   return { pill: 'open', label: 'พร้อมใช้' };
 }
 

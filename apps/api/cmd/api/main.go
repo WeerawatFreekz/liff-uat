@@ -34,6 +34,7 @@ func main() {
 	resetMFA := flag.String("admin-reset-mfa", "", "wipe an admin's authenticator and recovery codes, keep the password, and print a setup link")
 	disable := flag.String("admin-disable", "", "block an admin account and sign it out everywhere")
 	importImages := flag.Bool("images-import", false, "copy campaign and banner pictures that are links to other sites into the R2 bucket")
+	smallImages := flag.Bool("images-small", false, "add the small copy for cards and lists to pictures stored before there was one; deletes nothing")
 	seedDemo := flag.Bool("seed-demo", false, "create (or recreate) the demo shops and campaigns for showing search")
 	removeDemo := flag.Bool("remove-demo", false, "delete the demo shops and campaigns")
 	seedShowcase := flag.Bool("seed-showcase", false, "UAT only: delete ALL campaigns, banners and shelves, then add the showcase (asks first)")
@@ -98,6 +99,13 @@ func main() {
 	}
 	if *seedDemo || *removeDemo {
 		if err := demoCLI(*removeDemo); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *smallImages {
+		if err := imagesSmall(); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}

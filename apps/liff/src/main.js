@@ -194,22 +194,34 @@ function safeImage(url) {
   }
 }
 
+// The small copy the API keeps beside each picture of ours (images.SmallKey).
+const smallImage = (src) => (/\/i\/[0-9a-f]{40}\.(jpg|png)$/.test(src ?? '') ? src.replace(/(\.\w+)$/, '-640$1') : null);
+
 // framed shows a picture whole in a fixed shape (coupon 1:1, banner 16:9):
 // a picture of another shape is not cut, it sits on a blurred copy of
 // itself, so the words merchants put in their pictures stay readable.
 function framed(url, cls, props = {}) {
   const src = safeImage(url);
-  const bg = h('img', { class: 'bg', alt: '', 'aria-hidden': 'true', src: src || noImage, loading: props.loading });
-  bg.addEventListener('error', () => bg.remove());
+  const small = props.small && smallImage(src);
+  const bg = h('img', { class: 'bg', alt: '', 'aria-hidden': 'true', src: small || src || noImage, loading: props.loading });
+  bg.addEventListener('error', () => {
+    if (small && bg.src === small) bg.src = src;
+    else bg.remove();
+  });
   return h('div', { class: `frame ${cls}` }, bg, pic(url, { ...props, class: 'fg' }));
 }
 
 // pic shows a picture, or the "no picture" image when there is no link or
 // the link does not load (deleted file, broken host, blocked by CSP).
-function pic(url, props = {}) {
-  const el = h('img', { alt: '', ...props, src: safeImage(url) || noImage });
+// With small (cards, lists): the 640 px copy, or the picture itself when it
+// has none yet (api -images-small).
+function pic(url, { small, ...props } = {}) {
+  const src = safeImage(url);
+  const copy = small && smallImage(src);
+  const el = h('img', { alt: '', ...props, src: copy || src || noImage });
   el.addEventListener('error', () => {
-    if (el.src !== noImage && !el.src.endsWith('no-image.svg')) el.src = noImage;
+    if (copy && el.src === copy) el.src = src;
+    else if (el.src !== noImage && !el.src.endsWith('no-image.svg')) el.src = noImage;
   });
   return el;
 }
@@ -1296,7 +1308,7 @@ async function campaignView() {
 
   render(
     topbar(campaignBack()),
-    framed(img, 'hero'),
+    framed(img, 'hero', { alt: c.title }),
     h(
       'section',
       { class: 'card stack' },
@@ -1444,7 +1456,7 @@ async function walletView() {
         return h(
           'button',
           { class: `ticket ${it.state}`, type: 'button', onclick: () => couponView(it) },
-          pic(img),
+          pic(img, { small: true }),
           h(
             'div',
             { class: 'body' },
@@ -1593,7 +1605,7 @@ async function couponView(it) {
   const img = safeImage(it.imageUrl);
   const claimed = h('p', { class: 'muted small' }, t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) }));
   const head = [
-    framed(img, 'hero'),
+    framed(img, 'hero', { alt: it.title }),
     h(
       'section',
       { class: 'card stack' },
@@ -1654,7 +1666,7 @@ async function couponView(it) {
   const brief = h(
     'section',
     { class: 'card coupon-brief' },
-    framed(img, 'square'),
+    framed(img, 'square', { small: true }),
     h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
   );
   const details = h(
@@ -1982,7 +1994,7 @@ function homeCard(c, open, rank = 0, where = '') {
       type: 'button',
       onclick: open,
     },
-    framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
+    framed(img, 'square', { small: true, loading: 'lazy', decoding: 'async' }),
     rank ? h('span', { class: `rank${rank <= 3 ? ' top' : ''}` }, `#${rank}`) : null,
     h(
       'div',
@@ -2009,7 +2021,7 @@ const seriesCard = (g, shelf) =>
         else listView({ series: g.name, source: 'shelf' });
       },
     },
-    framed(g.imageUrl, 'wide', { loading: 'lazy', decoding: 'async' }),
+    framed(g.imageUrl, 'wide', { small: true, loading: 'lazy', decoding: 'async' }),
     h(
       'div',
       { class: 'body' },
@@ -2677,7 +2689,7 @@ async function listView(list) {
   }
   render(
     topbar(back),
-    safeImage(r.imageUrl) ? h('div', { class: 'list-cover' }, framed(r.imageUrl, 'wide', { decoding: 'async' })) : null,
+    safeImage(r.imageUrl) ? h('div', { class: 'list-cover' }, framed(r.imageUrl, 'wide', { alt: r.title, decoding: 'async' })) : null,
     h(
       'div',
       null,
@@ -2763,7 +2775,7 @@ async function homeView() {
     icon('search'),
     h('span', null, t('ค้นหาคูปอง ร้าน หรือสิ่งที่อยากได้')),
   );
-  render(topbar(null), searchBar, empty, ...shelves, bottomNav('home'));
+  render(topbar(null), h('h1', { class: 'sr-only' }, t('คูปองส่วนลดร้านอาหาร คาเฟ่ และร้านค้า')), searchBar, empty, ...shelves, bottomNav('home'));
   if (feed.banners.length) searchBar.after(bannerCarousel(feed.banners));
 }
 
@@ -2824,7 +2836,7 @@ function resultCard(c, q, searchId = '') {
         openCampaign(c.id, 'search');
       },
     },
-    framed(img, 'square', { loading: 'lazy', decoding: 'async' }),
+    framed(img, 'square', { small: true, loading: 'lazy', decoding: 'async' }),
     h(
       'div',
       { class: 'body' },
@@ -3053,7 +3065,7 @@ function searchView() {
     input,
   );
 
-  render(topbar({ label: t('‹ หน้าแรก'), fn: homeView }), form, chipRow, body, bottomNav('search'));
+  render(topbar({ label: t('‹ หน้าแรก'), fn: homeView }), h('h1', { class: 'sr-only' }, t('ค้นหา')), form, chipRow, body, bottomNav('search'));
   drawChips();
   if (state.search.q || state.search.category) run(state.search.q);
   else {

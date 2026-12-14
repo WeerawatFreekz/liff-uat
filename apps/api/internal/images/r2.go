@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,12 +32,19 @@ func (s *Store) URL(key string) string { return strings.TrimRight(s.PublicURL, "
 
 // Owns reports whether u points at an image served from our bucket.
 func (s *Store) Owns(u string) bool {
-	return s != nil && strings.HasPrefix(u, strings.TrimRight(s.PublicURL, "/")+"/i/")
+	return s != nil && strings.HasPrefix(u, strings.TrimRight(s.PublicURL, "/")+"/"+Prefix)
 }
 
 // Put uploads one processed image. Keys are content addresses, so the file
 // never changes and browsers and Cloudflare may keep it for a year.
+//
+// The small copy goes first: a picture that is there has one.
 func (s *Store) Put(ctx context.Context, img Image) error {
+	if img.Small != nil {
+		if err := s.Put(ctx, *img.Small); err != nil {
+			return err
+		}
+	}
 	u, err := url.Parse(strings.TrimRight(s.Endpoint, "/") + "/" + s.Bucket + "/" + img.Key)
 	if err != nil {
 		return err
@@ -64,6 +72,59 @@ func (s *Store) Put(ctx context.Context, img Image) error {
 		return fmt.Errorf("r2 put: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
 	return nil
+}
+
+// Prefix holds the pictures of coupons, banners and shops.
+const Prefix = "i/"
+
+// List returns the keys in the bucket that start with prefix.
+func (s *Store) List(ctx context.Context, prefix string) ([]string, error) {
+	client := s.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	var keys []string
+	next := ""
+	for {
+		q := url.Values{"list-type": {"2"}, "prefix": {prefix}}
+		if next != "" {
+			q.Set("continuation-token", next)
+		}
+		// The signature wants spaces as %20, not "+".
+		u := strings.TrimRight(s.Endpoint, "/") + "/" + s.Bucket + "?" + strings.ReplaceAll(q.Encode(), "+", "%20")
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		// Signed like Put: the same headers, an empty body.
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("Cache-Control", "no-store")
+		s.sign(req, nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("r2 list: %w", err)
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		resp.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("r2 list: %w", err)
+		}
+		if resp.StatusCode/100 != 2 {
+			return nil, fmt.Errorf("r2 list: %s: %s", resp.Status, strings.TrimSpace(string(body[:min(len(body), 512)])))
+		}
+		var page struct {
+			Keys []string `xml:"Contents>Key"`
+			Next string   `xml:"NextContinuationToken"`
+		}
+		if err := xml.Unmarshal(body, &page); err != nil {
+			return nil, fmt.Errorf("r2 list: %w", err)
+		}
+		keys = append(keys, page.Keys...)
+		if page.Next == "" {
+			return keys, nil
+		}
+		next = page.Next
+	}
 }
 
 // AvatarPrefix holds customers' own pictures, apart from the console's

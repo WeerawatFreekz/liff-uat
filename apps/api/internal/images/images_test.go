@@ -103,3 +103,38 @@ func TestOwns(t *testing.T) {
 		t.Fatal(s.URL("i/x.jpg"))
 	}
 }
+
+func TestSmallCopy(t *testing.T) {
+	img, err := Process(encodeJPEG(t, 2000, 1000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := img.Small
+	if s == nil || s.Width != SmallSide || s.Height != 320 || s.Key != SmallKey(img.Key) || !strings.HasSuffix(s.Key, "-640.jpg") {
+		t.Fatalf("small copy: %+v", s)
+	}
+	// A picture that is small already has one too: the app counts on the address.
+	img, err = Process(encodeJPEG(t, 300, 300))
+	if err != nil || img.Small == nil || img.Small.Width != 300 {
+		t.Fatalf("small picture: %v %+v", err, img.Small)
+	}
+	if a, err := ProcessAvatar(encodeJPEG(t, 900, 900)); err != nil || a.Small != nil {
+		t.Fatalf("avatar: %v %+v", err, a.Small)
+	}
+}
+
+func TestProcessFillsSpecks(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 200, 200))
+	for i := range src.Pix {
+		src.Pix[i] = 255
+	}
+	src.SetNRGBA(0, 0, color.NRGBA{0, 0, 0, 0})
+	var b bytes.Buffer
+	if err := png.Encode(&b, src); err != nil {
+		t.Fatal(err)
+	}
+	img, err := Process(b.Bytes())
+	if err != nil || img.ContentType != "image/jpeg" {
+		t.Fatalf("%v %s", err, img.ContentType)
+	}
+}

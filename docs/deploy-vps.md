@@ -234,6 +234,7 @@ Admin อัปโหลดรูปคูปอง / แบนเนอร์�
    ```
 5. ย้ายรูปเก่าที่เป็นลิงก์เว็บอื่นเข้า bucket (รันซ้ำได้ ตัวที่ย้ายแล้วจะข้าม):
    `docker compose exec api /app/api -images-import`
+   รูปที่เก็บไว้ก่อนมีรูปขนาดเล็ก (การ์ดในแอป 640 px): `docker compose exec api /app/api -images-small` สร้างเฉพาะที่ขาด ไม่ลบอะไร รันซ้ำได้
 6. เมื่อไม่มีลิงก์เว็บอื่นเหลือ ให้ CSP รับรูปจากโดเมนเราอย่างเดียว:
    `echo 'IMG_SRC=https://img-uat.sluxpop.com' >> .env && docker compose up -d caddy`
    (LIFF ยังรับรูปโปรไฟล์ LINE จาก `*.line-scdn.net` เสมอ)

@@ -499,7 +499,10 @@ function CampaignForm({
   );
   const [useN, setUseN] = useState(() => (campaign?.useMinutes ? String(splitMinutes(campaign.useMinutes)[0]) : ''));
   const [useUnit, setUseUnit] = useState(() => (campaign?.useMinutes ? splitMinutes(campaign.useMinutes)[1] : 60));
-  const useMinutes = (Number(useN) || 0) * useUnit; // 0 = until it closes
+  // Whether there is a time limit: a new coupon has to say (null = not chosen yet).
+  const [useLimit, setUseLimit] = useState<boolean | null>(campaign ? !!campaign.useMinutes : null);
+  const useOk = Number.isInteger(Number(useN)) && Number(useN) >= 1 && Number(useN) * useUnit <= 3650 * 1440;
+  const useMinutes = useLimit ? (Number(useN) || 0) * useUnit : 0; // 0 = until it closes
   const [codes, setCodes] = useState(() => initialCodeState(campaign));
   const [showOnHome, setShowOnHome] = useState(campaign?.showOnHome ?? true);
   const [category, setCategory] = useState(campaign?.category ?? '');
@@ -590,8 +593,8 @@ function CampaignForm({
     const useErr = validateUse(useMode, useUrl, linkDomains);
     if (useErr) return useErr;
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
-    if (useN && !(Number.isInteger(Number(useN)) && useMinutes >= 1 && useMinutes <= 3650 * 1440))
-      return 'เวลาที่ต้องใช้หลังกดรับต้องเป็นจำนวนเต็มตั้งแต่ 1 (ไม่เกิน 3,650 วัน) หรือเว้นว่าง';
+    if (useLimit === null) return 'เลือกระยะเวลาหลังกดรับ: จำกัดเวลา หรือใช้ได้จนถึงเวลาปิดรับ';
+    if (useLimit && !useOk) return 'ใส่ระยะเวลาหลังกดรับเป็นจำนวนเต็มตั้งแต่ 1 (ไม่เกิน 3,650 วัน)';
     return !editing && wsChoice === NEW_WS ? badSlug() : '';
   }
 
@@ -683,7 +686,8 @@ function CampaignForm({
     { label: 'รายละเอียด', done: !!description.trim(), to: 'sec-what' },
     { label: 'เงื่อนไข', done: !!conditions.trim(), to: 'sec-what' },
     { label: 'ภาษาอังกฤษ / จีน', done: !!(i18n.en?.title || i18n.zh?.title), to: 'sec-what' },
-    { label: 'จำนวนสิทธิ์และเวลา', done: timesOk && seats > 0, to: 'sec-when', must: true },
+    { label: 'จำนวนสิทธิ์และเวลาเปิด–ปิดรับ', done: timesOk && seats > 0, to: 'sec-when', must: true },
+    { label: 'ระยะเวลาหลังกดรับ', done: useLimit === false || (!!useLimit && useOk), to: 'sec-within', must: true },
     ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
   ];
@@ -828,7 +832,7 @@ function CampaignForm({
             <CodeFields value={codes} onChange={setCodes} locked={locked} campaign={campaign} />
           </FormSection>
 
-          <FormSection id="sec-when" need="must" locked={!locked} title="จำนวนสิทธิ์และเวลา" text="แจกกี่สิทธิ์ กดรับได้ช่วงไหน และใช้ได้นานเท่าไร">
+          <FormSection id="sec-when" need="must" locked={!locked} title="จำนวนสิทธิ์และเวลาเปิด–ปิดรับ" text="แจกกี่สิทธิ์ และลูกค้ากดรับได้ช่วงไหน">
             {locked && <p className="notice">มีคนกดรับสิทธิ์แล้ว {num(campaign.queued)} คน จึงแก้จำนวนสิทธิ์ เวลาเปิด และวิธีรับสิทธิ์ไม่ได้</p>}
             <div className="grid2">
               <label className="field">
@@ -849,21 +853,6 @@ function CampaignForm({
                   disabled={locked || importSeats != null || branchTotal != null}
                 />
               </label>
-              <div className="field">
-                <label htmlFor="use-n">
-                  กดรับแล้วต้องใช้ภายใน <span className="hint">เว้นว่าง = ใช้ได้จนถึงเวลาปิดรับ</span>
-                </label>
-                <span className="use-within">
-                  <input id="use-n" type="number" min={1} step={1} value={useN} onChange={(e) => setUseN(e.target.value)} placeholder="เช่น 2" />
-                  <select value={useUnit} onChange={(e) => setUseUnit(Number(e.target.value))} aria-label="หน่วยเวลา">
-                    {USE_UNITS.map(([m, label]) => (
-                      <option key={m} value={m}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              </div>
               <label className="field">
                 เปิดให้กดรับ <span className="hint">เวลาไทย</span>
                 <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={locked} />
@@ -885,20 +874,75 @@ function CampaignForm({
               {timesOk ? (
                 <>
                   ลูกค้ากดรับได้ <b>{fmtLocal(opensAt)}</b> ถึง <b>{fmtLocal(closesAt)}</b> ({howLong(opensAt, closesAt)})
-                  <br />
-                  {useMinutes > 0 ? (
-                    <>
-                      กดรับแล้วต้องใช้ภายใน <b>{withinText(useMinutes)}</b> และไม่เกินเวลาปิดรับ ใช้ไม่ทันขึ้น "หมดเวลา" สิทธิ์กลับเข้าคูปองให้คนอื่น คนเดิมรับซ้ำไม่ได้
-                      {locked && <> · การแก้มีผลกับคนที่กดรับหลังจากนี้</>}
-                    </>
-                  ) : (
-                    'กดรับแล้วใช้ที่ร้านได้จนถึงเวลาปิดรับ'
-                  )}
                 </>
               ) : (
                 'เวลาปิดรับต้องอยู่หลังเวลาเปิด'
               )}
             </p>
+          </FormSection>
+
+          <FormSection id="sec-within" need="must" title="ระยะเวลาหลังกดรับ" text="ลูกค้ากดรับแล้วต้องมาใช้ภายในเท่าไร แยกจากเวลาเปิด–ปิดรับด้านบน">
+            <div className="choices" role="radiogroup" aria-label="ระยะเวลาหลังกดรับ">
+              <label className={`choice${useLimit ? ' on' : ''}`}>
+                <input type="radio" name="use-limit" checked={useLimit === true} onChange={() => setUseLimit(true)} />
+                <span>
+                  <b>ต้องใช้ภายในเวลาที่กำหนด</b>
+                  <span className="hint">ใช้ไม่ทันขึ้น "หมดเวลา" สิทธิ์กลับเข้าคูปอง</span>
+                </span>
+              </label>
+              <label className={`choice${useLimit === false ? ' on' : ''}`}>
+                <input type="radio" name="use-limit" checked={useLimit === false} onChange={() => setUseLimit(false)} />
+                <span>
+                  <b>ไม่จำกัดเวลา</b>
+                  <span className="hint">กดรับแล้วใช้ได้จนถึงเวลาปิดรับ</span>
+                </span>
+              </label>
+            </div>
+            {useLimit && (
+              <>
+                <div className="field">
+                  <label htmlFor="use-n">กดรับแล้วต้องใช้ภายใน</label>
+                  <span className="use-within">
+                    <input id="use-n" type="number" min={1} step={1} value={useN} onChange={(e) => setUseN(e.target.value)} placeholder="เช่น 2" />
+                    <select value={useUnit} onChange={(e) => setUseUnit(Number(e.target.value))} aria-label="หน่วยเวลา">
+                      {USE_UNITS.map(([m, label]) => (
+                        <option key={m} value={m}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </div>
+                <div className="quick">
+                  <span className="muted small">เลือกเร็ว</span>
+                  {[30, 60, 180, 1440, 4320, 10080].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        const [n, unit] = splitMinutes(m);
+                        setUseN(String(n));
+                        setUseUnit(unit);
+                      }}
+                    >
+                      {withinText(m)}
+                    </button>
+                  ))}
+                </div>
+                {useOk && (
+                  <p className="sum">
+                    ก่อนรับ ลูกค้าจะเห็นข้อความว่าต้องใช้ภายใน <b>{withinText(useMinutes)}</b> (ไม่เกินเวลาปิดรับ) ใช้ไม่ทันแล้วรับคูปองนี้ซ้ำไม่ได้
+                    {locked && (
+                      <>
+                        <br />
+                        การแก้มีผลกับคนที่กดรับหลังจากนี้
+                      </>
+                    )}
+                  </p>
+                )}
+              </>
+            )}
           </FormSection>
 
           <FormSection id="sec-use" need="default" title="วิธีใช้คูปอง" text="ลูกค้ากดปุ่มบนคูปองในกระเป๋าแล้วไปที่ไหน: แสดงที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน">

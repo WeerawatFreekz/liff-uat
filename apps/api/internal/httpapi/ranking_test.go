@@ -33,3 +33,23 @@ func TestBoostOf(t *testing.T) {
 		t.Error("a level counts only while it lasts")
 	}
 }
+
+func TestHotFirst(t *testing.T) {
+	cards := []homeCard{
+		{ID: "ending", Phase: "open"}, {ID: "chain", Phase: "open"}, {ID: "soon", Phase: "upcoming"},
+		{ID: "few", Phase: "open"}, {ID: "hit", Phase: "open"},
+	}
+	uses := map[string]placeUses{"hit": {45, 30}, "few": {9, 8}, "soon": {99, 99}}
+	got := hotFirst(cards, uses, map[string]float64{"chain": 500, "hit": 1})
+	for i, id := range []string{"hit", "few", "chain", "ending", "soon"} {
+		if got[i].ID != id {
+			t.Fatalf("place %d: %s, want %s", i, got[i].ID, id)
+		}
+	}
+	if got[0].UsedHere != 45 || got[1].UsedHere != 0 {
+		t.Errorf("uses shown: %d, %d", got[0].UsedHere, got[1].UsedHere)
+	}
+	if cards[0].ID != "ending" || cards[4].UsedHere != 0 {
+		t.Error("the cards of the feed were changed")
+	}
+}

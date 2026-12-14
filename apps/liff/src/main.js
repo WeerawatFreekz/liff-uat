@@ -2087,6 +2087,7 @@ function homeCard(c, open, rank = 0, where = '') {
       h('div', null, badge),
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
+      c.usedHere ? h('div', { class: 'small used-here' }, t('ใช้แล้ว {n} คนใน 7 วัน', { n: fmtNum(c.usedHere) })) : null,
       where ? h('div', { class: 'small at' }, icon('pin', 'plain'), h('span', null, where)) : null,
       h('div', { class: 'muted small' }, when),
     ),
@@ -2616,14 +2617,15 @@ async function nearView(failed = null, back = false) {
       h('span', { class: 'where' }, h('strong', null, p.name), h('span', { class: 'muted small' }, `${t(p.province)} · ${t('{n} คูปอง', { n: fmtNum(p.coupons) })}`)),
       h('span', { class: 'far' }, p.km < Infinity ? (rough ? t('ราว {distance}', { distance: fmtKm(p.km) }) : fmtKm(p.km)) : '›'),
     );
-  const openPlace = (p) => () => listView({ place: p.id, source: 'near', km: rough ? Infinity : p.km });
+  // hot: chosen among the other places, what people use most there leads.
+  const openPlace = (p, hot = false) => () => listView({ place: p.id, hot, source: 'near', km: rough ? Infinity : p.km });
   const home = (label) => h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, label);
   const list = h('div', { class: 'places' });
   const show = (q = '') => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     // Looked for by name: any place, also the ones on the first tab.
     const found = (words.length ? sorted : rest).filter((p) => words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
-    list.replaceChildren(...found.slice(0, 30).map((p) => placeRow(p, openPlace(p))));
+    list.replaceChildren(...found.slice(0, 30).map((p) => placeRow(p, openPlace(p, true))));
     if (!found.length) list.append(h('p', { class: 'muted' }, t('ไม่พบสถานที่นี้')));
   };
   show();
@@ -2747,7 +2749,7 @@ async function listView(list) {
   const back = list.place ? { label: t('‹ ใกล้ฉัน'), fn: nearBack } : { label: t('‹ หน้าแรก'), fn: homeView };
   const alive = render(topbar(back), spinner(), bottomNav(null));
   const params = new URLSearchParams(
-    list.banner ? { banner: list.banner } : list.place ? { place: list.place } : list.shelf ? { shelf: list.shelf } : { series: list.series },
+    list.banner ? { banner: list.banner } : list.place ? { place: list.place, ...(list.hot ? { order: 'hot' } : {}) } : list.shelf ? { shelf: list.shelf } : { series: list.series },
   );
   let r;
   try {

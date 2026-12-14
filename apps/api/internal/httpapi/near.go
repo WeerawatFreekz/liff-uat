@@ -71,6 +71,7 @@ type nearPlace struct {
 
 	i18n  translations
 	cards []homeCard
+	hot   []homeCard // the same, most used there first (rankPlaces)
 }
 
 // placeLink: a coupon that can be used at a branch in a place.

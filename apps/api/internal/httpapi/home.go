@@ -39,6 +39,7 @@ type homeCard struct {
 	ClosesAt   time.Time `json:"closesAt"`
 	Phase      string    `json:"phase"` // upcoming | open | full | closed
 	Claimed    bool      `json:"claimed"`
+	UsedHere   int       `json:"usedHere,omitempty"` // behind a place, hot first: people who used it there in 7 days, from hotShown up
 	Category   string    `json:"category"`
 	ByBranch   bool      `json:"byBranch"`             // seats per branch: the total says nothing to the customer
 	BranchID   string    `json:"branchId,omitempty"`   // in a place's list: the branch there, chosen for them
@@ -408,6 +409,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 		s.Log.Warn("popularity", "err", err) // only "For you" uses it, as a tie-breaker
 	}
 	trend := s.trending(ctx, now)
+	s.rankPlaces(ctx, feed, trend)
 	feed.shelfItems, feed.shelfSeries = map[string][]homeCard{}, map[string][]homeSeries{}
 	// show: the first items of a shelf, the rest behind "ดูทั้งหมด".
 	show := func(d *shelfDef, all []homeCard) {
@@ -588,6 +590,9 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		for _, p := range feed.places {
 			if p.ID == id {
 				out.Title, items = p.i18n.title(lang, p.Name), p.cards
+				if r.URL.Query().Get("order") == "hot" {
+					items = p.hot
+				}
 			}
 		}
 	} else {

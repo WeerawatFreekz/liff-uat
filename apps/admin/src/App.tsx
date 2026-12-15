@@ -22,6 +22,8 @@ import { eventBy, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
 import { firstAllowed, SECTION_PERM, sectionFromHash, Shell, type Section } from './Shell';
 import { ShopTeam } from './ShopTeam';
+import { ShopHelpCard } from './ShopHelp';
+import { UsagePage } from './Usage';
 import { Roles } from './Roles';
 import { Customers } from './Customers';
 import { Reports } from './Reports';
@@ -297,7 +299,15 @@ export function App() {
           />
         )}
         {view.name === 'claims' && <Claims campaign={view.campaign} back={view.from ? () => go({ name: 'groups' }) : list} {...page} />}
-        {view.name === 'shops' && <Shops manage={can(me, 'shops.accounts')} {...page} />}
+        {view.name === 'shops' && (
+          <Shops
+            manage={can(me, 'shops.accounts')}
+            edit={can(me, 'shops.edit')}
+            actAs={can(me, 'shops.act_as') && !me.viaToken}
+            {...page}
+          />
+        )}
+        {view.name === 'usage' && <UsagePage canClose={can(me, 'shops.edit')} {...page} />}
         {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
@@ -1334,10 +1344,14 @@ function Claims({
 // phone to use a coupon.
 function Shops({
   manage,
+  edit,
+  actAs,
   notify,
   onAuthError,
 }: {
   manage: boolean; // may change shop teams
+  edit: boolean; // may change branch codes and close branches
+  actAs: boolean; // may act as the shop in its back office
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -1372,6 +1386,8 @@ function Shops({
         <ShopCode
           store={store}
           manage={manage}
+          edit={edit}
+          actAs={actAs}
           notify={notify}
           key={w.id}
           shop={w}
@@ -1390,6 +1406,8 @@ function ShopCode({
   shop,
   store,
   manage,
+  edit,
+  actAs,
   notify,
   onSaved,
   onAuthError,
@@ -1397,6 +1415,8 @@ function ShopCode({
   shop: Workspace;
   store: BranchStore;
   manage: boolean;
+  edit: boolean;
+  actAs: boolean;
   notify: (m: string) => void;
   onSaved: (w: Workspace) => void;
   onAuthError: (e: unknown) => boolean;
@@ -1473,6 +1493,7 @@ function ShopCode({
       {err && <p className="err">{err}</p>}
       <ShopBranches shop={shop} store={store} notify={notify} onAuthError={onAuthError} />
       <ShopTeam shop={shop} manage={manage} notify={notify} onAuthError={onAuthError} />
+      <ShopHelpCard shop={shop} edit={edit} actAs={actAs} notify={notify} onCodeChanged={() => void store.reload()} onAuthError={onAuthError} />
     </section>
   );
 }

@@ -245,9 +245,13 @@ a {
   gap: 4px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 20px;
+  overflow-x: auto; /* more tabs than fit on a phone: swipe */
+  scrollbar-width: none;
 }
 .tabs a {
-  padding: 12px 16px;
+  flex: none;
+  white-space: nowrap;
+  padding: 12px 14px;
   color: var(--muted);
   text-decoration: none;
   font-weight: 600;
@@ -592,4 +596,74 @@ a {
 }
 .uses {
   margin-bottom: 8px;
+}
+
+/* An Admin acting as the shop (part 5) */
+.act-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: #1e3a8a;
+  color: #fff;
+  font-size: 0.95rem;
+}
+.act-bar .btn.ghost {
+  background: #fff;
+  color: #1e3a8a;
+  border-color: #fff;
+  min-height: 40px;
+}
+.act-why {
+  opacity: 0.85;
+}
+
+/* Branches and notices from SLUXPOP */
+.branch-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.branch-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tag.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.notices li p {
+  margin: 4px 0;
+}
+.branch-line {
+  flex-wrap: wrap;
+}
+.branch-line > div:first-child {
+  flex: 1 1 160px;
+}
+.branch-side {
+  flex-wrap: wrap;
+}
+.branch-side .tag {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .act-why {
+    display: none;
+  }
+}
+.code-chip {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
 }

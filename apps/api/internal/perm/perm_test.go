@@ -43,7 +43,7 @@ func TestOperatorSeedMatchesCatalog(t *testing.T) {
 		got[string(k[1])] = true
 	}
 	// Not in the seed: owner-only before roles (yet grantable now), or added since 0044.
-	ownerOnlyBefore := map[Perm]bool{CustomersDelete: true, ShopsAccounts: true}
+	ownerOnlyBefore := map[Perm]bool{CustomersDelete: true, ShopsAccounts: true, ShopsActAs: true}
 	for _, d := range AdminDefs {
 		if got[string(d.Key)] == (d.SuperOnly || ownerOnlyBefore[d.Key]) {
 			t.Errorf("%s: in seed = %v, super-only = %v", d.Key, got[string(d.Key)], d.SuperOnly)

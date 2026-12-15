@@ -176,7 +176,7 @@ func (s *Server) vendorScan(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if !s.allow(ctx, "rl:scan:"+m.UserID, 120, 10*time.Minute) {
+	if !s.allow(ctx, "rl:scan:"+m.who(), 120, 10*time.Minute) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "สแกนบ่อยเกินไป รอสักครู่แล้วลองใหม่")
 		return
 	}
@@ -290,6 +290,10 @@ func (s *Server) vendorScan(w http.ResponseWriter, r *http.Request) {
 			res.Say = "คูปองนี้ใช้ได้ที่สาขา" + strings.Join(usable, ", ") + " เท่านั้น"
 			return nil
 		}
+		if paused, err := s.branchPaused(ctx, in.BranchID); err != nil || paused {
+			res.Result, res.Message, res.Say = "branch_paused", "สาขานี้ปิดชั่วคราว", "SLUXPOP ปิดสาขานี้ไว้ชั่วคราว ใช้คูปองที่สาขานี้ไม่ได้"
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE claims SET redeemed_at = now(), `+usedAtSQL("NULLIF($3, '')::uuid")+`
 			WHERE id = $1 AND workspace_id = $2 AND `+usableSQL, claimID, m.Workspace, in.BranchID)
@@ -302,8 +306,8 @@ func (s *Server) vendorScan(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method, branch_id)
-			VALUES ($1, $2, 'used', $3, $4, 'scan', NULLIF($5, '')::uuid)`,
-			claimID, m.Workspace, "shop:"+m.UserID, clientIP(r), in.BranchID); err != nil {
+			VALUES ($1, $2, 'used', $3, $4, $6, NULLIF($5, '')::uuid)`,
+			claimID, m.Workspace, m.actor(), clientIP(r), in.BranchID, scanMethod(m)); err != nil {
 			return err
 		}
 		now := time.Now()
@@ -424,7 +428,7 @@ func (s *Server) vendorUndoUse(w http.ResponseWriter, r *http.Request) {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method, branch_id, note)
 			VALUES ($1, $2, 'unused', $3, $4, 'shop', NULLIF($5, '')::uuid, 'ยกเลิกภายใน 5 นาทีที่หน้าร้าน')`,
-			claimID, m.Workspace, "shop:"+m.UserID, clientIP(r), branch)
+			claimID, m.Workspace, m.actor(), clientIP(r), branch)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {

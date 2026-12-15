@@ -236,6 +236,13 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "branch_required", "กรุณาเลือกสาขา")
 			return
 		}
+		if paused, err := s.branchPaused(ctx, branch); err != nil {
+			s.internal(w, "branch paused", err)
+			return
+		} else if paused {
+			writeErr(w, http.StatusConflict, "branch_paused", "สาขานี้ปิดชั่วคราว เลือกสาขาอื่น")
+			return
+		}
 	}
 
 	if m.Mode == "instant" {

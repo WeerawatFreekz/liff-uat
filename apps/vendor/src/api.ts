@@ -26,9 +26,22 @@ export function newLoginId() {
 }
 if (!loginId) newLoginId();
 
+// An Admin acting as the shop: the pass comes in the address's #part (never
+// sent to a server), is kept for this tab only, and goes with every call.
+const ACT = 'actPass';
+const actInLink = location.hash.match(/^#\/act\/([A-Za-z0-9_-]{40,64})$/);
+if (actInLink) {
+  sessionStorage.setItem(ACT, actInLink[1]);
+  history.replaceState(null, '', `${location.pathname}#/`);
+}
+export const acting = () => !!sessionStorage.getItem(ACT);
+export const forgetAct = () => sessionStorage.removeItem(ACT);
+
 export async function api<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { 'X-Lang': 'th', 'X-Login': loginId };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const pass = sessionStorage.getItem(ACT);
+  if (pass) headers['X-Act-As'] = pass;
   let res: Response;
   try {
     res = await fetch(`/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -61,6 +74,46 @@ export interface Me {
   name: string;
   phone: string;
   shops: MyShop[];
+  act?: { admin: string; roleName: string; reason: string; endsAt: string }; // an Admin acting as the shop
+}
+
+export interface HelpBranch {
+  id: string;
+  name: string;
+  paused: boolean;
+  pausedNote: string;
+  code?: string; // only for those who may see branch codes
+}
+
+export interface ShopNotice {
+  id: string;
+  kind: 'code_reset' | 'branch_paused' | 'branch_resumed' | 'act_start' | 'act_end';
+  branchId: string;
+  title: string;
+  body: string;
+  byAdmin: string;
+  createdAt: string;
+}
+
+export interface ActVisit {
+  id: string;
+  admin: string;
+  role: string;
+  branch: string;
+  reason: string;
+  startedAt: string;
+  endsAt: string;
+  endedAt: string | null;
+  actions: string[];
+}
+
+export interface UsageRow {
+  branchId: string; // "" = coupons not tied to a branch
+  branch: string;
+  used: number;
+  methods: Record<string, number>;
+  undone: number;
+  timedOut: number;
 }
 
 export interface Overview {
@@ -103,7 +156,7 @@ export interface Team {
   branches: Branch[];
 }
 
-export type ScanOutcome = 'ok' | 'used' | 'expired' | 'wrong_branch' | 'other_shop' | 'not_found' | 'no_scan';
+export type ScanOutcome = 'ok' | 'used' | 'expired' | 'wrong_branch' | 'other_shop' | 'not_found' | 'no_scan' | 'branch_paused';
 
 export interface ScanResult {
   result: ScanOutcome;
@@ -158,6 +211,9 @@ export const vendor = {
   updateMember: (ws: string, user: string, role: string, branchIds: string[]) =>
     api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'PATCH', body: { role, branchIds } }),
   removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
+  help: (ws: string) => api<{ branches: HelpBranch[]; notices: ShopNotice[]; visits: ActVisit[] }>(`${shop(ws)}/help`),
+  usage: (ws: string, days: number) => api<{ days: number; branches: UsageRow[] }>(`${shop(ws)}/usage?days=${days}`),
+  actEnd: () => api<unknown>('/vendor/act/end', { method: 'POST' }),
   scan: (ws: string, code: string, branchId: string) => api<ScanResult>(`${shop(ws)}/scan`, { method: 'POST', body: { code, branchId } }),
   recent: (ws: string) => api<{ uses: RecentUse[]; undoMinutes: number }>(`${shop(ws)}/recent`),
   undoUse: (ws: string, claim: string) => api<unknown>(`${shop(ws)}/uses/${encodeURIComponent(claim)}/undo`, { method: 'POST' }),

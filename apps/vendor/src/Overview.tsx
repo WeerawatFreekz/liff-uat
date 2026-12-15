@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, vendor, type MyShop, type Overview as Data } from './api';
+import { ApiError, acting, vendor, type MyShop, type Overview as Data, type UsageRow } from './api';
 import { Leave } from './Leave';
 
 const RANGES = [
@@ -12,11 +12,17 @@ export function Overview({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
   const [days, setDays] = useState(7);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
+  const [usage, setUsage] = useState<UsageRow[] | null>(null);
 
   useEffect(() => {
     setData(null);
+    setUsage(null);
     setError('');
     vendor.overview(shop.id, days).then(setData, (e: ApiError) => setError(e.message));
+    vendor.usage(shop.id, days).then(
+      (u) => setUsage(u.branches),
+      () => setUsage([]),
+    );
   }, [shop.id, days]);
 
   const total = data?.branches.reduce((a, b) => ({ claimed: a.claimed + b.claimed, used: a.used + b.used }), { claimed: 0, used: 0 });
@@ -85,9 +91,62 @@ export function Overview({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
               </tbody>
             </table>
           )}
+          {usage && usage.length > 0 && <HowUsed rows={usage} />}
         </>
       )}
-      <Leave shop={shop} onLeft={onLeft} />
+      {!acting() && <Leave shop={shop} onLeft={onLeft} />}
+    </>
+  );
+}
+
+const n = (x: number) => x.toLocaleString('th-TH');
+
+// How staff confirmed coupons at each branch. A branch that only ever types the
+// code may have given it away; scanning the customer's QR is the safer way.
+function HowUsed({ rows }: { rows: UsageRow[] }) {
+  return (
+    <>
+      <h2>ยืนยันการใช้อย่างไร</h2>
+      <table className="table">
+        <caption className="sr">วิธียืนยันการใช้คูปองแยกตามสาขา</caption>
+        <thead>
+          <tr>
+            <th scope="col">สาขา</th>
+            <th scope="col" className="n">
+              สแกน QR
+            </th>
+            <th scope="col" className="n">
+              กรอกรหัส
+            </th>
+            <th scope="col" className="n">
+              วิธีอื่น
+            </th>
+            <th scope="col" className="n">
+              ยกเลิก
+            </th>
+            <th scope="col" className="n">
+              หมดเวลา
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const scan = r.methods.scan ?? 0;
+            const code = (r.methods.branch_code ?? 0) + (r.methods.shop_code ?? 0);
+            return (
+              <tr key={r.branchId || 'none'}>
+                <th scope="row">{r.branch || 'สาขาหลัก'}</th>
+                <td className="n">{n(scan)}</td>
+                <td className="n">{n(code)}</td>
+                <td className="n">{n(r.used - scan - code)}</td>
+                <td className="n">{n(r.undone)}</td>
+                <td className="n">{n(r.timedOut)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="muted small">วิธีอื่น: ลูกค้ากดเอง หรือทีมงาน SLUXPOP ยืนยันให้ · หมดเวลา: ลูกค้ากดรับแล้วไม่ได้ใช้ภายในเวลา</p>
     </>
   );
 }

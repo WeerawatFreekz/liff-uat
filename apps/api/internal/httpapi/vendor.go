@@ -32,6 +32,7 @@ type shopMember struct {
 	UserID, Workspace, Role, RoleName string
 	Perms                             perm.Set
 	Branches                          []string // the branches they work at; nil = every branch
+	Act                               *actPass // an Admin acting as the shop; nil = the shop's own person
 }
 
 // sees reports whether the member may see branch b.
@@ -66,6 +67,18 @@ func (s *Server) loadMember(ctx context.Context, userID, ws string) (shopMember,
 // shopCan lets a member of the shop in the path through only with permission
 // p. Not a member and no permission look the same to the caller.
 func (s *Server) shopCan(p perm.Perm, next http.HandlerFunc) http.HandlerFunc {
+	acting := s.actCan(p, next)
+	member := s.shopMemberCan(p, next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(actHeader) != "" {
+			acting(w, r)
+			return
+		}
+		member(w, r)
+	}
+}
+
+func (s *Server) shopMemberCan(p perm.Perm, next http.HandlerFunc) http.HandlerFunc {
 	return s.requireUser(func(w http.ResponseWriter, r *http.Request) {
 		sess, _ := sessionFrom(r)
 		ws := r.PathValue("ws")
@@ -98,6 +111,10 @@ func (s *Server) shopLog(r *http.Request, m shopMember, action, targetType, targ
 		RequestID: reqid.From(r.Context()), ActorType: activity.Shop, ActorID: m.UserID, ActorRole: m.Role,
 		Action: action, TargetType: targetType, TargetID: target, WorkspaceID: ws, Result: result, Reason: reason,
 		IP: clientIP(r), Detail: detail,
+	}
+	if m.Act != nil { // an Admin acting as the shop: logged as the Admin, on behalf of the shop role
+		e.ActorType, e.ActorID, e.ActorRole, e.ActAs = activity.Admin, m.Act.AdminEmail, "admin", m.Role
+		s.noteAct(r.Context(), m.Act, action+":"+result)
 	}
 	if err := activity.Add(context.WithoutCancel(r.Context()), s.DB, e); err != nil {
 		s.Log.ErrorContext(r.Context(), "activity log", "err", err)
@@ -448,10 +465,19 @@ func (s *Server) vendorCreateInvite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ชื่อผู้รับคำเชิญยาวเกิน 60 ตัวอักษร")
 		return
 	}
+	if m.Act != nil && in.Role == perm.ShopOwner {
+		s.shopLog(r, m, "shop.invite_create", "invite", "", activity.Denied, "act_blocked", map[string]any{"role": in.Role})
+		writeErr(w, http.StatusForbidden, "act_blocked", "ตอนเข้าแทนร้านเชิญ Owner Admin ไม่ได้ ทำจากหน้า Admin แทน")
+		return
+	}
 	if !s.memberInputOK(w, r, m.Workspace, &in) {
 		return
 	}
-	id, token, expires, err := s.makeInvite(r.Context(), m.Workspace, in, &m.UserID)
+	var by *string
+	if m.Act == nil {
+		by = &m.UserID
+	}
+	id, token, expires, err := s.makeInvite(r.Context(), m.Workspace, in, by)
 	if err != nil {
 		s.internal(w, "create invite", err)
 		return
@@ -553,6 +579,9 @@ func (s *Server) vendorUpdateMember(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT role FROM memberships WHERE workspace_id::text = $1 AND user_id::text = $2 FOR UPDATE`,
 			m.Workspace, user).Scan(&before); err != nil {
 			return err
+		}
+		if m.Act != nil && (before == perm.ShopOwner || in.Role == perm.ShopOwner) {
+			return badInput{"ตอนเข้าแทนร้านเปลี่ยน Role ของ Owner Admin ไม่ได้ ทำจากหน้า Admin แทน"}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE memberships SET role = $3 WHERE workspace_id::text = $1 AND user_id::text = $2`, m.Workspace, user, in.Role); err != nil {
 			return err

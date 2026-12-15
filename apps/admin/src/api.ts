@@ -830,6 +830,12 @@ export const api = {
   shopTeam: (ws: string) => call<ShopTeam>('GET', `/workspaces/${ws}/team`),
   shopInvite: (ws: string, c: TeamChange) => call<{ id: string; link: string; expiresAt: string }>('POST', `/workspaces/${ws}/team/invites`, c),
   shopRevokeInvite: (ws: string, id: string) => call<{ ok: boolean }>('POST', `/workspaces/${ws}/team/invites/${id}/revoke`, {}),
+  shopHelp: (ws: string) => call<ShopHelp>('GET', `/workspaces/${ws}/help`),
+  actAs: (ws: string, body: { role: string; branchId: string; reason: string }) => call<{ link: string; endsAt: string }>('POST', `/workspaces/${ws}/act-as`, body),
+  resetBranchCode: (ws: string, id: string, body: { reason: string; note: string }) => call<{ redeemCode: string }>('POST', `/workspaces/${ws}/branches/${id}/reset-code`, body),
+  pauseBranch: (ws: string, id: string, body: { paused: boolean; note: string }) => call<{ paused: boolean }>('POST', `/workspaces/${ws}/branches/${id}/pause`, body),
+  usage: (days: number) => call<Usage>('GET', `/usage?days=${days}`),
+  closeReview: (body: { workspaceId: string; branchId: string; kind: string; note: string }) => call<{ id: string }>('POST', '/usage/reviews', body),
   shopUpdateMember: (ws: string, user: string, c: TeamChange) => call<{ ok: boolean }>('PATCH', `/workspaces/${ws}/team/${user}`, c),
   shopRemoveMember: (ws: string, user: string, reason: string, code: string) =>
     call<{ ok: boolean }>('POST', `/workspaces/${ws}/team/${user}/remove`, { reason, code }),
@@ -997,4 +1003,49 @@ export interface ReportOption {
   shopId?: string;
   category?: string;
   ended?: boolean;
+}
+
+// Helping a shop (part 5): its branches, what it was told, Admin visits.
+export interface ShopHelp {
+  branches: { id: string; name: string; paused: boolean; pausedNote: string }[];
+  notices: { id: string; kind: string; branchId: string; title: string; body: string; byAdmin: string; createdAt: string }[];
+  visits: { id: string; admin: string; role: string; branch: string; reason: string; startedAt: string; endsAt: string; endedAt: string | null; actions: string[] }[];
+}
+
+// How coupons were confirmed per branch, and checks worth a look (part 4).
+export interface UsageRow {
+  workspaceId: string;
+  shop: string;
+  branchId: string; // "" = not tied to a branch
+  branch: string;
+  used: number;
+  methods: Record<string, number>;
+  undone: number;
+  timedOut: number;
+}
+export interface UsageCheck {
+  workspaceId: string;
+  shop: string;
+  branchId: string;
+  branch: string;
+  kind: string;
+  title: string;
+  detail: string;
+}
+export interface UsageReview {
+  id: string;
+  workspaceId: string;
+  shop: string;
+  branchId: string;
+  branch: string;
+  kind: string;
+  note: string;
+  closedBy: string;
+  closedAt: string;
+}
+export interface Usage {
+  days: number;
+  branches: UsageRow[];
+  checks: UsageCheck[];
+  reviews: UsageReview[];
 }

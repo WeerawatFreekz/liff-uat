@@ -24,6 +24,7 @@ const TONE: Record<string, { icon: string; tone: string }> = {
   other_shop: { icon: '✕', tone: 'bad' },
   not_found: { icon: '?', tone: 'bad' },
   no_scan: { icon: '⌨', tone: 'warn' },
+  branch_paused: { icon: '⏸', tone: 'warn' },
   error: { icon: '✕', tone: 'bad' },
 };
 

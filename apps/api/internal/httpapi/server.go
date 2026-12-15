@@ -99,13 +99,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.act("coupon.self_use", "campaign", "campaignId", s.selfUseClaim)))
 
 	// The shop back office (its own website, same customer sign-in).
-	mux.HandleFunc("GET /v1/vendor/me", s.requireUser(s.vendorMe))
+	mux.HandleFunc("GET /v1/vendor/me", s.vendorMeRoute())
+	mux.HandleFunc("POST /v1/vendor/act/end", s.vendorActEnd)
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/help", s.shopCan(perm.ShopOverview, s.vendorShopHelp))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/usage", s.shopCan(perm.ShopOverview, s.vendorUsage))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/overview", s.shopCan(perm.ShopOverview, s.vendorOverview))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/team", s.shopCan(perm.ShopTeam, s.vendorTeam))
 	mux.HandleFunc("POST /v1/vendor/shops/{ws}/invites", s.shopCan(perm.ShopTeam, s.vendorCreateInvite))
 	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/invites/{id}", s.shopCan(perm.ShopTeam, s.vendorRevokeInvite))
 	mux.HandleFunc("PATCH /v1/vendor/shops/{ws}/members/{user}", s.shopCan(perm.ShopTeam, s.vendorUpdateMember))
-	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/members/{user}", s.requireUser(s.vendorRemoveMember)) // leaving needs no permission
+	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/members/{user}", notActing(s.requireUser(s.vendorRemoveMember))) // leaving needs no permission
 	mux.HandleFunc("POST /v1/vendor/shops/{ws}/scan", s.shopCan(perm.ShopRedeem, s.vendorScan))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/recent", s.shopCan(perm.ShopRedeem, s.vendorRecent))
 	mux.HandleFunc("POST /v1/vendor/shops/{ws}/uses/{claim}/undo", s.shopCan(perm.ShopRedeem, s.vendorUndoUse))
@@ -228,6 +231,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/branches", s.can(perm.ShopsEdit, s.adminSaveBranch))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/branches/{id}", s.can(perm.ShopsEdit, s.adminSaveBranch))
 	mux.HandleFunc("DELETE /v1/admin/workspaces/{ws}/branches/{id}", s.can(perm.ShopsEdit, s.adminDeleteBranch))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/branches/{id}/reset-code", s.can(perm.ShopsEdit, s.adminResetBranchCode))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/branches/{id}/pause", s.can(perm.ShopsEdit, s.adminPauseBranch))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/act-as", s.can(perm.ShopsActAs, s.adminActAs))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/help", s.can(perm.ShopsView, s.adminShopHelp))
+	mux.HandleFunc("GET /v1/admin/usage", s.can(perm.ShopsView, s.adminUsage))
+	mux.HandleFunc("POST /v1/admin/usage/reviews", s.can(perm.ShopsEdit, s.adminCloseReview))
 	mux.HandleFunc("GET /v1/admin/coupons", s.can(perm.CampaignsView, s.adminAllCoupons))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/coupons", s.can(perm.CampaignsView, s.adminShopCoupons))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/word", s.can(perm.CampaignsView, s.adminTryWord))

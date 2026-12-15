@@ -1,7 +1,7 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'join' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'roles' | 'account';
+export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'join' | 'usage' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'roles' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -11,6 +11,7 @@ const ICON: Record<Section | 'menu' | 'out', string> = {
   coupons: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 6v2.5M14 11v2M14 15.5V18',
   shops: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9.5 20v-6h5v6',
   join: 'M4 10v10h9M4 10l2-6h12l2 6zM18 13v8M14 17h8', // a shop, and one more
+  usage: 'M4 20V10M10 20V4M16 20v-6M14 9a3 3 0 1 0 .01 0ZM16.2 11.2 20 15', // bars, looked at closely
   home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
   search: 'M10.5 4a6.5 6.5 0 1 0 .01 0ZM15.3 15.3 20.5 20.5',
   texts: 'M3 6h10M8 3v3M11 6c-1 4-4 7-8 8M5 9c1.5 3 4 4.5 6.5 5M12 21l4.5-11L21 21M13.7 17h5.6',
@@ -48,6 +49,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
       ['coupons', 'คูปองของร้าน'],
       ['shops', 'ร้านค้า / สาขา'],
       ['join', 'ร้านสมัคร'],
+      ['usage', 'ตรวจการใช้'],
     ],
   },
   {
@@ -88,6 +90,7 @@ export const SECTION_PERM: Partial<Record<Section, string>> = {
   coupons: 'campaigns.view',
   shops: 'shops.view',
   join: 'shops.approve',
+  usage: 'shops.view',
   home: 'home.edit',
   search: 'search.edit',
   texts: 'content.edit',

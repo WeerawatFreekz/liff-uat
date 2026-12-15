@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { ApiError, vendor, type Branch, type Member, type MyShop, type ShopRole, type Team } from './api';
+import { ApiError, acting, vendor, type Branch, type Member, type MyShop, type ShopRole, type Team } from './api';
 import { Leave } from './Leave';
 
 const OWNER = 'shop_owner';
@@ -119,7 +119,7 @@ export function TeamPage({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
           )}
         </>
       )}
-      <Leave shop={shop} onLeft={onLeft} />
+      {!acting() && <Leave shop={shop} onLeft={onLeft} />}
     </>
   );
 }

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, can, newLoginId, vendor, type Me, type MyShop } from './api';
+import { ApiError, acting, can, forgetAct, newLoginId, vendor, type Me, type MyShop } from './api';
 import { startHuman } from './human';
 import { Login } from './Login';
 import { Join } from './Join';
 import { Overview } from './Overview';
 import { TeamPage } from './Team';
 import { ScanPage } from './Scan';
+import { HelpPage } from './Help';
 
-type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'join'; token: string };
+type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'help' } | { name: 'join'; token: string };
 
 // The invitation token stays in the address's #part, which browsers never send.
 function parse(hash: string): Route {
@@ -15,6 +16,7 @@ function parse(hash: string): Route {
   if (join) return { name: 'join', token: join[1] };
   if (hash === '#/team') return { name: 'team' };
   if (hash === '#/scan') return { name: 'scan' };
+  if (hash === '#/help') return { name: 'help' };
   return { name: 'overview' };
 }
 
@@ -26,6 +28,7 @@ export function App() {
   const [error, setError] = useState('');
   const [shopId, setShopId] = useState(() => localStorage.getItem(SHOP) ?? '');
   const [deadLink, setDeadLink] = useState(''); // why the invitation link no longer works
+  const [actOver, setActOver] = useState(''); // an Admin's visit as the shop ended
   const joinToken = route.name === 'join' ? route.token : '';
 
   // A revoked, used or expired link says so before the sign-in page, so no one asks for an OTP for nothing.
@@ -49,7 +52,10 @@ export function App() {
   const load = useCallback(() => {
     setError('');
     return vendor.me().then(setMe, (e: ApiError) => {
-      if (e.status === 401) setMe(null);
+      if (e.code === 'act_ended') {
+        forgetAct();
+        setActOver(e.message);
+      } else if (e.status === 401) setMe(null);
       else setError(e.message);
     });
   }, []);
@@ -84,6 +90,14 @@ export function App() {
         </button>
       </main>
     );
+  if (actOver)
+    return (
+      <main className="center narrow">
+        <h1>ออกจากหลังบ้านร้านแล้ว</h1>
+        <p className="muted">{actOver}</p>
+        <p className="muted small">ปิดแท็บนี้ได้เลย</p>
+      </main>
+    );
   if (deadLink)
     return (
       <main className="center narrow">
@@ -98,6 +112,12 @@ export function App() {
     );
   if (me === undefined) return <main className="center muted">กำลังโหลด…</main>;
   if (me === null) return <Login joining={route.name === 'join'} onDone={load} />;
+
+  const endAct = async () => {
+    await vendor.actEnd().catch(() => undefined);
+    forgetAct();
+    setActOver('ร้านเห็นว่าทีมงานเข้ามาเพราะอะไรและทำอะไรบ้างที่หน้า "สาขาและแจ้งเตือน"');
+  };
 
   if (route.name === 'join')
     return (
@@ -119,10 +139,12 @@ export function App() {
     { key: 'scan', label: 'สแกน', show: can(shop, 'shop.redeem') },
     { key: 'overview', label: 'ภาพรวม', show: can(shop, 'shop.overview') },
     { key: 'team', label: 'ทีม', show: can(shop, 'shop.team') },
+    { key: 'help', label: 'สาขาและแจ้งเตือน', show: can(shop, 'shop.overview') },
   ].filter((t) => t.show);
 
   return (
     <div className="shell">
+      {me.act && acting() && <ActBar act={me.act} shop={shop.name} onEnd={() => void endAct()} />}
       <header className="top">
         <div className="brand">
           <span className="dot" aria-hidden="true" />
@@ -146,9 +168,11 @@ export function App() {
           <span>
             {me.name || me.phone} · {shop.roleName}
           </span>
-          <button className="link" onClick={() => void logout()}>
-            ออกจากระบบ
-          </button>
+          {!me.act && (
+            <button className="link" onClick={() => void logout()}>
+              ออกจากระบบ
+            </button>
+          )}
         </div>
       </header>
       <nav className="tabs" aria-label="เมนู">
@@ -159,7 +183,9 @@ export function App() {
         ))}
       </nav>
       <main className="page" key={shop.id}>
-        {route.name === 'scan' && can(shop, 'shop.redeem') ? (
+        {route.name === 'help' && can(shop, 'shop.overview') ? (
+          <HelpPage shop={shop} />
+        ) : route.name === 'scan' && can(shop, 'shop.redeem') ? (
           <ScanPage shop={shop} />
         ) : route.name === 'team' && can(shop, 'shop.team') ? (
           <TeamPage shop={shop} onLeft={load} />
@@ -169,6 +195,29 @@ export function App() {
           <p className="muted">บัญชีนี้ยังไม่มีสิทธิ์ดูหน้าไหนในร้านนี้ ติดต่อ Owner Admin ของร้าน</p>
         )}
       </main>
+    </div>
+  );
+}
+
+// Always on screen while an Admin acts as the shop: who, as what, until when.
+function ActBar({ act, shop, onEnd }: { act: NonNullable<Me['act']>; shop: string; onEnd: () => void }) {
+  const [left, setLeft] = useState(() => Math.max(0, new Date(act.endsAt).getTime() - Date.now()));
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, new Date(act.endsAt).getTime() - Date.now())), 15000);
+    return () => clearInterval(t);
+  }, [act.endsAt]);
+  useEffect(() => {
+    if (left === 0) onEnd();
+  }, [left, onEnd]);
+  return (
+    <div className="act-bar" role="status">
+      <span>
+        <strong>กำลังเข้าแทนร้าน {shop}</strong> ในฐานะ {act.roleName} · {act.admin} · เหลือ {Math.ceil(left / 60000)} นาที
+        <span className="act-why"> · เหตุผล: {act.reason}</span>
+      </span>
+      <button className="btn ghost" onClick={onEnd}>
+        ออกจากร้าน
+      </button>
     </div>
   );
 }

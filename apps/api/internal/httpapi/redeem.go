@@ -262,9 +262,20 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(in.Code)
 	branch, problem, msg := whereUsed(code, shopCode, branches)
+	if problem == "" {
+		if paused, err := s.branchPaused(ctx, branch); err != nil {
+			s.internal(w, "branch paused", err)
+			return
+		} else if paused {
+			problem, msg = "branch_paused", branchPausedText
+		}
+	}
+	if problem == "wrong_code" || problem == "wrong_branch" || problem == "branch_paused" {
+		s.countMiss(ctx, wsID, problem)
+	}
 	if problem != "" {
 		status := http.StatusBadRequest
-		if problem == "no_code" {
+		if problem == "no_code" || problem == "branch_paused" {
 			status = http.StatusConflict
 		}
 		writeErr(w, status, problem, msg)

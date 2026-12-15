@@ -132,7 +132,7 @@ func (s *Server) checkApplication(ctx context.Context, a adminApplication, out *
 			return err
 		}
 	}
-	if err = s.DB.QueryRow(ctx, `SELECT count(*)::int FROM memberships WHERE user_id = $1 AND role = 'owner' AND workspace_id::text <> $2`,
+	if err = s.DB.QueryRow(ctx, `SELECT count(*)::int FROM memberships WHERE user_id = $1 AND role = 'shop_owner' AND workspace_id::text <> $2`,
 		a.CustomerID, a.ShopID).Scan(&out.OwnerShops); err != nil {
 		return err
 	}
@@ -293,7 +293,7 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 		shop, place, branch, randomCode(6), floor); err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, 'owner')`, shop, a.CustomerID); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, 'shop_owner')`, shop, a.CustomerID); err != nil {
 		return "", err
 	}
 	if in.LinkName != "" {

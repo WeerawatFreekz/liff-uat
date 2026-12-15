@@ -95,6 +95,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.act("coupon.redeem", "campaign", "campaignId", s.redeemClaim)))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.act("coupon.self_use", "campaign", "campaignId", s.selfUseClaim)))
 
+	// The shop back office (its own website, same customer sign-in).
+	mux.HandleFunc("GET /v1/vendor/me", s.requireUser(s.vendorMe))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/overview", s.shopCan(perm.ShopOverview, s.vendorOverview))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/team", s.shopCan(perm.ShopTeam, s.vendorTeam))
+	mux.HandleFunc("POST /v1/vendor/shops/{ws}/invites", s.shopCan(perm.ShopTeam, s.vendorCreateInvite))
+	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/invites/{id}", s.shopCan(perm.ShopTeam, s.vendorRevokeInvite))
+	mux.HandleFunc("PATCH /v1/vendor/shops/{ws}/members/{user}", s.shopCan(perm.ShopTeam, s.vendorUpdateMember))
+	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/members/{user}", s.requireUser(s.vendorRemoveMember)) // leaving needs no permission
+	mux.HandleFunc("POST /v1/vendor/invites/preview", s.requireUser(s.vendorInvitePreview))
+	mux.HandleFunc("POST /v1/vendor/invites/accept", s.requireUser(s.vendorInviteAccept))
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))
 	mux.HandleFunc("GET /v1/shop/link-name", s.requireUser(s.shopLinkName))
 	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.shopPhoto))

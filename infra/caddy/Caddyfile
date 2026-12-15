@@ -78,3 +78,19 @@
 		reverse_proxy web:8080
 	}
 }
+
+# The shops' back office: the same customer sign-in (phone + OTP, cookie of
+# this host only) and the same bot check before an SMS.
+{$SITE_SCHEME:}{$VENDOR_DOMAIN:vendor.localhost} {
+	import security_headers ()
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy vendor:8080
+	}
+}

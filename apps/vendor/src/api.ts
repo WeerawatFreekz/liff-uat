@@ -1,0 +1,142 @@
+// Calls to the API on this same origin. The session is the web cookie the
+// API sets at sign-in (this host only).
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  ref?: string;
+  extra?: Record<string, number>;
+  constructor(status: number, body: { error?: string; message?: string; ref?: string; extra?: Record<string, number> } | null) {
+    const ref = body?.ref;
+    let msg = body?.message || 'ระบบขัดข้อง ลองใหม่อีกครั้ง';
+    if (status >= 500 && ref) msg += ` (รหัสอ้างอิง ${ref})`;
+    super(msg);
+    this.status = status;
+    this.code = body?.error ?? '';
+    this.ref = ref;
+    this.extra = body?.extra;
+  }
+}
+
+// Names one sign-in before there is a session (the API keys the OTP to it).
+let loginId = sessionStorage.getItem('login') ?? '';
+export function newLoginId() {
+  loginId = crypto.randomUUID().replaceAll('-', '');
+  sessionStorage.setItem('login', loginId);
+}
+if (!loginId) newLoginId();
+
+export async function api<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = { 'X-Lang': 'th', 'X-Login': loginId };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let res: Response;
+  try {
+    res = await fetch(`/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, { error: 'network', message: 'เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' });
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team';
+
+export interface Branch {
+  id: string;
+  name: string;
+}
+
+export interface MyShop {
+  id: string;
+  name: string;
+  role: string;
+  roleName: string;
+  permissions: Perm[];
+  allBranches: boolean;
+  branches: Branch[];
+}
+
+export interface Me {
+  name: string;
+  phone: string;
+  shops: MyShop[];
+}
+
+export interface Overview {
+  days: number;
+  openCoupons: number;
+  branches: { id: string; name: string; claimed: number; used: number }[];
+}
+
+export interface Member {
+  userId: string;
+  name: string;
+  phone: string;
+  role: string;
+  roleName: string;
+  branches: Branch[];
+  joinedAt: string;
+  you: boolean;
+}
+
+export interface Invite {
+  id: string;
+  role: string;
+  roleName: string;
+  branches: Branch[];
+  note: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface ShopRole {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface Team {
+  members: Member[];
+  invites: Invite[];
+  roles: ShopRole[];
+  branches: Branch[];
+}
+
+export interface InviteView {
+  shop: string;
+  roleName: string;
+  branches: Branch[];
+  expiresAt: string;
+  member: boolean;
+}
+
+export interface AuthConfig {
+  turnstileSiteKey: string;
+  termsUrl: string;
+  privacyUrl: string;
+}
+
+const shop = (ws: string) => `/vendor/shops/${encodeURIComponent(ws)}`;
+
+export const vendor = {
+  config: () => api<AuthConfig>('/auth/config'),
+  sendCode: (phone: string) =>
+    api<{ expiresIn: number; resendIn: number }>('/auth/otp', { method: 'POST', body: { phone, terms: true, offers: false } }),
+  verify: (code: string, remember: boolean) => api<unknown>('/auth/verify', { method: 'POST', body: { code, remember } }),
+  logout: () => api<unknown>('/auth/logout', { method: 'POST' }),
+  human: (token: string) => api<{ validFor: number }>('/human', { method: 'POST', body: { token } }),
+  me: () => api<Me>('/vendor/me'),
+  overview: (ws: string, days: number) => api<Overview>(`${shop(ws)}/overview?days=${days}`),
+  team: (ws: string) => api<Team>(`${shop(ws)}/team`),
+  invite: (ws: string, role: string, branchIds: string[], note: string) =>
+    api<{ id: string; token: string; expiresAt: string }>(`${shop(ws)}/invites`, { method: 'POST', body: { role, branchIds, note } }),
+  revokeInvite: (ws: string, id: string) => api<unknown>(`${shop(ws)}/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  updateMember: (ws: string, user: string, role: string, branchIds: string[]) =>
+    api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'PATCH', body: { role, branchIds } }),
+  removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
+  previewInvite: (token: string) => api<InviteView>('/vendor/invites/preview', { method: 'POST', body: { token } }),
+  acceptInvite: (token: string) => api<{ shop: string; name: string }>('/vendor/invites/accept', { method: 'POST', body: { token } }),
+};
+
+export const can = (s: MyShop | undefined, p: Perm) => !!s?.permissions.includes(p);

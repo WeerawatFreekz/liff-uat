@@ -28,12 +28,13 @@ services:
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       LIFF_DOMAIN: ${LIFF_DOMAIN}
       WEB_DOMAIN: ${WEB_DOMAIN:-app.localhost}
+      VENDOR_DOMAIN: ${VENDOR_DOMAIN:-vendor.localhost}
       IMG_SRC: ${IMG_SRC:-https:}            # CSP img-src for campaign pictures; set to IMAGE_PUBLIC_URL once all are uploaded
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [api, admin, liff, web]
+    depends_on: [api, admin, liff, web, vendor]
     networks: [edge]
     deploy:
       resources:
@@ -209,6 +210,21 @@ services:
         APP: liff
         VITE_WEB: "1"
     image: platform/web:latest
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+  # The shops' back office (VENDOR_DOMAIN, vendor.sluxpop.com): owners and
+  # branch staff sign in with their customer account (phone + OTP).
+  vendor:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+      args:
+        APP: vendor
+    image: platform/vendor:latest
     networks: [edge]
     deploy:
       resources:

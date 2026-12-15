@@ -1,22 +1,15 @@
-// Who may use this console (owners only), and the signed-in person's own
+// Who may use this console (Super Admin only), and the signed-in person's own
 // account. Every change asks for the 6-digit code of the person making it.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, auth, type AdminRole, type AdminUser, type Me, type SetupLink } from './api';
+import { api, auth, type AdminRole, type AdminUser, type Me, type RoleView, type SetupLink } from './api';
 import { CodeInput, RecoveryCodes } from './Auth';
 
 const fmt = (iso: string) => new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
-const roles: Record<AdminRole, string> = {
-  operator: 'Operation',
-  owner: 'ผู้ดูแลระบบ',
-};
-
 type Action = 'mfa' | 'full' | 'role' | 'disable';
 
-const other = (r: AdminRole): AdminRole => (r === 'owner' ? 'operator' : 'owner');
-
 /** What the action is called, and what it does, for this account. */
-function describe(u: AdminUser, a: Action): { title: string; text: string; danger?: boolean } {
+function describe(u: AdminUser, a: Action, roleName: (id: string) => string): { title: string; text: string; danger?: boolean } {
   switch (a) {
     case 'mfa':
       return {
@@ -34,8 +27,8 @@ function describe(u: AdminUser, a: Action): { title: string; text: string; dange
             };
     case 'role':
       return {
-        title: `เปลี่ยนเป็น ${roles[other(u.role)]}`,
-        text: u.role === 'owner' ? 'จะเพิ่ม Reset หรือปิดบัญชีคนอื่นไม่ได้อีก' : 'จะเพิ่ม Reset และปิดบัญชีคนอื่นได้ รวมถึงบัญชีของคุณ',
+        title: 'เปลี่ยน Role',
+        text: `ตอนนี้เป็น ${roleName(u.role)} สิทธิ์ใหม่มีผลกับคำขอถัดไปของบัญชีนี้ทันที`,
       };
     case 'disable':
       return { title: 'ปิดบัญชี', text: 'ออกจากระบบทุกเครื่องทันที และเข้าอีกไม่ได้ เปิดกลับได้ภายหลังด้วยลิงก์ตั้งค่าใหม่', danger: true };
@@ -140,6 +133,9 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
   const [doing, setDoing] = useState<{ id: string; action: Action } | null>(null);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<AdminRole>('operator');
+  const [roles, setRoles] = useState<RoleView[]>([]);
+  const [newRole, setNewRole] = useState<AdminRole>(''); // chosen in the "change role" form
+  const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? id;
   const [inviting, setInviting] = useState(false);
 
   const load = useCallback(
@@ -157,6 +153,7 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
   );
   useEffect(() => {
     load();
+    api.roles().then((r) => setRoles(r.roles), () => undefined);
   }, [load]);
 
   function showLink(l: SetupLink) {
@@ -166,7 +163,7 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
 
   async function run(u: AdminUser, action: Action, code: string) {
     if (action === 'mfa' || action === 'full') showLink(await api.resetUser(u.id, action, code));
-    else await api.updateUser(u.id, action === 'role' ? { role: other(u.role), code } : { disabled: true, code });
+    else await api.updateUser(u.id, action === 'role' ? { role: newRole, code } : { disabled: true, code });
     // A link still on screen may be one this change has just ended.
     if (action === 'disable' && link?.email === u.email) setLink(null);
     setDoing(null);
@@ -181,8 +178,7 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
         <div>
           <h1>ผู้ใช้งาน</h1>
           <p className="muted small">
-            Operation ทำงานได้ทุกหน้า ยกเว้นหน้านี้ ผู้ดูแลระบบเพิ่ม Reset และปิดบัญชีได้ด้วย ควรมีผู้ดูแลระบบอย่างน้อย 2 คน
-            เพื่อช่วยกัน Reset ได้
+            แต่ละบัญชีทำได้ตาม Role ของตัวเอง (ดูและแก้ที่หน้า Role และสิทธิ์) ควรมี Super Admin อย่างน้อย 2 คน เพื่อช่วยกัน Reset ได้
           </p>
         </div>
       </div>
@@ -204,10 +200,13 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
                 <input type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} disabled={inviting} />
               </label>
               <label className="field">
-                สิทธิ์
-                <select value={role} onChange={(e) => setRole(e.target.value as AdminRole)} disabled={inviting}>
-                  <option value="operator">{roles.operator}</option>
-                  <option value="owner">{roles.owner}</option>
+                Role
+                <select value={role} onChange={(e) => setRole(e.target.value)} disabled={inviting}>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -252,26 +251,48 @@ export function Users({ me, notify, onAuthError }: { me: Me; notify: (m: string)
                     </span>
                   </div>
                   <p className="muted small">
-                    {roles[u.role]}
+                    {roleName(u.role)}
                     {u.lastLoginAt ? `, เข้าล่าสุด ${fmt(u.lastLoginAt)}` : ', ยังไม่เคยเข้าใช้'}
                     {u.status === 'active' && `, เหลือ recovery code ${u.recoveryLeft} ชุด`}
                     {u.status === 'pending' && u.linkExpiresAt && `, ลิงก์ใช้ได้ถึง ${fmt(u.linkExpiresAt)}`}
                   </p>
                 </div>
                 {self ? (
-                  <p className="muted small">บัญชีของคุณ ให้ผู้ดูแลระบบคนอื่น Reset หรือเปลี่ยนสิทธิ์ให้</p>
+                  <p className="muted small">บัญชีของคุณ ให้Super Admin คนอื่น Reset หรือเปลี่ยนสิทธิ์ให้</p>
                 ) : now ? (
-                  <Confirm key={now} {...describe(u, now)} cancel={() => setDoing(null)} run={(code) => run(u, now, code)} />
+                  <div className="form">
+                    {now === 'role' && (
+                      <label className="field">
+                        Role ใหม่
+                        <select value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                          <option value="">เลือก Role</option>
+                          {roles
+                            .filter((r) => r.id !== u.role)
+                            .map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
+                    {(now !== 'role' || newRole) && (
+                      <Confirm key={now} {...describe(u, now, roleName)} cancel={() => setDoing(null)} run={(code) => run(u, now, code)} />
+                    )}
+                  </div>
                 ) : (
                   <div className="row">
                     {actions.map((a) => {
-                      const d = describe(u, a);
+                      const d = describe(u, a, roleName);
                       return (
                         <button
                           key={a}
                           className={`btn small ${d.danger ? 'danger' : 'ghost'}`}
                           aria-label={`${d.title} ${u.email}`}
-                          onClick={() => setDoing({ id: u.id, action: a })}
+                          onClick={() => {
+                            setNewRole('');
+                            setDoing({ id: u.id, action: a });
+                          }}
                         >
                           {d.title}
                         </button>
@@ -298,7 +319,7 @@ export function Account({ me, refresh }: { me: Me; refresh: () => void }) {
           <h1>บัญชีของฉัน</h1>
           <p className="muted small" style={{ overflowWrap: 'anywhere' }}>
             {me.email}
-            {me.role && `, ${roles[me.role]}`}
+            {me.roleName && `, ${me.roleName}`}
           </p>
         </div>
       </div>
@@ -346,7 +367,7 @@ export function Account({ me, refresh }: { me: Me; refresh: () => void }) {
       </section>
       <section className="card form">
         <h2>เปลี่ยนมือถือ หรือลืมรหัสผ่าน</h2>
-        <p className="small">ให้ผู้ดูแลระบบคนอื่นกด Reset MFA หรือ Reset รหัสผ่านและ MFA ที่หน้า "ผู้ใช้งาน" แล้วส่งลิงก์ตั้งค่าให้คุณ</p>
+        <p className="small">ให้Super Admin คนอื่นกด Reset MFA หรือ Reset รหัสผ่านและ MFA ที่หน้า "ผู้ใช้งาน" แล้วส่งลิงก์ตั้งค่าให้คุณ</p>
       </section>
     </main>
   );

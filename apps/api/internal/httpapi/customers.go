@@ -28,7 +28,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 )
@@ -36,17 +35,6 @@ import (
 const customerSearchN = 20
 
 var lineUserID = regexp.MustCompile(`^U[0-9a-f]{32}$`)
-
-// requireCare: a signed-in admin with their own account (not the script token).
-func (s *Server) requireCare(next http.HandlerFunc) http.HandlerFunc {
-	return s.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
-		if adminFrom(r).ViaToken {
-			writeErr(w, http.StatusForbidden, "forbidden", "ต้องเข้าสู่ระบบด้วยบัญชีของตัวเอง")
-			return
-		}
-		next(w, r)
-	})
-}
 
 func maskLineID(id string) string {
 	if len(id) < 10 {
@@ -517,13 +505,9 @@ func (s *Server) adminCustomerBlock(w http.ResponseWriter, r *http.Request) {
 	s.replyCustomer(w, r, id)
 }
 
-// POST /v1/admin/customers/{id}/delete {code, reason} — owners only. The
+// POST /v1/admin/customers/{id}/delete {code, reason} — customers.delete. The
 // person's data is wiped; their coupons stay, nameless, so counts add up.
 func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
-	if a := adminFrom(r); a.Role != adminauth.RoleOwner {
-		writeErr(w, http.StatusForbidden, "owner_only", "เฉพาะผู้ดูแลระบบเท่านั้น")
-		return
-	}
 	id := r.PathValue("id")
 	var in careInput
 	if !s.careConfirm(w, r, &in) {

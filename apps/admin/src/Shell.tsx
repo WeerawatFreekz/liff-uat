@@ -1,7 +1,7 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'join' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'account';
+export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'join' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'roles' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -19,6 +19,7 @@ const ICON: Record<Section | 'menu' | 'out', string> = {
   customers: 'M10 4a3.5 3.5 0 1 0 .01 0ZM3.5 20a6.5 6.5 0 0 1 10-5.5M16.5 12.5a3 3 0 1 0 .01 0ZM18.8 16.8 21 19',
   login: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2', // a padlock
   system: 'M2.5 12h4.5l2.5-7 5 14 2.5-7h4.5',
+  roles: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4', // a shield
   users: 'M9 4a3.5 3.5 0 1 0 .01 0ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6',
   account: 'M12 4a4 4 0 1 0 .01 0ZM4.5 20.5a7.5 7.5 0 0 1 15 0',
   menu: 'M4 7h16M4 12h16M4 17h16',
@@ -70,11 +71,37 @@ const MENU: { group: string; items: [Section, string][] }[] = [
     items: [
       ['system', 'สถานะระบบ'],
       ['users', 'ผู้ใช้งาน'],
+      ['roles', 'Role และสิทธิ์'],
       ['account', 'บัญชีของฉัน'],
     ],
   },
 ];
 const names = new Map(MENU.flatMap((g) => g.items));
+
+/** The permission each page needs; pages not listed are for everyone signed in. */
+export const SECTION_PERM: Partial<Record<Section, string>> = {
+  overview: 'campaigns.view',
+  screens: 'screens.manage',
+  reports: 'reports.manage',
+  groups: 'campaigns.view',
+  campaigns: 'campaigns.view',
+  coupons: 'campaigns.view',
+  shops: 'shops.view',
+  join: 'shops.approve',
+  home: 'home.edit',
+  search: 'search.edit',
+  texts: 'content.edit',
+  seo: 'content.edit',
+  customers: 'customers.view',
+  login: 'admins.manage',
+  system: 'system.view',
+  users: 'admins.manage',
+  roles: 'admins.manage',
+};
+
+/** The first page in the menu this account may open. */
+export const firstAllowed = (allowed: (s: Section) => boolean): Section =>
+  MENU.flatMap((g) => g.items.map(([s]) => s)).find(allowed) ?? 'account';
 
 /** The section named in the address, so a refresh or a bookmark opens the same page. */
 export function sectionFromHash(): Section {
@@ -86,7 +113,7 @@ export function Shell({
   section,
   go,
   email,
-  owner,
+  allowed,
   waiting,
   logout,
   children,
@@ -94,7 +121,7 @@ export function Shell({
   section: Section;
   go: (s: Section) => void;
   email: string;
-  owner: boolean; // sees the accounts page
+  allowed: (s: Section) => boolean; // pages this account has the permission for
   waiting: number; // shops asking to join
   logout: () => void;
   children: ReactNode;
@@ -132,11 +159,11 @@ export function Shell({
           <span className="dot" /> Admin Console
         </a>
         <nav aria-label="เมนูหลัก">
-          {MENU.map((g) => (
+          {MENU.filter((g) => g.items.some(([s]) => allowed(s))).map((g) => (
             <div className="navgroup" key={g.group}>
               <p id={`nav-${g.items[0][0]}`}>{g.group}</p>
               <ul aria-labelledby={`nav-${g.items[0][0]}`}>
-                {g.items.filter(([s]) => owner || (s !== 'users' && s !== 'login')).map(([s, label]) => (
+                {g.items.filter(([s]) => allowed(s)).map(([s, label]) => (
                   <li key={s}>
                     <a href={`#/${s}`} aria-current={s === section ? 'page' : undefined} onClick={(e) => pick(e, s)}>
                       <Icon k={s} />

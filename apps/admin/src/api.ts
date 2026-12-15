@@ -341,7 +341,31 @@ export interface SearchAdminData {
   llm: string; // which: host · model
 }
 
-export type AdminRole = 'owner' | 'operator'; // an owner also manages accounts
+export type AdminRole = string; // a role id; 'owner' is Super Admin
+
+/** A permission, for the role editor. */
+export interface PermDef {
+  key: string;
+  group: string;
+  label: string;
+  note?: string;
+  superOnly?: boolean; // Super Admin only: cannot be given to another role
+}
+export interface RoleView {
+  id: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  builtin: boolean; // cannot be deleted
+  locked: boolean; // Super Admin: has everything, cannot be changed
+  users: number;
+}
+export interface RoleInput {
+  name: string;
+  description: string;
+  permissions: string[];
+  code: string;
+}
 export interface AdminUser {
   id: string;
   email: string;
@@ -439,10 +463,15 @@ export interface LoginSettingsView extends LoginSettings {
 export interface Me {
   email: string;
   role: AdminRole | ''; // '' = signed in with the script token
+  roleName?: string;
+  permissions: string[]; // what this account may do; the API checks it again
   viaToken: boolean;
   recoveryCodesLeft?: number;
   imageUploads?: boolean; // the server stores uploaded pictures (R2)
 }
+
+/** Whether this account has permission p (the menu and buttons follow it; the API enforces it). */
+export const can = (me: Pick<Me, 'permissions'>, p: string) => me.permissions?.includes(p) ?? false;
 
 export const auth = {
   me: () => request<Me>('GET', '/auth/me'),
@@ -766,6 +795,10 @@ export const api = {
   setLinkDomains: (domains: string[]) => call<LinkDomain[]>('PUT', '/link-domains', { domains }),
   setClaimsPause: (paused: boolean, reason: string, code: string) => call<ClaimsPause>('PUT', '/system/claims', { paused, reason, code }),
   users: () => call<AdminUser[]>('GET', '/users'),
+  roles: () => call<{ roles: RoleView[]; permissions: PermDef[] }>('GET', '/roles'),
+  createRole: (body: RoleInput) => call<{ id: string }>('POST', '/roles', body),
+  updateRole: (id: string, body: RoleInput) => call<{ ok: boolean }>('PATCH', `/roles/${id}`, body),
+  deleteRole: (id: string, code: string) => call<{ ok: boolean }>('POST', `/roles/${id}/delete`, { code }),
   inviteUser: (email: string, role: AdminRole, code: string) => call<SetupLink>('POST', '/users', { email, role, code }),
   resetUser: (id: string, kind: 'mfa' | 'full', code: string) => call<SetupLink>('POST', `/users/${id}/reset`, { kind, code }),
   updateUser: (id: string, body: { role?: AdminRole; disabled?: boolean; code: string }) =>

@@ -24,16 +24,6 @@ const (
 	resetLinkTTL  = time.Hour // a full reset's link opens the account by itself
 )
 
-func (s *Server) requireOwner(next http.HandlerFunc) http.HandlerFunc {
-	return s.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
-		if a := adminFrom(r); a.ViaToken || a.Role != adminauth.RoleOwner {
-			writeErr(w, http.StatusForbidden, "owner_only", "เฉพาะผู้ดูแลระบบเท่านั้น")
-			return
-		}
-		next(w, r)
-	})
-}
-
 // useTOTP takes a code from the account's authenticator; a code works once.
 func (s *Server) useTOTP(ctx context.Context, id, code string) bool {
 	var enc []byte
@@ -104,7 +94,12 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-func validRole(r string) bool { return r == adminauth.RoleOwner || r == adminauth.RoleOperator }
+// validRole: an Admin role that exists.
+func (s *Server) validRole(ctx context.Context, role string) bool {
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM roles WHERE id = $1 AND door = 'admin')`, role).Scan(&ok)
+	return err == nil && ok
+}
 
 type setupLink struct {
 	Email     string    `json:"email"`
@@ -129,7 +124,7 @@ func (s *Server) changeUser(ctx context.Context, actor string, fn func(pgx.Tx) e
 				return fn(tx)
 			}
 		}
-		return badInput{"บัญชีของคุณไม่ใช่ผู้ดูแลระบบแล้ว"}
+		return badInput{"บัญชีของคุณไม่ใช่ Super Admin แล้ว"}
 	})
 }
 
@@ -165,7 +160,7 @@ func (s *Server) adminInviteUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "อีเมลไม่ถูกต้อง")
 		return
 	}
-	if !validRole(in.Role) {
+	if !s.validRole(r.Context(), in.Role) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกสิทธิ์")
 		return
 	}
@@ -206,7 +201,7 @@ func (s *Server) adminResetUser(w http.ResponseWriter, r *http.Request) {
 	}
 	id, me := r.PathValue("id"), adminFrom(r).ID
 	if id == me {
-		writeErr(w, http.StatusBadRequest, "self", "Reset บัญชีของตัวเองที่นี่ไม่ได้ ให้ผู้ดูแลระบบคนอื่นทำให้")
+		writeErr(w, http.StatusBadRequest, "self", "Reset บัญชีของตัวเองที่นี่ไม่ได้ ให้Super Admin คนอื่นทำให้")
 		return
 	}
 	if !s.confirmCode(w, r, in.Code) {
@@ -251,13 +246,13 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Role == nil && !in.Disabled || in.Role != nil && !validRole(*in.Role) {
+	if in.Role == nil && !in.Disabled || in.Role != nil && !s.validRole(r.Context(), *in.Role) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ข้อมูลไม่ถูกต้อง")
 		return
 	}
 	id, me := r.PathValue("id"), adminFrom(r).ID
 	if id == me {
-		writeErr(w, http.StatusBadRequest, "self", "เปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองไม่ได้ ให้ผู้ดูแลระบบคนอื่นทำให้")
+		writeErr(w, http.StatusBadRequest, "self", "เปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองไม่ได้ ให้Super Admin คนอื่นทำให้")
 		return
 	}
 	if !s.confirmCode(w, r, in.Code) {

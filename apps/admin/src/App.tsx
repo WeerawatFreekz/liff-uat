@@ -4,6 +4,7 @@ import {
   ApiError,
   auth,
   campaignLink,
+  can,
   setUnauthorizedHandler,
   type Campaign,
   type Claim,
@@ -18,7 +19,8 @@ import {
 } from './api';
 import { eventBy, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
-import { sectionFromHash, Shell, type Section } from './Shell';
+import { firstAllowed, SECTION_PERM, sectionFromHash, Shell, type Section } from './Shell';
+import { Roles } from './Roles';
 import { Customers } from './Customers';
 import { Reports } from './Reports';
 import { LoginSettings } from './LoginSettings';
@@ -156,6 +158,18 @@ export function App() {
       .catch(() => setMe(null));
   }, [setup]);
 
+  // Pages follow the account's permissions; the API checks them again.
+  const allowed = useCallback((s: Section) => !!me && (!SECTION_PERM[s] || can(me, SECTION_PERM[s])), [me]);
+  const viewAllowed = (v: View) =>
+    v.name === 'form' || v.name === 'import' ? !!me && can(me, 'campaigns.edit') : v.name === 'claims' ? !!me && can(me, 'claims.view') : allowed(v.name);
+  const blocked = !!me && !viewAllowed(view);
+  useEffect(() => {
+    if (blocked) {
+      history.replaceState(null, '', `#/${firstAllowed(allowed)}`);
+      setView({ name: firstAllowed(allowed) });
+    }
+  }, [blocked, allowed]);
+
   // Every page says so while claims are stopped, or it might be forgotten.
   const signedIn = !!me;
   useEffect(() => {
@@ -195,7 +209,7 @@ export function App() {
       section={inCampaigns(view) ? ((view.name === 'claims' && view.from) || 'campaigns') : view.name}
       go={open}
       email={me.email}
-      owner={me.role === 'owner'}
+      allowed={allowed}
       waiting={waiting}
       logout={async () => {
         await auth.logout().catch(() => undefined);
@@ -225,7 +239,11 @@ export function App() {
         </div>
       )}
       {/* visit: choosing a page in the menu opens it afresh, also from one of its own sub-pages */}
+      {/* A page this account may not open is never mounted, so it asks the API for nothing. */}
+      {blocked && <p className="page muted">บัญชีนี้ไม่มีสิทธิ์เปิดหน้านี้</p>}
       <Fragment key={visit}>
+        {!blocked && (
+          <>
         {view.name === 'overview' && (
           <Overview
             create={() => go({ name: 'form' })}
@@ -285,12 +303,15 @@ export function App() {
         {view.name === 'home' && <HomeAdmin {...page} />}
         {view.name === 'texts' && <AppTexts {...page} />}
         {view.name === 'seo' && <Seo {...page} />}
-        {view.name === 'customers' && <Customers owner={me.role === 'owner'} {...page} />}
+        {view.name === 'customers' && <Customers me={me} {...page} />}
         {view.name === 'reports' && <Reports {...page} />}
-        {view.name === 'login' && me.role === 'owner' && <LoginSettings {...page} />}
-        {view.name === 'system' && <System owner={me.role === 'owner' && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
+        {view.name === 'login' && can(me, 'admins.manage') && <LoginSettings {...page} />}
+        {view.name === 'system' && <System owner={can(me, 'system.pause') && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
         {view.name === 'users' && <Users me={me} {...page} />}
+        {view.name === 'roles' && <Roles me={me} {...page} />}
         {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}
+          </>
+        )}
       </Fragment>
       {toast && <div className="toast">{toast}</div>}
     </Shell>

@@ -2,7 +2,7 @@
 // the web) by phone, LINE user ID or name, see their coupons, and help them. Changes ask for the admin's own
 // 6-digit code and a reason, both kept in the history (customers.go).
 import { useState, type FormEvent } from 'react';
-import { api, type CareAction, type Customer, type CustomerClaim, type CustomerDetail, type RedeemEvent } from './api';
+import { api, can, type CareAction, type Customer, type CustomerClaim, type CustomerDetail, type Me, type RedeemEvent } from './api';
 import { eventBy } from './redeemHow';
 import { Confirm } from './Users';
 
@@ -84,15 +84,11 @@ function CareConfirm({
   );
 }
 
-export function Customers({
-  owner,
-  notify,
-  onAuthError,
-}: {
-  owner: boolean;
-  notify: (m: string) => void;
-  onAuthError: (e: unknown) => boolean;
-}) {
+/** What this account may do for a customer (the API checks it again). */
+type May = { phone: boolean; manage: boolean; delete: boolean };
+
+export function Customers({ me, notify, onAuthError }: { me: Me; notify: (m: string) => void; onAuthError: (e: unknown) => boolean }) {
+  const may: May = { phone: can(me, 'customers.phone'), manage: can(me, 'customers.manage'), delete: can(me, 'customers.delete') };
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{
     customers: Customer[];
@@ -203,7 +199,7 @@ export function Customers({
         <Detail
           key={open.id}
           c={open}
-          owner={owner}
+          may={may}
           back={found && found.customers.length > 1 ? () => setOpen(null) : null}
           set={setOpen}
           notify={notify}
@@ -216,14 +212,14 @@ export function Customers({
 
 function Detail({
   c,
-  owner,
+  may,
   back,
   set,
   notify,
   fail,
 }: {
   c: CustomerDetail;
-  owner: boolean;
+  may: May;
   back: (() => void) | null;
   set: (c: CustomerDetail) => void;
   notify: (m: string) => void;
@@ -241,9 +237,11 @@ function Detail({
   const fullName = [c.firstName, c.lastName].filter(Boolean).join(' ');
   const actions: CareAction[] = deleted
     ? []
-    : [c.phoneVerifiedAt ? 'phone-reset' : null, c.blockedAt ? 'unblock' : 'block', owner ? 'delete' : null].filter(
-        (a): a is CareAction => a !== null,
-      );
+    : [
+        may.manage && c.phoneVerifiedAt ? 'phone-reset' : null,
+        may.manage ? (c.blockedAt ? 'unblock' : 'block') : null,
+        may.delete ? 'delete' : null,
+      ].filter((a): a is CareAction => a !== null);
   const claims = c.claims.filter((x) => filter === 'all' || (filter === 'used' ? x.state === 'used' : x.state === 'ready'));
 
   async function history(x: CustomerClaim) {
@@ -288,7 +286,7 @@ function Detail({
             <dt className="muted">เบอร์มือถือ</dt>
             <dd>
               {phone || c.phone || 'ยังไม่ได้ยืนยัน'}{' '}
-              {c.phone && !phone && (
+              {c.phone && !phone && may.phone && (
                 <button
                   className="btn ghost small"
                   onClick={async () => {
@@ -327,7 +325,7 @@ function Detail({
               {fullName || '–'} /{' '}
               {c.birthDate ? new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(c.birthDate)) : '–'}
               {!c.profileAt && !deleted && <span className="muted"> (ยังไม่กรอก)</span>}
-              {c.birthDate && !deleted && birth === null && (
+              {c.birthDate && !deleted && birth === null && may.manage && (
                 <>
                   {' '}
                   <button className="btn ghost small" onClick={() => setBirth(c.birthDate ?? '')}>
@@ -424,7 +422,7 @@ function Detail({
           <div className="row">
             <button
               className="btn ghost small"
-              disabled={!c.sessions}
+              disabled={!c.sessions || !may.manage}
               onClick={async () => {
                 if (!window.confirm('ให้ลูกค้าออกจากระบบทุกเครื่อง? ลูกค้าต้องขอ OTP เข้าสู่ระบบใหม่ คูปองยังอยู่ครบ')) return;
                 try {
@@ -453,7 +451,7 @@ function Detail({
           <div className="row">
             <button
               className="btn ghost small"
-              disabled={!c.otp.sentToday && !c.otp.changesToday && !c.otp.cooldownLeft}
+              disabled={!may.manage || (!c.otp.sentToday && !c.otp.changesToday && !c.otp.cooldownLeft)}
               onClick={async () => {
                 try {
                   set(await api.customerOTPUnlock(c.id));
@@ -558,7 +556,7 @@ function Detail({
                             {events[x.claimId] ? 'ซ่อนประวัติ' : 'ประวัติ'}
                           </button>
                         )}
-                        {canRestore && restoring !== x.claimId && (
+                        {canRestore && may.manage && restoring !== x.claimId && (
                           <button className="btn ghost small" onClick={() => setRestoring(x.claimId)}>
                             คืนคูปอง
                           </button>

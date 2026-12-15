@@ -23,6 +23,7 @@ import (
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/activity"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/perm"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 )
 
@@ -42,7 +43,9 @@ const adminKey ctxKey = 2
 type adminIdentity struct {
 	ID       string // empty for the script token
 	Email    string
-	Role     string // owner | operator; empty for the script token
+	Role     string // a roles.id; empty for the script token
+	RoleName string
+	Perms    perm.Set // what this person may do; see can
 	ViaToken bool
 }
 
@@ -89,6 +92,7 @@ func (s *Server) audit(ctx context.Context, r *http.Request, adminID, actor, act
 	// One statement: the admin's own log and the Activity log get the line
 	// together or not at all.
 	e := adminActivity(ctx, adminID, actor, action, target, clientIP(r), detail)
+	e.ActorRole = adminFrom(r).Role
 	if _, err := s.DB.Exec(context.WithoutCancel(ctx),
 		`WITH a AS (INSERT INTO admin_audit (admin_id, actor, action, target, ip, detail) VALUES ($1, $2, $3, $4, $5, $6))
 		 `+activity.InsertSQL(7),
@@ -115,6 +119,28 @@ func adminActivity(ctx context.Context, adminID, actor, action, target, ip strin
 	return e
 }
 
+// can lets a signed-in Admin (or the script token) through only with
+// permission p. A refusal is written to the Activity log.
+func (s *Server) can(p perm.Perm, next http.HandlerFunc) http.HandlerFunc {
+	return s.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
+		a := adminFrom(r)
+		if !a.Perms.Has(p) {
+			actor := a.Email
+			if a.ViaToken {
+				actor = "token"
+			}
+			e := adminActivity(r.Context(), a.ID, actor, "permission_denied", r.Pattern, clientIP(r), nil)
+			e.TargetType, e.Result, e.Reason, e.ActorRole = "route", activity.Denied, string(p), a.Role
+			if err := activity.Add(context.WithoutCancel(r.Context()), s.DB, e); err != nil {
+				s.Log.ErrorContext(r.Context(), "activity log", "err", err)
+			}
+			writeErr(w, http.StatusForbidden, "no_permission", "บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้ ติดต่อ Super Admin")
+			return
+		}
+		next(w, r)
+	})
+}
+
 // auditAs records an action by whoever is signed in.
 func (s *Server) auditAs(r *http.Request, action, target string, detail map[string]any) {
 	a := adminFrom(r)
@@ -131,7 +157,7 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			if s.AdminToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.AdminToken)) == 1 {
-				next(w, r.WithContext(context.WithValue(r.Context(), adminKey, adminIdentity{Email: "token", ViaToken: true})))
+				next(w, r.WithContext(context.WithValue(r.Context(), adminKey, adminIdentity{Email: "token", ViaToken: true, Perms: perm.ForToken()})))
 				return
 			}
 			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบ")
@@ -154,11 +180,13 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 		idHash := adminauth.HashToken(c.Value)
 		var a adminIdentity
 		var lastSeen time.Time
+		var stored []string
 		err = s.DB.QueryRow(ctx, `
-			SELECT u.id::text, u.email, u.role, s.last_seen_at
-			FROM admin_sessions s JOIN admin_users u ON u.id = s.admin_id
+			SELECT u.id::text, u.email, u.role, r.name, r.permissions, s.last_seen_at
+			FROM admin_sessions s JOIN admin_users u ON u.id = s.admin_id JOIN roles r ON r.id = u.role
 			WHERE s.id_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'`,
-			idHash).Scan(&a.ID, &a.Email, &a.Role, &lastSeen)
+			idHash).Scan(&a.ID, &a.Email, &a.Role, &a.RoleName, &stored, &lastSeen)
+		a.Perms = perm.ForRole(a.Role, stored)
 		if err != nil {
 			if !errors.Is(err, pgx.ErrNoRows) {
 				s.Log.Error("admin session", "err", err)
@@ -370,7 +398,8 @@ func (s *Server) adminMFA(w http.ResponseWriter, r *http.Request) {
 // GET /v1/admin/auth/me
 func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
 	a := adminFrom(r)
-	out := map[string]any{"email": a.Email, "role": a.Role, "viaToken": a.ViaToken, "imageUploads": s.Images != nil}
+	out := map[string]any{"email": a.Email, "role": a.Role, "roleName": a.RoleName, "permissions": a.Perms.List(),
+		"viaToken": a.ViaToken, "imageUploads": s.Images != nil}
 	if a.ID != "" {
 		var left int
 		s.DB.QueryRow(r.Context(), `SELECT count(*) FROM admin_recovery_codes WHERE admin_id = $1 AND used_at IS NULL`, a.ID).Scan(&left) //nolint:errcheck

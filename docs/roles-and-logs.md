@@ -157,7 +157,7 @@ Super Admin และ Admin (Operation) **เข้าแทนร้านใ�
 
 | เรื่อง | ตอนนี้ | ที่ต้องทำ |
 |---|---|---|
-| Role ของ Admin | `owner` และ `operator` | ชุดสิทธิ์ที่ Super Admin กำหนดได้ |
+| Role ของ Admin | Role = ชุดสิทธิ์ 20 ข้อ (ตาราง `roles`) Super Admin สร้างและแก้ได้ที่หน้า "Role และสิทธิ์" ถูกปฏิเสธลง Activity log | Role ของร้าน (2.3) |
 | บัญชีร้าน | ยังไม่มี ร้านใช้รหัสสาขาที่ Admin ตั้งให้ | Owner Admin, Branch, เชิญ, เครื่อง |
 | เข้าแทนร้าน | ยังไม่มี | ทั้งหมดในข้อ 2 |
 | Activity log ของ Admin | `admin_audit` + Activity log (container `logs`, ไฟล์ต่อ hash) | ส่งเข้า OpenSearch และ R2 |

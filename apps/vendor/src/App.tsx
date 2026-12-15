@@ -5,14 +5,16 @@ import { Login } from './Login';
 import { Join } from './Join';
 import { Overview } from './Overview';
 import { TeamPage } from './Team';
+import { ScanPage } from './Scan';
 
-type Route = { name: 'overview' } | { name: 'team' } | { name: 'join'; token: string };
+type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'join'; token: string };
 
 // The invitation token stays in the address's #part, which browsers never send.
 function parse(hash: string): Route {
   const join = hash.match(/^#\/join\/([A-Za-z0-9_-]{20,64})$/);
   if (join) return { name: 'join', token: join[1] };
   if (hash === '#/team') return { name: 'team' };
+  if (hash === '#/scan') return { name: 'scan' };
   return { name: 'overview' };
 }
 
@@ -114,6 +116,7 @@ export function App() {
   if (!shop) return <NoShop me={me} onLogout={logout} />;
 
   const tabs = [
+    { key: 'scan', label: 'สแกน', show: can(shop, 'shop.redeem') },
     { key: 'overview', label: 'ภาพรวม', show: can(shop, 'shop.overview') },
     { key: 'team', label: 'ทีม', show: can(shop, 'shop.team') },
   ].filter((t) => t.show);
@@ -156,7 +159,9 @@ export function App() {
         ))}
       </nav>
       <main className="page" key={shop.id}>
-        {route.name === 'team' && can(shop, 'shop.team') ? (
+        {route.name === 'scan' && can(shop, 'shop.redeem') ? (
+          <ScanPage shop={shop} />
+        ) : route.name === 'team' && can(shop, 'shop.team') ? (
           <TeamPage shop={shop} onLeft={load} />
         ) : can(shop, 'shop.overview') ? (
           <Overview shop={shop} onLeft={load} />

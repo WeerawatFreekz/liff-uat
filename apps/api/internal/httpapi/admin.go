@@ -69,11 +69,12 @@ type adminCampaign struct {
 	Series        string     `json:"series"`     // the promotion it belongs to; "" = none
 	Provinces     []string   `json:"provinces"`  // where it can be used; empty = everywhere
 
-	ByBranch bool             `json:"byBranch"` // seats per branch
-	Branches []campaignBranch `json:"branches"`
-	I18n     translations     `json:"i18n"`
-	UseMode  string           `json:"useMode"` // qr | link | app (use_link.go)
-	UseURL   string           `json:"useUrl"`
+	ByBranch  bool             `json:"byBranch"` // seats per branch
+	Branches  []campaignBranch `json:"branches"`
+	I18n      translations     `json:"i18n"`
+	UseMode   string           `json:"useMode"`   // qr | link | app (use_link.go)
+	ConfirmBy string           `json:"confirmBy"` // both | code
+	UseURL    string           `json:"useUrl"`
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -112,7 +113,7 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, con
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, use_mode, use_url, ` + boostCols + `, ` + campaignBranchesSQL
+	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, use_mode, use_url, confirm_by, ` + boostCols + `, ` + campaignBranchesSQL
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var level int
@@ -120,7 +121,7 @@ func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var by string
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.Conditions, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.UseMinutes, &c.Released, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL,
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL, &c.ConfirmBy,
 		&level, &until, &by, &c.Branches)
 	c.Boost = boostOf(level, until, by)
 	return err
@@ -253,6 +254,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	case in.Category != nil && !campaignCategories[*in.Category]:
 		writeErr(w, http.StatusBadRequest, "bad_request", "หมวดหมู่ไม่ถูกต้อง")
 		return
+	case in.ConfirmBy != nil && !confirmBys[*in.ConfirmBy]:
+		writeErr(w, http.StatusBadRequest, "bad_request", badConfirmBy)
+		return
 	}
 	if msg := s.cleanI18n(in.I18n, maxI18nTitle, maxDescription); msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -369,12 +373,13 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  i18n         = COALESCE($22::jsonb, i18n),
 			  use_mode     = COALESCE($23, use_mode),
 			  use_url      = COALESCE($24, use_url),
-			  conditions   = COALESCE($25, conditions)
+			  conditions   = COALESCE($25, conditions),
+			  confirm_by   = COALESCE($26, confirm_by)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.UseMinutes,
 			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
-			in.Series, provinces, in.I18n, useMode, useURL, in.Conditions), &c); err != nil {
+			in.Series, provinces, in.I18n, useMode, useURL, in.Conditions, in.ConfirmBy), &c); err != nil {
 			return err
 		}
 

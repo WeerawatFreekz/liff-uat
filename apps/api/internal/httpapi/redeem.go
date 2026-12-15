@@ -80,6 +80,8 @@ type myClaim struct {
 	// The shop set no confirm code (none for the shop, no branches): staff
 	// confirm with a tap, no code asked.
 	NoCode bool `json:"noCode,omitempty"`
+	// Staff may scan a QR on the phone (counterscan.go) besides typing the code.
+	Scan bool `json:"scan,omitempty"`
 }
 
 const myClaimSelect = `
@@ -90,7 +92,8 @@ const myClaimSelect = `
 	       c.provinces,
 	       cl.branch_id IS NOT NULL,
 	       c.use_mode, c.use_url,
-	       w.redeem_code = '' AND NOT EXISTS (SELECT 1 FROM branches b2 WHERE b2.workspace_id = w.id)
+	       w.redeem_code = '' AND NOT EXISTS (SELECT 1 FROM branches b2 WHERE b2.workspace_id = w.id),
+	       c.confirm_by = 'both' AND c.use_mode = 'qr'
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -101,7 +104,7 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	var branches []campaignBranch
 	*m = myClaim{}
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Limited, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Limited, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode, &m.Scan); err != nil {
 		return err
 	}
 	if title := tr.title(lang, m.Title); title != m.Title {

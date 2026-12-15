@@ -103,6 +103,28 @@ export interface Team {
   branches: Branch[];
 }
 
+export type ScanOutcome = 'ok' | 'used' | 'expired' | 'wrong_branch' | 'other_shop' | 'not_found' | 'no_scan';
+
+export interface ScanResult {
+  result: ScanOutcome;
+  message: string;
+  say: string;
+  title?: string;
+  claimId?: string;
+  usedAt?: string;
+  branch?: string;
+  undoUntil?: string;
+}
+
+export interface RecentUse {
+  claimId: string;
+  title: string;
+  branch: string; // "" = the main branch
+  method: string;
+  redeemedAt: string;
+  canUndo: boolean;
+}
+
 export interface InviteView {
   shop: string;
   roleName: string;
@@ -136,6 +158,9 @@ export const vendor = {
   updateMember: (ws: string, user: string, role: string, branchIds: string[]) =>
     api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'PATCH', body: { role, branchIds } }),
   removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
+  scan: (ws: string, code: string, branchId: string) => api<ScanResult>(`${shop(ws)}/scan`, { method: 'POST', body: { code, branchId } }),
+  recent: (ws: string) => api<{ uses: RecentUse[]; undoMinutes: number }>(`${shop(ws)}/recent`),
+  undoUse: (ws: string, claim: string) => api<unknown>(`${shop(ws)}/uses/${encodeURIComponent(claim)}/undo`, { method: 'POST' }),
   checkInvite: (token: string) => api<null>('/vendor/invites/check', { method: 'POST', body: { token } }),
   previewInvite: (token: string) => api<InviteView>('/vendor/invites/preview', { method: 'POST', body: { token } }),
   acceptInvite: (token: string) => api<{ shop: string; name: string }>('/vendor/invites/accept', { method: 'POST', body: { token } }),

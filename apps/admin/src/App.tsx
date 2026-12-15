@@ -14,6 +14,7 @@ import {
   type Me,
   type RedeemEvent,
   type UseMode,
+  type ConfirmBy,
   type Workspace,
   categories,
 } from './api';
@@ -540,6 +541,7 @@ function CampaignForm({
   const [claimMode, setClaimMode] = useState<ClaimMode>(campaign?.claimMode ?? 'queue');
   const [useMode, setUseMode] = useState<UseMode>(campaign?.useMode ?? 'qr');
   const [useUrl, setUseUrl] = useState(campaign?.useUrl ?? '');
+  const [confirmBy, setConfirmBy] = useState<ConfirmBy>(campaign?.confirmBy ?? 'both');
   const [linkDomains, setLinkDomains] = useState<string[] | null>(null);
   useEffect(() => {
     api.linkDomains().then(
@@ -656,6 +658,7 @@ function CampaignForm({
         if (tagList.join(',') !== (campaign.tags ?? []).join(',')) body.tags = tagList;
         const link = useMode === 'qr' ? '' : useUrl.trim();
         if (useMode !== campaign.useMode || link !== campaign.useUrl) Object.assign(body, { useMode, useUrl: link });
+        if (confirmBy !== campaign.confirmBy) body.confirmBy = confirmBy;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -684,6 +687,7 @@ function CampaignForm({
           tags: tagList,
           useMode,
           useUrl: useMode === 'qr' ? '' : useUrl.trim(),
+          confirmBy,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างคูปองแล้ว');
@@ -969,7 +973,7 @@ function CampaignForm({
           </FormSection>
 
           <FormSection id="sec-use" need="default" title="วิธีใช้คูปอง" text="ลูกค้ากดปุ่มบนคูปองในกระเป๋าแล้วไปที่ไหน: แสดงที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน">
-            <UseFields mode={useMode} url={useUrl} setMode={setUseMode} setUrl={setUseUrl} domains={linkDomains} />
+            <UseFields mode={useMode} url={useUrl} setMode={setUseMode} setUrl={setUseUrl} domains={linkDomains} confirmBy={confirmBy} setConfirmBy={setConfirmBy} />
           </FormSection>
 
           <div className="form-divider">

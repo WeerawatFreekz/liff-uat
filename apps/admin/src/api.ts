@@ -73,11 +73,14 @@ export interface Campaign {
   branches: CampaignBranch[]; // where it can be used; empty = not tied to branches
   useMode: UseMode;
   useUrl: string; // link | app: https, on an allowed domain; {code} becomes the customer's code
+  confirmBy: ConfirmBy;
 }
 
 // How the customer uses the coupon: shown at the shop (staff confirm), on the
 // shop's website, or in the shop's app (an https Universal Link / App Link).
 export type UseMode = 'qr' | 'link' | 'app';
+// How staff confirm it at the counter: scan the QR on the phone or type the branch code | branch code only.
+export type ConfirmBy = 'both' | 'code';
 
 export interface LinkDomain {
   domain: string;

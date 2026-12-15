@@ -487,3 +487,10 @@ button.menu-row { cursor: pointer; }
 .text-tab { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 8px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .text-tab[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--brand, currentColor); }
 .text-tab:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 6px; }
+
+/* Staff-confirm screen: a QR for staff to scan (part 3) */
+.scan-box { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.scan-title { font-weight: 700; margin: 0; }
+.scan-qr { padding: 12px; min-height: 200px; width: 100%; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: 0.875rem; margin: 4px 0 0; }
+.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line, #e5e7eb); }

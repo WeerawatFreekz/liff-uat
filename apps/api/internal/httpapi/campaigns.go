@@ -432,6 +432,9 @@ func (c *newCampaign) check(s *Server) string {
 	if !campaignCategories[c.Category] {
 		return "หมวดหมู่ไม่ถูกต้อง"
 	}
+	if c.ConfirmBy != nil && !confirmBys[*c.ConfirmBy] {
+		return badConfirmBy
+	}
 	if c.UseMinutes == 0 {
 		c.UseMinutes = daysToMinutes(c.RedeemDays)
 	}
@@ -462,12 +465,12 @@ func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id st
 	err = tx.QueryRow(ctx, `
 		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, use_minutes,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-		                       series, provinces, i18n, use_mode, use_url, conditions)
+		                       series, provinces, i18n, use_mode, use_url, conditions, confirm_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}'),
-		        COALESCE($22, 'qr'), COALESCE($23, ''), $24) RETURNING id::text`,
+		        COALESCE($22, 'qr'), COALESCE($23, ''), $24, COALESCE($25, 'both')) RETURNING id::text`,
 		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.UseMinutes,
 		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
-		c.useMode, c.useURL, c.Conditions,
+		c.useMode, c.useURL, c.Conditions, c.ConfirmBy,
 	).Scan(&id)
 	if err != nil {
 		return "", err

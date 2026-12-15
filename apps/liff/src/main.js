@@ -1914,6 +1914,8 @@ function staffView(it) {
       usableIn(it.places),
       it.code ? h('span', { class: 'muted small' }, `รหัสคูปอง ${groupCode(it.code, it.codeMode)}`) : null,
     ),
+    it.scan ? scanBox(it) : null,
+    it.scan ? h('p', { class: 'or-line' }, 'หรือกรอกรหัสยืนยัน') : null,
     h('p', { class: 'muted small' }, 'กรอกรหัสยืนยันของสาขาหรือของร้าน เมื่อยืนยันแล้วสิทธิ์จะถูกใช้ทันทีและย้อนกลับไม่ได้'),
     input,
     err,
@@ -1937,8 +1939,58 @@ function staffView(it) {
     }
   };
 
-  render(topbar({ label: t('‹ กลับไปที่คูปอง'), fn: () => couponView(it) }), form);
-  input.focus(); // still inside the tap, so the keyboard opens on iOS too
+  const alive = render(topbar({ label: t('‹ กลับไปที่คูปอง'), fn: () => couponView(it) }), form);
+  if (it.scan) startScanCode(it, alive);
+  else input.focus(); // still inside the tap, so the keyboard opens on iOS too
+}
+
+// A QR for staff to scan in the shop's back office. It changes every 30
+// seconds and works once, so a screenshot is no use later. While it is on
+// screen the phone asks every few seconds whether it was scanned.
+function scanBox(it) {
+  return h(
+    'div',
+    { class: 'scan-box', id: 'scan-box' },
+    h('p', { class: 'scan-title' }, 'ให้พนักงานสแกน QR นี้'),
+    h('div', { class: 'code-visual qr scan-qr', id: 'scan-qr' }, h('span', { class: 'muted small' }, 'กำลังสร้าง QR…')),
+    h('p', { class: 'muted small', id: 'scan-note' }, 'QR เปลี่ยนใหม่ทุก 30 วินาที ใช้ได้ครั้งเดียว'),
+  );
+}
+
+function startScanCode(it, alive) {
+  const path = `/me/claims/${encodeURIComponent(it.campaignId)}/scan-code`;
+  const box = () => document.getElementById('scan-qr');
+  const note = () => document.getElementById('scan-note');
+  const used = () => couponAgain(it); // reload: the coupon shows its "used" stamp
+  const fresh = async () => {
+    if (!alive()) return;
+    try {
+      const r = await api(path, { method: 'POST' });
+      if (!alive()) return;
+      if (r.state === 'used') return used();
+      box()?.replaceChildren(qrSvg(r.code));
+      later((r.refreshIn || 30) * 1000, fresh);
+    } catch (x) {
+      if (!alive()) return;
+      if (x.code === 'no_scan') return document.getElementById('scan-box')?.remove();
+      if (x.code === 'expired') return couponAgain(it);
+      const n = note();
+      if (n) n.textContent = x.thai ?? x.message;
+      later(10000, fresh);
+    }
+  };
+  const poll = async () => {
+    if (!alive()) return;
+    try {
+      const r = await api(path);
+      if (alive() && r.state === 'used') return used();
+    } catch {
+      // the next try will tell
+    }
+    later(3000, poll);
+  };
+  fresh();
+  later(3000, poll);
 }
 
 // ---------------------------------------------------------------------------

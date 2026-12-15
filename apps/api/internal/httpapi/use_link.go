@@ -33,7 +33,13 @@ const (
 type useSettings struct {
 	UseMode *string `json:"useMode"` // qr | link | app
 	UseURL  *string `json:"useUrl"`
+	// How staff confirm it at the counter: both (scan or branch code) | code.
+	ConfirmBy *string `json:"confirmBy"`
 }
+
+var confirmBys = map[string]bool{"both": true, "code": true}
+
+const badConfirmBy = "วิธียืนยันที่หน้าร้านต้องเป็น both หรือ code"
 
 // cleanDomain: "Shop.example.com" -> "shop.example.com"; "" when it is not a
 // plain host name.

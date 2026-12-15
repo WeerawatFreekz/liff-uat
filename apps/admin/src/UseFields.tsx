@@ -1,7 +1,7 @@
 // How the customer uses a coupon: at the shop (QR, staff confirm), on the
 // shop's website, or in the shop's app. Links only go to domains an owner
 // allowed on สถานะระบบ; the API checks again.
-import type { UseMode } from './api';
+import type { ConfirmBy, UseMode } from './api';
 
 const MODES: [UseMode, string, string][] = [
   ['qr', 'แสดงที่ร้าน', 'ลูกค้าเปิด QR / บาร์โค้ด ให้พนักงานสแกน แล้วพนักงานกดยืนยัน (แบบเดิม)'],
@@ -33,18 +33,27 @@ export function validateUse(mode: UseMode, url: string, domains: string[] | null
   return '';
 }
 
+const CONFIRMS: [ConfirmBy, string, string][] = [
+  ['both', 'สแกน QR หรือกรอกรหัสสาขา', 'พนักงานสแกน QR บนมือถือลูกค้าในเว็บร้าน หรือกรอกรหัสสาขาบนมือถือลูกค้า'],
+  ['code', 'กรอกรหัสสาขาเท่านั้น', 'ไม่แสดง QR ให้สแกน พนักงานกรอกรหัสสาขาบนมือถือลูกค้า'],
+];
+
 export function UseFields({
   mode,
   url,
   setMode,
   setUrl,
   domains,
+  confirmBy,
+  setConfirmBy,
 }: {
   mode: UseMode;
   url: string;
   setMode: (m: UseMode) => void;
   setUrl: (u: string) => void;
   domains: string[] | null; // null = still loading
+  confirmBy: ConfirmBy;
+  setConfirmBy: (c: ConfirmBy) => void;
 }) {
   const problem = validateUse(mode, url, domains);
   return (
@@ -60,6 +69,20 @@ export function UseFields({
           </label>
         ))}
       </div>
+      {mode === 'qr' && (
+        <div className="choices" role="radiogroup" aria-label="พนักงานยืนยันการใช้อย่างไร">
+          <p className="muted small">พนักงานยืนยันการใช้อย่างไร</p>
+          {CONFIRMS.map(([id, label, text]) => (
+            <label key={id} className={`choice${confirmBy === id ? ' on' : ''}`}>
+              <input type="radio" name="confirm-by" checked={confirmBy === id} onChange={() => setConfirmBy(id)} />
+              <span>
+                <b>{label}</b>
+                <span className="hint">{text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
       {mode !== 'qr' && (
         <>
           <label className="field">

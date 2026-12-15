@@ -473,3 +473,123 @@ a {
     transition: none !important;
   }
 }
+
+/* Counter: scanning a coupon (part 3) */
+.scanner {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 12px;
+}
+.cam {
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+}
+.cam.hidden {
+  display: none;
+}
+.aim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(60%, 280px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -58%);
+  border: 3px solid #fff;
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.cam-off {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 32px 8px;
+  text-align: center;
+}
+.small-btn {
+  min-height: 40px;
+}
+.uses .use {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.scan-result {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #fff;
+  background: #374151;
+}
+.scan-result.good {
+  background: var(--ok);
+}
+.scan-result.warn {
+  background: #b45309;
+}
+.scan-result.bad {
+  background: var(--bad);
+}
+.res-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 56px;
+  line-height: 1;
+}
+.res-msg {
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.2;
+  margin: 0;
+}
+.res-title {
+  font-size: 1.15rem;
+  margin: 0;
+  max-width: 36ch;
+}
+.res-say {
+  max-width: 40ch;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 1.1rem;
+}
+.res-say span {
+  display: block;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.res-actions {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 360px);
+}
+.scan-result .btn {
+  background: #fff;
+  color: var(--ink);
+  border-color: #fff;
+}
+.scan-result .btn.ghost {
+  background: transparent;
+  color: #fff;
+}
+.uses {
+  margin-bottom: 8px;
+}

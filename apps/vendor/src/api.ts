@@ -107,6 +107,7 @@ export interface InviteView {
   shop: string;
   roleName: string;
   branches: Branch[];
+  main: boolean;
   expiresAt: string;
   member: boolean;
 }

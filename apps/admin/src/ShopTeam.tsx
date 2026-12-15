@@ -102,7 +102,7 @@ export function ShopTeam({ shop, manage, notify, onAuthError }: Props) {
                 <li key={m.userId} className="line">
                   <div className="grow">
                     <strong>{m.name || 'ไม่มีชื่อ'}</strong> <span className="muted small">{m.phone}</span>
-                    <p className="muted small">{m.role === OWNER ? 'ทุกสาขา' : names(m.branches) || 'ยังไม่มีสาขา'}</p>
+                    <p className="muted small">{m.role === OWNER ? 'ทุกสาขา' : names(m.branches) || 'สาขาหลัก'}</p>
                   </div>
                   <span className={`pill ${m.role === OWNER ? 'open' : 'closed'}`}>{m.roleName}</span>
                   {manage && (
@@ -129,7 +129,8 @@ export function ShopTeam({ shop, manage, notify, onAuthError }: Props) {
                     <div className="grow">
                       <strong>{v.note || 'ไม่ได้ระบุชื่อ'}</strong>
                       <p className="muted small">
-                        {v.roleName} · {v.branches.length ? names(v.branches) : 'ทุกสาขา'} · หมดอายุ {when(v.expiresAt)}
+                        {v.roleName} · {v.branches.length ? names(v.branches) : v.role === OWNER ? 'ทุกสาขา' : 'สาขาหลัก'} · หมดอายุ{' '}
+                        {when(v.expiresAt)}
                       </p>
                     </div>
                     {manage && (
@@ -244,7 +245,7 @@ function MemberForm({
   const [checks, setChecks] = useState<OwnerCheck[]>([]);
   const owner = role === OWNER;
   const handOver = owner && member?.role !== OWNER; // someone new gets the whole shop
-  const ready = (owner || picked.length > 0) && (!handOver || checks.length === CHECKS.length);
+  const ready = (owner || team.branches.length === 0 || picked.length > 0) && (!handOver || checks.length === CHECKS.length);
 
   return (
     <div className="subform">
@@ -270,7 +271,7 @@ function MemberForm({
       {!owner && (
         <fieldset className="codes">
           <legend>สาขา</legend>
-          {team.branches.length === 0 && <p className="muted small">ร้านนี้ยังไม่มีสาขา เพิ่มสาขาก่อน</p>}
+          {team.branches.length === 0 && <p className="muted small">ร้านนี้มีหน้าร้านเดียว คนนี้จะดูแลสาขาหลัก (ทั้งร้าน)</p>}
           {team.branches.map((b) => (
             <label key={b.id} className="check-line">
               <input

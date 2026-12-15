@@ -39,7 +39,7 @@ export function Join({ token, me, onJoined }: { token: string; me: Me; onJoined:
             <dt>Role</dt>
             <dd>{view.roleName}</dd>
             <dt>สาขา</dt>
-            <dd>{view.branches.length ? view.branches.map((b) => b.name).join(', ') : 'ทุกสาขา'}</dd>
+            <dd>{view.branches.length ? view.branches.map((b) => b.name).join(', ') : view.main ? 'สาขาหลัก' : 'ทุกสาขา'}</dd>
             <dt>เข้าร่วมด้วยบัญชี</dt>
             <dd>{me.phone || me.name}</dd>
           </dl>

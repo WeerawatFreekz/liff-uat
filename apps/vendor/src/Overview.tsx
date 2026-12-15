@@ -33,7 +33,9 @@ export function Overview({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
           ))}
         </div>
       </div>
-      <p className="muted">{shop.allBranches ? 'ทุกสาขาของร้าน' : `สาขาที่คุณดูแล: ${shop.branches.map((b) => b.name).join(', ') || '-'}`}</p>
+      <p className="muted">
+        {shop.allBranches ? 'ทุกสาขาของร้าน' : `สาขาที่คุณดูแล: ${shop.branches.map((b) => b.name).join(', ') || 'สาขาหลัก'}`}
+      </p>
       {error && (
         <p className="alert bad" role="alert">
           {error}
@@ -75,7 +77,7 @@ export function Overview({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
               <tbody>
                 {data.branches.map((b) => (
                   <tr key={b.id || 'none'}>
-                    <th scope="row">{b.name || 'คูปองที่ไม่ระบุสาขา'}</th>
+                    <th scope="row">{b.name || 'สาขาหลัก'}</th>
                     <td className="n">{b.claimed.toLocaleString('th-TH')}</td>
                     <td className="n">{b.used.toLocaleString('th-TH')}</td>
                   </tr>

@@ -227,8 +227,9 @@ func (s *Server) vendorOverview(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		for _, b := range all {
-			// Coupons without a branch belong to the whole shop: only those who see every branch see them.
-			if (b.ID == "" && m.Branches == nil) || (b.ID != "" && m.sees(b.ID)) {
+			// Coupons without a branch are the main branch's: seen by those who
+			// see every branch, and by staff of the main branch (no branch given).
+			if (b.ID == "" && len(m.Branches) == 0) || (b.ID != "" && m.sees(b.ID)) {
 				rowsOut = append(rowsOut, b)
 			}
 		}
@@ -391,7 +392,16 @@ func (s *Server) checkMemberInput(ctx context.Context, ws string, in *memberInpu
 		return nil
 	}
 	if len(in.BranchIDs) == 0 {
-		return badInput{"เลือกสาขาอย่างน้อย 1 สาขา"}
+		// A shop without branches is its main branch: staff look after the
+		// coupons not tied to a branch.
+		var has bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM branches WHERE workspace_id::text = $1)`, ws).Scan(&has); err != nil {
+			return err
+		}
+		if has {
+			return badInput{"เลือกสาขาอย่างน้อย 1 สาขา"}
+		}
+		return nil
 	}
 	var n int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*)::int FROM branches WHERE workspace_id::text = $1 AND id::text = ANY($2)`, ws, in.BranchIDs).Scan(&n); err != nil {
@@ -592,6 +602,7 @@ type inviteView struct {
 	Shop      string      `json:"shop"`
 	RoleName  string      `json:"roleName"`
 	Branches  []branchRef `json:"branches"`
+	Main      bool        `json:"main"` // the main branch: a Branch role with no branch given
 	ExpiresAt time.Time   `json:"expiresAt"`
 	Member    bool        `json:"member"` // the signed-in person is in this shop already
 }
@@ -621,7 +632,7 @@ func (s *Server) vendorInvitePreview(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	_, ws, _, ids, v, err := s.loadInvite(r.Context(), s.DB, in.Token, sess.UserID, "")
+	_, ws, role, ids, v, err := s.loadInvite(r.Context(), s.DB, in.Token, sess.UserID, "")
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeErr(w, http.StatusNotFound, "invite_gone", "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว (หมดอายุ ถูกใช้ หรือถูกยกเลิก) ขอลิงก์ใหม่จาก Owner Admin ของร้าน")
 		return
@@ -641,6 +652,7 @@ func (s *Server) vendorInvitePreview(w http.ResponseWriter, r *http.Request) {
 			v.Branches = append(v.Branches, b)
 		}
 	}
+	v.Main = len(ids) == 0 && role != perm.ShopOwner
 	writeJSON(w, http.StatusOK, v)
 }
 

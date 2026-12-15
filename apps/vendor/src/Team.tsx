@@ -83,9 +83,7 @@ export function TeamPage({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
                   </div>
                   <div>
                     <span className={m.role === OWNER ? 'tag strong' : 'tag'}>{m.roleName}</span>
-                    <div className="muted small">
-                      {m.role === OWNER ? 'ทุกสาขา' : m.branches.map((b) => b.name).join(', ') || 'ยังไม่มีสาขา'}
-                    </div>
+                    <div className="muted small">{m.role === OWNER ? 'ทุกสาขา' : m.branches.map((b) => b.name).join(', ') || 'สาขาหลัก'}</div>
                   </div>
                   <button className="btn ghost" onClick={() => setEditing(m.userId)}>
                     แก้
@@ -108,7 +106,9 @@ export function TeamPage({ shop, onLeft }: { shop: MyShop; onLeft: () => Promise
                   </div>
                   <div>
                     <span className="tag">{v.roleName}</span>
-                    <div className="muted small">{v.branches.length ? v.branches.map((b) => b.name).join(', ') : 'ทุกสาขา'}</div>
+                    <div className="muted small">
+                      {v.branches.length ? v.branches.map((b) => b.name).join(', ') : v.role === OWNER ? 'ทุกสาขา' : 'สาขาหลัก'}
+                    </div>
                   </div>
                   <button className="btn ghost danger" onClick={() => void revoke(v.id)}>
                     ยกเลิกลิงก์
@@ -157,7 +157,7 @@ function RolePicker({
         <fieldset className="choices">
           <legend>สาขาที่ดูแล</legend>
           {branches.length === 0 ? (
-            <p className="muted small">ร้านนี้ยังไม่มีสาขา ให้ติดต่อทีมงาน SLUXPOP เพื่อเพิ่มสาขาก่อน หรือเชิญเป็น Owner Admin แทน</p>
+            <p className="muted small">ร้านนี้มีหน้าร้านเดียว คนนี้จะดูแลสาขาหลัก (ทั้งร้าน)</p>
           ) : (
             picked.length === 0 && <p className="muted small">เลือกอย่างน้อย 1 สาขา</p>
           )}
@@ -328,7 +328,11 @@ function InviteForm({
         </p>
       )}
       <div className="row">
-        <button className="btn" disabled={busy || (role !== OWNER && picked.length === 0)} onClick={() => void make()}>
+        <button
+          className="btn"
+          disabled={busy || (role !== OWNER && branches.length > 0 && picked.length === 0)}
+          onClick={() => void make()}
+        >
           {busy ? 'กำลังสร้าง…' : 'สร้างลิงก์เชิญ'}
         </button>
         <button className="btn ghost" onClick={onClose}>

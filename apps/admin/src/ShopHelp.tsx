@@ -1,17 +1,31 @@
 // Helping a shop (part 5): act as the shop in its back office, change a branch
 // code at once, close a branch for a while. The shop is told each time, and
 // what it was told is listed here too.
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type ShopHelp, type Workspace } from './api';
 
-type Props = {
-  shop: Workspace;
-  edit: boolean; // may change branch codes and close branches
-  actAs: boolean; // may act as the shop
-  notify: (m: string) => void;
-  onCodeChanged: () => void;
-  onAuthError: (e: unknown) => boolean;
-};
+export interface HelpStore {
+  data: ShopHelp | null;
+  err: string;
+  reload: () => Promise<void>;
+}
+
+/** What a shop was told, Admin visits and which branches are closed, loaded once per shop page. */
+export function useShopHelp(shopId: string, onAuthError: (e: unknown) => boolean): HelpStore {
+  const [data, setData] = useState<ShopHelp | null>(null);
+  const [err, setErr] = useState('');
+  const reload = useCallback(
+    () =>
+      api.shopHelp(shopId).then(setData, (e) => {
+        if (!onAuthError(e)) setErr((e as Error).message);
+      }),
+    [shopId, onAuthError],
+  );
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { data, err, reload };
+}
 
 const when = (s: string) => new Date(s).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -22,205 +36,235 @@ const RESET_REASONS: [string, string][] = [
   ['other', 'อื่นๆ'],
 ];
 
-type Doing = { kind: 'act' } | { kind: 'reset'; id: string; name: string } | { kind: 'pause'; id: string; name: string } | null;
+type Common = { shop: Workspace; help: HelpStore; notify: (m: string) => void; onAuthError: (e: unknown) => boolean };
 
-export function ShopHelpCard({ shop, edit, actAs, notify, onCodeChanged, onAuthError }: Props) {
-  const [data, setData] = useState<ShopHelp | null>(null);
+/** Run a change, tell the admin, load the shop's help again; errors stay beside the form. */
+function useRun({ help, notify, onAuthError }: Common) {
   const [err, setErr] = useState('');
-  const [doing, setDoing] = useState<Doing>(null);
-  const [newCode, setNewCode] = useState<{ name: string; code: string } | null>(null);
-  const [actLink, setActLink] = useState<{ link: string; endsAt: string } | null>(null);
-
-  const load = () =>
-    api.shopHelp(shop.id).then(setData, (e) => {
-      if (!onAuthError(e)) setErr((e as Error).message);
-    });
-
+  const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<string>) => {
     setErr('');
+    setBusy(true);
     try {
-      const msg = await fn();
-      setDoing(null);
-      notify(msg);
-      await load();
+      notify(await fn());
+      await help.reload();
+      return true;
     } catch (e) {
       if (!onAuthError(e)) setErr((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
     }
   };
+  return { err, busy, run };
+}
+
+/** The "act as the shop" button at the top of a shop page, its form and the one-time link. */
+export function ActAs(props: Common) {
+  const { shop, help } = props;
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState<{ link: string; endsAt: string } | null>(null);
+  const { err, run } = useRun(props);
 
   return (
-    <details className="team" onToggle={(e) => (e.currentTarget.open && !data ? void load() : undefined)}>
-      <summary>
-        <strong>ช่วยร้าน</strong> <span className="muted small">เข้าแทนร้าน เปลี่ยนรหัสสาขาทันที ปิดสาขาชั่วคราว</span>
-      </summary>
+    <div className="act-as">
+      {!open && !link && (
+        <button className="btn ghost small" disabled={!help.data} onClick={() => setOpen(true)}>
+          เข้าแทนร้าน…
+        </button>
+      )}
+      {open && help.data && (
+        <ActForm
+          branches={help.data.branches}
+          cancel={() => setOpen(false)}
+          run={(body) =>
+            run(async () => {
+              setLink(await api.actAs(shop.id, body));
+              setOpen(false);
+              return 'ร้านได้รับแจ้งแล้ว กดเปิดหลังบ้านร้านได้เลย';
+            }).then(() => undefined)
+          }
+        />
+      )}
       {err && (
         <p className="err" role="alert">
           {err}
         </p>
       )}
-      {!data && !err && <p className="muted small">กำลังโหลด…</p>}
-      {data && (
-        <>
-          {actAs &&
-            (doing?.kind === 'act' ? (
-              <ActForm
-                branches={data.branches}
-                cancel={() => setDoing(null)}
-                run={(body) =>
-                  run(async () => {
-                    setActLink(await api.actAs(shop.id, body));
-                    return 'ร้านได้รับแจ้งแล้ว กดเปิดหลังบ้านร้านได้เลย';
-                  })
-                }
-              />
-            ) : (
-              <button className="btn small" disabled={!!doing} onClick={() => setDoing({ kind: 'act' })}>
-                เข้าแทนร้าน…
-              </button>
-            ))}
-
-          {actLink && (
-            <div className="subform" role="status">
-              <p className="small">
-                ลิงก์นี้ใช้ได้ถึง {new Date(actLink.endsAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} อย่าส่งต่อให้ใคร
-              </p>
-              <div className="row">
-                <a className="btn small" href={actLink.link} target="_blank" rel="noopener noreferrer" onClick={() => setActLink(null)}>
-                  เปิดหลังบ้านร้านในแท็บใหม่
-                </a>
-                <button className="btn ghost small" onClick={() => setActLink(null)}>
-                  ปิด
-                </button>
-              </div>
-            </div>
-          )}
-
-          {newCode && (
-            <div className="subform" role="status">
-              <p>
-                รหัสใหม่ของ{newCode.name}: <strong className="mono">{newCode.code}</strong>
-              </p>
-              <p className="muted small">รหัสเดิมใช้ไม่ได้แล้ว ร้านได้รับแจ้งในหลังบ้านร้าน Owner Admin เห็นรหัสใหม่ที่หน้า "สาขาและแจ้งเตือน"</p>
-              <button className="btn ghost small" onClick={() => setNewCode(null)}>
-                ปิด
-              </button>
-            </div>
-          )}
-
-          {data.branches.length > 0 && (
-            <>
-              <h3>สาขา</h3>
-              <ul className="lines">
-                {data.branches.map((b) => (
-                  <li key={b.id}>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <span>
-                        <strong>{b.name}</strong>{' '}
-                        {b.paused ? <span className="pill draft">ปิดชั่วคราว</span> : <span className="pill open">เปิดอยู่</span>}
-                        {b.paused && <span className="muted small"> · {b.pausedNote}</span>}
-                      </span>
-                      {edit && (
-                        <span className="row">
-                          <button
-                            className="btn ghost small"
-                            disabled={!!doing}
-                            onClick={() => setDoing({ kind: 'reset', id: b.id, name: b.name })}
-                          >
-                            เปลี่ยนรหัสทันที
-                          </button>
-                          {b.paused ? (
-                            <button
-                              className="btn ghost small"
-                              disabled={!!doing}
-                              onClick={() =>
-                                run(async () => {
-                                  await api.pauseBranch(shop.id, b.id, { paused: false, note: '' });
-                                  return `เปิด${b.name}อีกครั้งแล้ว`;
-                                })
-                              }
-                            >
-                              เปิดสาขา
-                            </button>
-                          ) : (
-                            <button
-                              className="btn ghost small"
-                              disabled={!!doing}
-                              onClick={() => setDoing({ kind: 'pause', id: b.id, name: b.name })}
-                            >
-                              ปิดชั่วคราว…
-                            </button>
-                          )}
-                        </span>
-                      )}
-                    </div>
-                    {doing?.kind === 'reset' && doing.id === b.id && (
-                      <ResetForm
-                        cancel={() => setDoing(null)}
-                        run={(body) =>
-                          run(async () => {
-                            const r = await api.resetBranchCode(shop.id, b.id, body);
-                            setNewCode({ name: b.name, code: r.redeemCode });
-                            onCodeChanged();
-                            return `เปลี่ยนรหัสของ${b.name}แล้ว`;
-                          })
-                        }
-                      />
-                    )}
-                    {doing?.kind === 'pause' && doing.id === b.id && (
-                      <PauseForm
-                        name={b.name}
-                        cancel={() => setDoing(null)}
-                        run={(note) =>
-                          run(async () => {
-                            await api.pauseBranch(shop.id, b.id, { paused: true, note });
-                            return `ปิด${b.name}ชั่วคราวแล้ว`;
-                          })
-                        }
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          <h3>แจ้งร้านแล้ว</h3>
-          {data.notices.length === 0 ? (
-            <p className="muted small">ยังไม่มี</p>
-          ) : (
-            <ul className="lines">
-              {data.notices.slice(0, 10).map((n) => (
-                <li key={n.id}>
-                  <strong>{n.title}</strong>
-                  <div className="muted small">
-                    {when(n.createdAt)}
-                    {n.byAdmin && ` · ${n.byAdmin}`} · {n.body}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <h3>การเข้าแทนร้าน</h3>
-          {data.visits.length === 0 ? (
-            <p className="muted small">ยังไม่เคยมี</p>
-          ) : (
-            <ul className="lines">
-              {data.visits.slice(0, 10).map((v) => (
-                <li key={v.id}>
-                  <strong>
-                    {v.admin} ในฐานะ {v.role === 'shop_owner' ? 'Owner Admin' : `Branch ${v.branch || 'สาขาหลัก'}`}
-                  </strong>
-                  <div className="muted small">
-                    {when(v.startedAt)} ถึง {when(v.endedAt ?? v.endsAt)} · {v.reason} · ทำ {v.actions.length} รายการ
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+      {link && (
+        <div className="subform" role="status">
+          <p className="small">
+            ลิงก์นี้ใช้ได้ถึง {new Date(link.endsAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} อย่าส่งต่อให้ใคร
+          </p>
+          <div className="row">
+            <a className="btn small" href={link.link} target="_blank" rel="noopener noreferrer" onClick={() => setLink(null)}>
+              เปิดหลังบ้านร้านในแท็บใหม่
+            </a>
+            <button className="btn ghost small" onClick={() => setLink(null)}>
+              ปิด
+            </button>
+          </div>
+        </div>
       )}
-    </details>
+    </div>
+  );
+}
+
+/** Open or closed for now, beside a branch's name. */
+export function BranchState({ id, help }: { id: string; help: HelpStore }) {
+  const b = help.data?.branches.find((x) => x.id === id);
+  if (!b) return null;
+  return b.paused ? (
+    <span className="pill draft" title={b.pausedNote}>
+      ปิดชั่วคราว
+    </span>
+  ) : (
+    <span className="pill open">เปิดอยู่</span>
+  );
+}
+
+/** Change a branch's code at once, close it for a while or open it again. */
+export function BranchHelp(props: Common & { id: string; name: string; onCodeChanged: () => void }) {
+  const { shop, help, id, name, onCodeChanged } = props;
+  const [doing, setDoing] = useState<'reset' | 'pause' | null>(null);
+  const [newCode, setNewCode] = useState('');
+  const { err, busy, run } = useRun(props);
+  const b = help.data?.branches.find((x) => x.id === id);
+  if (!b) return null;
+  const done = (ok: boolean) => {
+    if (ok) setDoing(null);
+  };
+
+  return (
+    <div className="branch-help">
+      {b.paused && <p className="muted small">ปิดอยู่: {b.pausedNote}</p>}
+      {!doing && (
+        <div className="row">
+          <button className="btn ghost small" disabled={busy} onClick={() => setDoing('reset')}>
+            เปลี่ยนรหัสทันที
+          </button>
+          {b.paused ? (
+            <button
+              className="btn ghost small"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await api.pauseBranch(shop.id, id, { paused: false, note: '' });
+                  return `เปิด${name}อีกครั้งแล้ว`;
+                })
+              }
+            >
+              เปิดสาขา
+            </button>
+          ) : (
+            <button className="btn ghost small" disabled={busy} onClick={() => setDoing('pause')}>
+              ปิดชั่วคราว…
+            </button>
+          )}
+        </div>
+      )}
+      {doing === 'reset' && (
+        <ResetForm
+          cancel={() => setDoing(null)}
+          run={(body) =>
+            run(async () => {
+              const r = await api.resetBranchCode(shop.id, id, body);
+              setNewCode(r.redeemCode);
+              onCodeChanged();
+              return `เปลี่ยนรหัสของ${name}แล้ว`;
+            }).then(done)
+          }
+        />
+      )}
+      {doing === 'pause' && (
+        <PauseForm
+          name={name}
+          cancel={() => setDoing(null)}
+          run={(note) =>
+            run(async () => {
+              await api.pauseBranch(shop.id, id, { paused: true, note });
+              return `ปิด${name}ชั่วคราวแล้ว`;
+            }).then(done)
+          }
+        />
+      )}
+      {err && (
+        <p className="err" role="alert">
+          {err}
+        </p>
+      )}
+      {newCode && (
+        <div className="subform" role="status">
+          <p>
+            รหัสใหม่: <strong className="mono">{newCode}</strong>
+          </p>
+          <p className="muted small">รหัสเดิมใช้ไม่ได้แล้ว ร้านได้รับแจ้งในหลังบ้านร้าน Owner Admin เห็นรหัสใหม่ที่หน้า "สาขาและแจ้งเตือน"</p>
+          <button className="btn ghost small" onClick={() => setNewCode('')}>
+            ปิด
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Shown = 'all' | 'notices' | 'visits';
+
+/** What the shop was told and when Admin went in as the shop, newest first. */
+export function ShopHistory({ help }: { help: HelpStore }) {
+  const [shown, setShown] = useState<Shown>('all');
+  if (help.err)
+    return (
+      <p className="err" role="alert">
+        {help.err}
+      </p>
+    );
+  if (!help.data) return <p className="muted small">กำลังโหลด…</p>;
+  const { notices, visits } = help.data;
+  const rows = [
+    ...(shown !== 'visits'
+      ? notices.map((n) => ({ key: n.id, at: n.createdAt, title: n.title, detail: [n.byAdmin, n.body].filter(Boolean).join(' · ') }))
+      : []),
+    ...(shown !== 'notices'
+      ? visits.map((v) => ({
+          key: v.id,
+          at: v.startedAt,
+          title: `${v.admin} เข้าแทนร้านในฐานะ ${v.role === 'shop_owner' ? 'Owner Admin' : `Branch ${v.branch || 'สาขาหลัก'}`}`,
+          detail: `ถึง ${when(v.endedAt ?? v.endsAt)} · ${v.reason} · ทำ ${v.actions.length} รายการ`,
+        }))
+      : []),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const tabs: [Shown, string][] = [
+    ['all', 'ทั้งหมด'],
+    ['notices', `แจ้งร้าน (${notices.length})`],
+    ['visits', `เข้าแทนร้าน (${visits.length})`],
+  ];
+
+  return (
+    <>
+      <div className="seg" role="group" aria-label="เลือกประวัติ">
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={shown === k} onClick={() => setShown(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {rows.length === 0 ? (
+        <p className="muted small">ยังไม่มีประวัติ ทุกครั้งที่เปลี่ยนรหัส ปิดสาขา หรือเข้าแทนร้าน จะขึ้นที่นี่ และร้านเห็นด้วย</p>
+      ) : (
+        <ul className="lines">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <strong>{r.title}</strong>
+              <div className="muted small">
+                {when(r.at)}
+                {r.detail && ` · ${r.detail}`}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

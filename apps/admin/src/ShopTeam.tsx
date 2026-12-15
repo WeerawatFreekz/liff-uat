@@ -3,7 +3,7 @@
 // in, a role change or handing the shop over, removing someone. Each change
 // needs the admin's 6-digit code and a reason (adminshopteam.go).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, type OwnerCheck, type ShopMember, type ShopTeam as Team, type Workspace } from './api';
 import { Confirm } from './Users';
@@ -37,6 +37,11 @@ export function ShopTeam({ shop, manage, notify, onAuthError }: Props) {
       if (!onAuthError(e)) setErr((e as Error).message);
     });
 
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shop.id]);
+
   const done = async (msg: string) => {
     setDoing(null);
     notify(msg);
@@ -53,10 +58,8 @@ export function ShopTeam({ shop, manage, notify, onAuthError }: Props) {
   };
 
   return (
-    <details className="team" onToggle={(e) => (e.currentTarget.open && !team ? void load() : undefined)}>
-      <summary>
-        <strong>ทีมร้าน</strong> <span className="muted small">คนที่เข้าหลังบ้านร้านได้</span>
-      </summary>
+    <div className="team">
+      <p className="muted small">คนที่เข้าหลังบ้านร้านได้</p>
       {err && (
         <p className="err" role="alert">
           {err}
@@ -187,7 +190,7 @@ export function ShopTeam({ shop, manage, notify, onAuthError }: Props) {
             ))}
         </>
       )}
-    </details>
+    </div>
   );
 }
 

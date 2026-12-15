@@ -21,8 +21,7 @@ import {
 import { eventBy, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
 import { firstAllowed, SECTION_PERM, sectionFromHash, Shell, type Section } from './Shell';
-import { ShopTeam } from './ShopTeam';
-import { ShopHelpCard } from './ShopHelp';
+import { PlacesPage, Shops } from './ShopsPage';
 import { UsagePage } from './Usage';
 import { Roles } from './Roles';
 import { Customers } from './Customers';
@@ -48,14 +47,11 @@ import {
   pickBody,
   picked,
   pickTotal,
-  PlacesCard,
-  ShopBranches,
   useBranches,
   validatePick,
-  type BranchStore,
 } from './Branches';
 import { ImageField } from './ImageField';
-import { LangFields, LangSwitch, TextTabs, type Lang } from './Translations';
+import { LangSwitch, TextTabs, type Lang } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { UseFields, validateUse } from './UseFields';
 import { noImage, noImageOnError } from './noImage';
@@ -304,9 +300,11 @@ export function App() {
             manage={can(me, 'shops.accounts')}
             edit={can(me, 'shops.edit')}
             actAs={can(me, 'shops.act_as') && !me.viaToken}
+            toPlaces={() => go({ name: 'places' })}
             {...page}
           />
         )}
+        {view.name === 'places' && <PlacesPage {...page} />}
         {view.name === 'usage' && <UsagePage canClose={can(me, 'shops.edit')} {...page} />}
         {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
@@ -1337,163 +1335,5 @@ function Claims({
         {rows?.length === 2000 && <p className="muted small">แสดง 2,000 รายการแรก</p>}
       </div>
     </main>
-  );
-}
-
-// Places, shops and their branches, and the codes staff type on the customer's
-// phone to use a coupon.
-function Shops({
-  manage,
-  edit,
-  actAs,
-  notify,
-  onAuthError,
-}: {
-  manage: boolean; // may change shop teams
-  edit: boolean; // may change branch codes and close branches
-  actAs: boolean; // may act as the shop in its back office
-  notify: (m: string) => void;
-  onAuthError: (e: unknown) => boolean;
-}) {
-  const [items, setItems] = useState<Workspace[] | null>(null);
-  const store = useBranches(onAuthError);
-  const [err, setErr] = useState('');
-
-  useEffect(() => {
-    api
-      .workspaces()
-      .then(setItems)
-      .catch((e) => {
-        if (!onAuthError(e)) setErr((e as Error).message);
-      });
-  }, [onAuthError]);
-
-  return (
-    <main className="page narrow">
-      <div className="head">
-        <div>
-          <h1>ร้านค้า / สาขา</h1>
-          <p className="muted small">
-            พนักงานกรอกรหัสของสาขาบนมือถือลูกค้าเพื่อใช้สิทธิ์ ระบบรู้เองว่าใช้ที่ไหน รหัสกลางใช้กับคูปองที่ไม่ผูกกับสาขา
-            ตัวพิมพ์เล็ก-ใหญ่ถือว่าต่างกัน เปลี่ยนได้ตลอด
-          </p>
-        </div>
-      </div>
-      {err && <p className="err">{err}</p>}
-      {items === null && !err && <p className="muted">กำลังโหลด…</p>}
-      {items && <PlacesCard store={store} notify={notify} onAuthError={onAuthError} />}
-      {items?.map((w) => (
-        <ShopCode
-          store={store}
-          manage={manage}
-          edit={edit}
-          actAs={actAs}
-          notify={notify}
-          key={w.id}
-          shop={w}
-          onSaved={(next) => {
-            setItems((xs) => xs?.map((x) => (x.id === next.id ? next : x)) ?? null);
-            notify(`บันทึก ${next.name} แล้ว`);
-          }}
-          onAuthError={onAuthError}
-        />
-      ))}
-    </main>
-  );
-}
-
-function ShopCode({
-  shop,
-  store,
-  manage,
-  edit,
-  actAs,
-  notify,
-  onSaved,
-  onAuthError,
-}: {
-  shop: Workspace;
-  store: BranchStore;
-  manage: boolean;
-  edit: boolean;
-  actAs: boolean;
-  notify: (m: string) => void;
-  onSaved: (w: Workspace) => void;
-  onAuthError: (e: unknown) => boolean;
-}) {
-  const [code, setCode] = useState(shop.redeemCode);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const dirty = code !== shop.redeemCode;
-  const [i18n, setI18n] = useState(shop.i18n);
-  const renamed = JSON.stringify(i18n) !== JSON.stringify(shop.i18n);
-  const hasBranches = store.data?.branches.some((b) => b.workspaceId === shop.id);
-
-  function saveCode() {
-    if (code.length < 4 || code.length > 32 || /\s/.test(code)) return setErr('รหัสต้องยาว 4–32 ตัว และไม่มีช่องว่าง');
-    save({ redeemCode: code });
-  }
-  async function save(body: { redeemCode?: string; i18n?: I18n }) {
-    setErr('');
-    setBusy(true);
-    try {
-      const next = await api.updateWorkspace(shop.id, body);
-      if (body.i18n) setI18n(next.i18n); // without what was empty
-      onSaved(next);
-    } catch (e) {
-      if (!onAuthError(e)) setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="card form">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h2>{shop.name}</h2>
-          <p className="muted small">{shop.slug}</p>
-        </div>
-        {!shop.redeemCode && !hasBranches && <span className="pill draft">ยังไม่ตั้งรหัส ลูกค้าใช้สิทธิ์ไม่ได้</span>}
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          saveCode();
-        }}
-      >
-        <input
-          className="grow"
-          aria-label={`รหัสกลางของ ${shop.name}`}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={32}
-          placeholder="เช่น Siam2026"
-          style={{ width: 'auto' }}
-        />
-        <button className="btn" disabled={busy || !dirty}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึกรหัสกลาง'}
-        </button>
-      </form>
-      <LangFields
-        i18n={i18n}
-        setI18n={setI18n}
-        title={{ label: 'ชื่อร้าน', hint: 'ชื่อภาษาไทยตั้งตอนสร้างร้าน', value: shop.name }}
-      />
-      {renamed && (
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn small" disabled={busy} onClick={() => save({ i18n })}>
-            บันทึกชื่อร้านภาษาอื่น
-          </button>
-        </div>
-      )}
-      {err && <p className="err">{err}</p>}
-      <ShopBranches shop={shop} store={store} notify={notify} onAuthError={onAuthError} />
-      <ShopTeam shop={shop} manage={manage} notify={notify} onAuthError={onAuthError} />
-      <ShopHelpCard shop={shop} edit={edit} actAs={actAs} notify={notify} onCodeChanged={() => void store.reload()} onAuthError={onAuthError} />
-    </section>
   );
 }

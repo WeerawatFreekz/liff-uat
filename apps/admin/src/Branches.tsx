@@ -458,7 +458,18 @@ function PlaceForm({ place, store, close, ...page }: { place?: Place; store: Bra
 // ---------------------------------------------------------------------------
 // a shop's branches
 
-export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store: BranchStore } & PageProps) {
+export function ShopBranches({
+  shop,
+  store,
+  tag,
+  extra,
+  ...page
+}: {
+  shop: Workspace;
+  store: BranchStore;
+  tag?: (b: Branch) => ReactNode; // beside the name, such as open or closed
+  extra?: (b: Branch) => ReactNode; // under the row, such as the help buttons
+} & PageProps) {
   const [editing, setEditing] = useState<string | null>(null); // a branch's id, '' = a new one
   const { busy, err, run } = useSave(store, page);
   if (!store.data) return null;
@@ -485,7 +496,7 @@ export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store:
           ) : (
             <li key={b.id} className="line">
               <div className="grow">
-                <strong>{b.name}</strong>
+                <strong>{b.name}</strong> {tag?.(b)}
                 <p className="muted small">{places.find((p) => p.id === b.placeId)?.name}</p>
               </div>
               <span className="mono small">{b.redeemCode}</span>
@@ -500,6 +511,7 @@ export function ShopBranches({ shop, store, ...page }: { shop: Workspace; store:
               >
                 ลบ
               </button>
+              {extra && <div className="line-extra">{extra(b)}</div>}
             </li>
           ),
         )}

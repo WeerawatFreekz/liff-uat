@@ -543,3 +543,24 @@ details.team[open] > summary { margin-bottom: 8px; }
 details.team h4 { margin: 12px 0 4px; font-size: 0.92rem; }
 details.team .subform img { align-self: flex-start; }
 .warn-box { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }
+
+/* Shops: the list, and one shop's page in tabs (ShopsPage.tsx) */
+.shop-tools { gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.shop-tools input { min-width: 180px; }
+.shop-list > li { padding: 0; }
+.shop-list a { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px; margin: 0 -8px; border-radius: 8px; color: inherit; text-decoration: none; }
+.shop-list a:hover { background: var(--bg); }
+.shop-list a:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: -2px; }
+.shop-list .chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+.backlink { display: inline-block; margin-bottom: 6px; color: var(--muted); text-decoration: none; }
+.backlink:hover { color: var(--ink); }
+.shop-tabs { overflow-x: auto; overflow-y: hidden; margin: 12px 0; scrollbar-width: none; }
+.shop-tabs button { white-space: nowrap; flex: none; }
+.tab-flag { margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-size: 0.75rem; }
+.act-as { margin: 2px 0 4px; }
+.line-extra { flex-basis: 100%; }
+.branch-help .row { gap: 6px; }
+.mini-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.mini-stats > div { display: flex; flex-direction: column; background: var(--bg); border-radius: 10px; padding: 8px 14px; min-width: 96px; }
+.mini-stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

@@ -136,6 +136,7 @@ export const vendor = {
   updateMember: (ws: string, user: string, role: string, branchIds: string[]) =>
     api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'PATCH', body: { role, branchIds } }),
   removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
+  checkInvite: (token: string) => api<null>('/vendor/invites/check', { method: 'POST', body: { token } }),
   previewInvite: (token: string) => api<InviteView>('/vendor/invites/preview', { method: 'POST', body: { token } }),
   acceptInvite: (token: string) => api<{ shop: string; name: string }>('/vendor/invites/accept', { method: 'POST', body: { token } }),
 };

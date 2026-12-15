@@ -104,6 +104,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/invites/{id}", s.shopCan(perm.ShopTeam, s.vendorRevokeInvite))
 	mux.HandleFunc("PATCH /v1/vendor/shops/{ws}/members/{user}", s.shopCan(perm.ShopTeam, s.vendorUpdateMember))
 	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/members/{user}", s.requireUser(s.vendorRemoveMember)) // leaving needs no permission
+	mux.HandleFunc("POST /v1/vendor/invites/check", s.vendorInviteCheck)
 	mux.HandleFunc("POST /v1/vendor/invites/preview", s.requireUser(s.vendorInvitePreview))
 	mux.HandleFunc("POST /v1/vendor/invites/accept", s.requireUser(s.vendorInviteAccept))
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))

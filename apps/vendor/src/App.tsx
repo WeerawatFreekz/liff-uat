@@ -23,6 +23,20 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined = loading, null = signed out
   const [error, setError] = useState('');
   const [shopId, setShopId] = useState(() => localStorage.getItem(SHOP) ?? '');
+  const [deadLink, setDeadLink] = useState(''); // why the invitation link no longer works
+  const joinToken = route.name === 'join' ? route.token : '';
+
+  // A revoked, used or expired link says so before the sign-in page, so no one asks for an OTP for nothing.
+  useEffect(() => {
+    setDeadLink('');
+    if (!joinToken) return;
+    vendor.checkInvite(joinToken).then(
+      () => undefined,
+      (e: ApiError) => {
+        if (e.status === 404) setDeadLink(e.message);
+      },
+    );
+  }, [joinToken]);
 
   useEffect(() => {
     const on = () => setRoute(parse(location.hash));
@@ -66,6 +80,18 @@ export function App() {
         <button className="btn" onClick={() => void load()}>
           ลองใหม่
         </button>
+      </main>
+    );
+  if (deadLink)
+    return (
+      <main className="center narrow">
+        <h1>ไม่พบลิงก์เชิญนี้</h1>
+        <p className="alert bad" role="alert">
+          {deadLink}
+        </p>
+        <a className="btn ghost" href="#/">
+          ไปหน้าหลักร้าน
+        </a>
       </main>
     );
   if (me === undefined) return <main className="center muted">กำลังโหลด…</main>;

@@ -413,6 +413,8 @@ func (s *Server) checkMemberInput(ctx context.Context, ws string, in *memberInpu
 	return nil
 }
 
+const inviteGone = "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว (หมดอายุ ถูกใช้ หรือถูกยกเลิก) ขอลิงก์ใหม่จาก Owner Admin ของร้าน"
+
 func hashInvite(token string) []byte {
 	h := sha256.Sum256([]byte(token))
 	return h[:]
@@ -625,6 +627,32 @@ func (s *Server) loadInvite(ctx context.Context, q interface {
 	return
 }
 
+// POST /v1/vendor/invites/check {token} -> 204 if the link still works,
+// 404 if it was revoked, used or ran out. No sign-in needed, so a dead link
+// is told before anyone signs in (and pays for an OTP). It says nothing
+// about the shop.
+func (s *Server) vendorInviteCheck(w http.ResponseWriter, r *http.Request) {
+	if !s.allow(r.Context(), "rl:invite:ip:"+clientIP(r), 60, 10*time.Minute) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่")
+		return
+	}
+	var in inviteToken
+	if !readJSON(w, r, &in) {
+		return
+	}
+	var ok bool
+	if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM shop_invites
+		WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now())`, hashInvite(in.Token)).Scan(&ok); err != nil {
+		s.internal(w, "invite check", err)
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusNotFound, "invite_gone", inviteGone)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // POST /v1/vendor/invites/preview {token} -> what accepting would do.
 func (s *Server) vendorInvitePreview(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
@@ -634,7 +662,7 @@ func (s *Server) vendorInvitePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	_, ws, role, ids, v, err := s.loadInvite(r.Context(), s.DB, in.Token, sess.UserID, "")
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusNotFound, "invite_gone", "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว (หมดอายุ ถูกใช้ หรือถูกยกเลิก) ขอลิงก์ใหม่จาก Owner Admin ของร้าน")
+		writeErr(w, http.StatusNotFound, "invite_gone", inviteGone)
 		return
 	}
 	if err != nil {
@@ -692,7 +720,7 @@ func (s *Server) vendorInviteAccept(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.shopLog(r, shopMember{}, "shop.invite_accept", "", "", activity.Denied, "invite_gone", nil)
-		writeErr(w, http.StatusNotFound, "invite_gone", "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว (หมดอายุ ถูกใช้ หรือถูกยกเลิก) ขอลิงก์ใหม่จาก Owner Admin ของร้าน")
+		writeErr(w, http.StatusNotFound, "invite_gone", inviteGone)
 		return
 	}
 	if msg, bad := asBadInput(err); bad {

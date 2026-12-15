@@ -156,6 +156,11 @@ function RolePicker({
       {role !== OWNER && (
         <fieldset className="choices">
           <legend>สาขาที่ดูแล</legend>
+          {branches.length === 0 ? (
+            <p className="muted small">ร้านนี้ยังไม่มีสาขา ให้ติดต่อทีมงาน SLUXPOP เพื่อเพิ่มสาขาก่อน หรือเชิญเป็น Owner Admin แทน</p>
+          ) : (
+            picked.length === 0 && <p className="muted small">เลือกอย่างน้อย 1 สาขา</p>
+          )}
           {branches.map((b) => (
             <label key={b.id} className="check-line">
               <input

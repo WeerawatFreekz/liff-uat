@@ -19,6 +19,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
@@ -65,20 +66,20 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/auth/config", s.authConfig)
 	mux.HandleFunc("POST /v1/auth/line", s.authLine)
 	mux.HandleFunc("POST /v1/auth/otp", s.loginOTP)
-	mux.HandleFunc("POST /v1/auth/verify", s.loginVerify)
-	mux.HandleFunc("POST /v1/auth/logout", s.requireUser(s.logout))
+	mux.HandleFunc("POST /v1/auth/verify", s.act("customer.login", "", "", s.loginVerify))
+	mux.HandleFunc("POST /v1/auth/logout", s.requireUser(s.act("customer.logout", "", "", s.logout)))
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
-	mux.HandleFunc("PUT /v1/me/profile", s.requireUser(s.saveProfile))
-	mux.HandleFunc("POST /v1/me/picture", s.requireUser(s.savePicture))
-	mux.HandleFunc("DELETE /v1/me/picture", s.requireUser(s.removePicture))
-	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.setProvince))
+	mux.HandleFunc("PUT /v1/me/profile", s.requireUser(s.act("customer.profile_save", "", "", s.saveProfile)))
+	mux.HandleFunc("POST /v1/me/picture", s.requireUser(s.act("customer.picture_save", "", "", s.savePicture)))
+	mux.HandleFunc("DELETE /v1/me/picture", s.requireUser(s.act("customer.picture_remove", "", "", s.removePicture)))
+	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.act("customer.province_set", "", "", s.setProvince)))
 	mux.HandleFunc("GET /v1/seo/head", s.seoHeadHTML)
 	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
 	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
 	mux.HandleFunc("POST /v1/human", s.optionalUser(s.human))
 
 	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
-	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.claim))
+	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.act("coupon.claim", "campaign", "id", s.claim)))
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
 	mux.HandleFunc("POST /v1/app/open", s.requireUser(s.appOpen))
 	mux.HandleFunc("GET /v1/home", s.requireUser(s.homeFeed))
@@ -90,15 +91,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/search/click", s.requireUser(s.searchClick))
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 	mux.HandleFunc("GET /v1/me/claims/{campaignId}/details", s.requireUser(s.claimDetails))
-	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.redeemClaim))
-	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.selfUseClaim))
+	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.act("coupon.redeem", "campaign", "campaignId", s.redeemClaim)))
+	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.act("coupon.self_use", "campaign", "campaignId", s.selfUseClaim)))
 
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))
 	mux.HandleFunc("GET /v1/shop/link-name", s.requireUser(s.shopLinkName))
 	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.shopPhoto))
 	mux.HandleFunc("GET /v1/shop/applications", s.requireUser(s.myApplications))
-	mux.HandleFunc("POST /v1/shop/applications", s.requireUser(s.sendApplication))
-	mux.HandleFunc("PUT /v1/shop/applications/{id}", s.requireUser(s.sendApplication))
+	mux.HandleFunc("POST /v1/shop/applications", s.requireUser(s.act("shop.application_send", "", "", s.sendApplication)))
+	mux.HandleFunc("PUT /v1/shop/applications/{id}", s.requireUser(s.act("shop.application_send", "application", "id", s.sendApplication)))
 
 	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)
 	mux.HandleFunc("POST /v1/admin/auth/mfa", s.adminMFA)
@@ -249,12 +250,21 @@ func (s *Server) ping(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		// Every request gets its own reference code, made here: one sent by
+		// the caller is not trusted.
+		id := reqid.New()
+		w.Header().Set("X-Request-Id", id)
+		r = r.WithContext(reqid.With(r.Context(), id))
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 		if r.URL.Path == "/healthz" {
 			return
 		}
-		s.Log.Info("http",
+		level := slog.LevelInfo
+		if rec.status >= 500 {
+			level = slog.LevelError
+		}
+		s.Log.Log(r.Context(), level, "http",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,

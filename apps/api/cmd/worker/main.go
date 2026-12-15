@@ -19,11 +19,12 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log := slog.New(reqid.Handler{Handler: slog.NewJSONHandler(os.Stdout, nil)})
 	if err := run(log); err != nil {
 		log.Error("worker stopped", "err", err)
 		os.Exit(1)

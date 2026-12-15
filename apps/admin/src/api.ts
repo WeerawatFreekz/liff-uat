@@ -142,8 +142,10 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public ref = '', // the request's reference code: search it in the logs
   ) {
-    super(message);
+    // A fault on our side carries the code, so a screenshot is enough to trace it.
+    super(status >= 500 && ref ? `${message} (รหัสอ้างอิง ${ref})` : message);
   }
 }
 
@@ -171,7 +173,12 @@ async function request<T>(method: string, path: string, body?: unknown, read?: (
   if (res.ok && read) return read(res);
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = new ApiError(res.status, data?.error ?? 'error', data?.message ?? `ผิดพลาด (${res.status})`);
+    const err = new ApiError(
+      res.status,
+      data?.error ?? 'error',
+      data?.message ?? `ผิดพลาด (${res.status})`,
+      data?.ref ?? res.headers.get('X-Request-Id') ?? '',
+    );
     if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
     throw err;
   }

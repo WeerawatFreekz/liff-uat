@@ -86,10 +86,12 @@ type apiError struct {
 	Error   string `json:"error"`   // stable code for the client
 	Message string `json:"message"` // Thai text to show the user
 	Extra   any    `json:"extra,omitempty"`
+	Ref     string `json:"ref,omitempty"` // the request's reference code, for Support
 }
 
 func writeErr(w http.ResponseWriter, status int, code, msg string) {
-	writeJSON(w, status, apiError{Error: code, Message: msg})
+	noteError(w, code)
+	writeJSON(w, status, apiError{Error: code, Message: msg, Ref: w.Header().Get("X-Request-Id")})
 }
 
 func isUniqueViolation(err error) bool {

@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 )
 
 // Status of one user's request in one campaign.
@@ -88,7 +90,7 @@ end
 local n = redis.call('INCR', KEYS[2])
 redis.call('HSET', KEYS[1], ARGV[1], n)
 redis.call('HSET', KEYS[4], ARGV[1], 'queued')
-redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4], 'b', b)
+redis.call('XADD', KEYS[3], '*', 'u', ARGV[1], 'q', n, 's', ARGV[4], 'b', b, 'r', ARGV[7])
 redis.call('SADD', KEYS[6], ARGV[2])
 return {1, n}
 `)
@@ -115,7 +117,7 @@ func (q *Queue) Enqueue(ctx context.Context, campaignID, userID, source, branch 
 		return enqueueScript.Run(ctx, q.R,
 			[]string{k.req(), k.seq(), k.stream(), k.status(), k.full(), activeSet,
 				k.branch(), k.branchFull(), k.branchSeq(), k.back(), k.branchBack()},
-			userID, campaignID, queueLimit, source, branch, branchLimit,
+			userID, campaignID, queueLimit, source, branch, branchLimit, reqid.From(ctx),
 		).Int64Slice()
 	}
 	res, err := run()

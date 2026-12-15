@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/activity"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 )
 
 // Processor turns queued requests into results, in queue order.
@@ -121,6 +123,7 @@ type request struct {
 	queueNo int64
 	branch  string // chosen, when seats are per branch
 	source  string // where the campaign was opened from; empty for requests queued before it was kept
+	rid     string // reference code of the press, "" for requests queued before it was kept
 }
 
 // decide grants seats in queue order inside one transaction that locks the
@@ -133,7 +136,11 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		n, _ := strconv.ParseInt(qs, 10, 64)
 		src, _ := m.Values["s"].(string)
 		br, _ := m.Values["b"].(string)
-		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n, source: src, branch: br})
+		rid, _ := m.Values["r"].(string)
+		if !reqid.Valid(rid) {
+			rid = ""
+		}
+		reqs = append(reqs, request{id: m.ID, userID: u, queueNo: n, source: src, branch: br, rid: rid})
 	}
 
 	results := make(map[string]string, len(reqs)) // userID -> status
@@ -199,6 +206,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			if granted < capacity {
 				if !seats.take(r.branch) { // another branch still has seats: nothing to store
 					results[r.userID] = StatusBranchFull
+					activity.Queue(batch, decided(r, cid, workspaceID, StatusBranchFull))
 					continue
 				}
 				st = StatusGranted
@@ -206,6 +214,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 				winners = append(winners, r.userID)
 			}
 			results[r.userID] = st
+			activity.Queue(batch, decided(r, cid, workspaceID, st))
 			batch.Queue(
 				`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id, expires_at)
 				 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, CASE WHEN $5 = 'granted' THEN `+claimExpiresSQL+` END) ON CONFLICT (campaign_id, user_id) DO NOTHING`,
@@ -264,6 +273,21 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 	}
 	p.Log.Info("batch decided", "campaign", cid, "requests", len(reqs), "granted_total", granted, "capacity", capacity)
 	return nil
+}
+
+// decided is the Activity log line for the outcome of one press in the queue.
+func decided(r request, cid, workspaceID, status string) activity.Entry {
+	d := map[string]any{"status": status, "queueNo": r.queueNo}
+	if r.branch != "" {
+		d["branch"] = r.branch
+	}
+	// Filed under the customer who pressed, so their timeline shows it.
+	d["decidedBy"] = "system"
+	return activity.Entry{
+		RequestID: r.rid, ActorType: activity.Customer, ActorID: r.userID,
+		Action: "coupon.claim_decided", TargetType: "campaign", TargetID: cid, WorkspaceID: workspaceID,
+		Detail: d,
+	}
 }
 
 // maybeDeactivate drops a campaign from the active set once it is full and

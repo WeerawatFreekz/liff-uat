@@ -235,13 +235,22 @@ function pic(url, { small, ...props } = {}) {
 
 const isThai = (text) => /[\u0e00-\u0e7f]/.test(text);
 
+// A fault on our side shows the request's reference code, so Support can
+// find exactly what happened from a screenshot.
+function withRef(text, status, ref) {
+  if (status < 500 || !ref) return text;
+  const label = t('รหัสอ้างอิง');
+  return `${text} (${lang() !== 'th' && isThai(label) ? 'Ref' : label} ${ref})`;
+}
+
 class ApiError extends Error {
   constructor(status, body) {
     const thai = body?.message || 'ระบบขัดข้อง ลองใหม่อีกครั้ง';
     const said = t(thai);
     // One we have no translation for: better something they can read.
-    super(lang() !== 'th' && isThai(said) ? t('ระบบขัดข้อง ลองใหม่อีกครั้ง') : said);
-    this.thai = thai; // for staff
+    super(withRef(lang() !== 'th' && isThai(said) ? t('ระบบขัดข้อง ลองใหม่อีกครั้ง') : said, status, body?.ref));
+    this.thai = withRef(thai, status, body?.ref); // for staff
+    this.ref = body?.ref;
     this.status = status;
     this.code = body?.error;
     this.extra = body?.extra;

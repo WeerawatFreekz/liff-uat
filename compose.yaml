@@ -142,6 +142,34 @@ services:
     networks: [backend]
     restart: "no"
 
+  # Logs: moves the Activity log out of the database into append-only,
+  # hash-chained files and keeps a copy of every container's System log
+  # (Docker's own files rotate after 50 MB). Reads Docker's log files only;
+  # it has no access to Docker itself. Check the chain:
+  #   docker compose exec logs /app/logkeeper -verify
+  logs:
+    <<: *restart
+    build: ./apps/api
+    image: platform/api:latest
+    entrypoint: ["/app/logkeeper"]
+    user: "0:0"              # Docker's log files belong to root; nothing else is granted
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # The owner role: the app's role can add Activity rows but never read or delete them.
+      LOGS_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      COMPOSE_PROJECT: platform
+    volumes:
+      - logs_data:/data
+      - /var/lib/docker/containers:/docker/containers:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [backend]
+    deploy:
+      resources:
+        limits: { cpus: "${LOGS_CPUS:-0.25}", memory: "${LOGS_MEM_LIMIT:-128M}" }
+
   admin:
     <<: *restart
     build:
@@ -293,3 +321,4 @@ volumes:
   pg_data: {}
   redis_data: {}
   embed_models: {}
+  logs_data: {}

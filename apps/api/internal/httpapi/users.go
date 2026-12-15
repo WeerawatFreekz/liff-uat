@@ -609,6 +609,7 @@ func (s *Server) loginVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Redis.Del(ctx, otpKey)
+	noteActor(w, res.UserID)
 	if res.MovedFrom != "" || res.Replaced != "" {
 		s.Log.Info("line moved", "user", res.UserID, "from", res.MovedFrom)
 		s.audit(ctx, r, "", "customer", "customer_line_moved", res.UserID,
@@ -800,6 +801,6 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) internal(w http.ResponseWriter, what string, err error) {
-	s.Log.Error(what, "err", err)
+	s.Log.Error(what, "err", err, "request_id", w.Header().Get("X-Request-Id"))
 	writeErr(w, http.StatusInternalServerError, "internal", "ระบบขัดข้อง ลองใหม่อีกครั้ง")
 }

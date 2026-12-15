@@ -21,7 +21,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/activity"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/adminauth"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 )
 
 const (
@@ -84,11 +86,33 @@ func (s *Server) audit(ctx context.Context, r *http.Request, adminID, actor, act
 	if adminID != "" {
 		id = adminID
 	}
+	// One statement: the admin's own log and the Activity log get the line
+	// together or not at all.
+	e := adminActivity(ctx, adminID, actor, action, target, clientIP(r), detail)
 	if _, err := s.DB.Exec(context.WithoutCancel(ctx),
-		`INSERT INTO admin_audit (admin_id, actor, action, target, ip, detail) VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, actor, action, target, clientIP(r), string(raw)); err != nil {
-		s.Log.Error("admin audit", "err", err, "action", action)
+		`WITH a AS (INSERT INTO admin_audit (admin_id, actor, action, target, ip, detail) VALUES ($1, $2, $3, $4, $5, $6))
+		 `+activity.InsertSQL(7),
+		append([]any{id, actor, action, target, clientIP(r), string(raw)}, e.Args()...)...); err != nil {
+		s.Log.ErrorContext(ctx, "admin audit", "err", err, "action", action)
 	}
+}
+
+// adminActivity turns an admin_audit line into an Activity log entry.
+func adminActivity(ctx context.Context, adminID, actor, action, target, ip string, detail map[string]any) activity.Entry {
+	e := activity.Entry{
+		RequestID: reqid.From(ctx), ActorType: activity.Admin, ActorID: adminID,
+		Action: "admin." + strings.TrimSuffix(action, "_"), TargetID: target, IP: ip, Detail: detail,
+	}
+	switch actor {
+	case "token":
+		e.ActorType, e.ActorID = activity.Token, "token"
+	case "customer": // a customer's own sign-in moved their LINE account
+		e.ActorType, e.ActorID, e.Action = activity.Customer, target, "customer."+strings.TrimPrefix(action, "customer_")
+	}
+	if strings.HasSuffix(action, "_failed") {
+		e.Result = activity.Denied
+	}
+	return e
 }
 
 // auditAs records an action by whoever is signed in.

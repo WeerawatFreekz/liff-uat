@@ -8,7 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/activity"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/recs"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 )
 
 // ClaimNow hands out a seat inside the request, for campaigns that do not
@@ -78,6 +80,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		batch.Queue(`INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, source, branch_id, expires_at)
 			VALUES ($1, $2, $3, $4, 'granted', $5, NULLIF($6, '')::uuid, `+claimExpiresSQL+`)`, cid, workspaceID, userID, st.QueueNo, source, branch)
 		seats.save(batch, cid)
+		activity.Queue(batch, decided(request{userID: userID, queueNo: st.QueueNo, branch: branch, rid: reqid.From(ctx)}, cid, workspaceID, StatusGranted))
 		queueCodes(batch, cid, codeMode, sharedCode, []string{userID})
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
 		return tx.SendBatch(ctx, batch).Close()

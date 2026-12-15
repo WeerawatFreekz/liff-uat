@@ -86,6 +86,19 @@ curl https://api.example.com/readyz      # {"db":"ok","redis":"ok"}
 docker compose logs -f api
 ```
 
+### Log (container `logs`)
+
+- ทุก request มีรหัสอ้างอิง `R-XXXXXXXX` (header `X-Request-Id` และ `ref` ใน error) ค้นใน log ได้ทันที
+  ```bash
+  docker compose logs api --since 2h | grep R-7F3K2Q9M
+  ```
+- Activity log (ใครทำอะไร) และสำเนา System log ของทุก container อยู่ใน volume `platform_logs_data`
+  - `activity/YYYY/MM/DD.jsonl` ไฟล์ต่อ hash: ตรวจว่าไม่มีใครแก้ด้วย
+    `docker compose exec logs /app/logkeeper -verify`
+  - `system/<service>/YYYY/MM/DD.jsonl`
+- container `logs` อ่านไฟล์ log ของ Docker จาก `/var/lib/docker/containers` แบบอ่านอย่างเดียว ถ้าเครื่องตั้ง Docker data-root ไว้ที่อื่น ต้องแก้ path ใน `compose.yaml`
+- ยังไม่ส่งขึ้น R2 และยังไม่ลบไฟล์เก่า: ดูพื้นที่ด้วย `docker system df -v | grep logs_data`
+
 ## รันหลัง nginx ที่มีอยู่
 
 nginx เดิมยังเป็นทางเข้าหลัก (port 80/443 และ HTTPS ด้วย certbot) แล้วส่งต่อ

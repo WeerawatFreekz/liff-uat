@@ -23,6 +23,7 @@ import (
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/queue"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reports"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/reqid"
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/search"
 )
 
@@ -129,7 +130,7 @@ func main() {
 		return
 	}
 
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log := slog.New(reqid.Handler{Handler: slog.NewJSONHandler(os.Stdout, nil)})
 	if *runMigrate {
 		url := os.Getenv("MIGRATE_DATABASE_URL")
 		if url == "" {

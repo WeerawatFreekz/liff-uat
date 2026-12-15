@@ -65,6 +65,7 @@ function useSave(store: BranchStore, { notify, onAuthError }: PageProps) {
 // ---------------------------------------------------------------------------
 // places
 
+/** The places page: its header and the list (the page frame is in ShopsPage.tsx). */
 export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProps) {
   const [editing, setEditing] = useState<string | null>(null); // a place's id, '' = a new one
   const { busy, err, run } = useSave(store, page);
@@ -72,18 +73,19 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
   const count = (id: string) => store.data?.branches.filter((b) => b.placeId === id).length ?? 0;
 
   return (
-    <section className="card form">
+    <>
       <div className="head">
         <div>
-          <h2>สถานที่</h2>
+          <h1>สถานที่ / ห้าง</h1>
           <p className="muted small">ห้าง ย่าน หรือร้านเดี่ยวนอกห้าง เพิ่มครั้งเดียว ทุกร้านเลือกใช้ร่วมกันได้ ใส่ตำแหน่งบนแผนที่ด้วย ลูกค้าที่กด "ใกล้ฉัน" จะเจอ</p>
         </div>
         {editing !== '' && (
-          <button className="btn small" onClick={() => setEditing('')}>
+          <button className="btn" onClick={() => setEditing('')}>
             + เพิ่มสถานที่
           </button>
         )}
       </div>
+      <section className="card form">
       {store.err && <p className="err">{store.err}</p>}
       {err && <p className="err">{err}</p>}
       {editing === '' && <PlaceForm store={store} close={() => setEditing(null)} {...page} />}
@@ -131,7 +133,8 @@ export function PlacesCard({ store, ...page }: { store: BranchStore } & PageProp
           ),
         )}
       </ul>
-    </section>
+      </section>
+    </>
   );
 }
 

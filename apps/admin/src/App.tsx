@@ -20,6 +20,7 @@ import {
 import { eventBy, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
 import { firstAllowed, SECTION_PERM, sectionFromHash, Shell, type Section } from './Shell';
+import { ShopTeam } from './ShopTeam';
 import { Roles } from './Roles';
 import { Customers } from './Customers';
 import { Reports } from './Reports';
@@ -295,7 +296,7 @@ export function App() {
           />
         )}
         {view.name === 'claims' && <Claims campaign={view.campaign} back={view.from ? () => go({ name: 'groups' }) : list} {...page} />}
-        {view.name === 'shops' && <Shops {...page} />}
+        {view.name === 'shops' && <Shops manage={can(me, 'shops.accounts')} {...page} />}
         {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}
@@ -1328,9 +1329,11 @@ function Claims({
 // Places, shops and their branches, and the codes staff type on the customer's
 // phone to use a coupon.
 function Shops({
+  manage,
   notify,
   onAuthError,
 }: {
+  manage: boolean; // may change shop teams
   notify: (m: string) => void;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -1364,6 +1367,7 @@ function Shops({
       {items?.map((w) => (
         <ShopCode
           store={store}
+          manage={manage}
           notify={notify}
           key={w.id}
           shop={w}
@@ -1381,12 +1385,14 @@ function Shops({
 function ShopCode({
   shop,
   store,
+  manage,
   notify,
   onSaved,
   onAuthError,
 }: {
   shop: Workspace;
   store: BranchStore;
+  manage: boolean;
   notify: (m: string) => void;
   onSaved: (w: Workspace) => void;
   onAuthError: (e: unknown) => boolean;
@@ -1462,6 +1468,7 @@ function ShopCode({
       )}
       {err && <p className="err">{err}</p>}
       <ShopBranches shop={shop} store={store} notify={notify} onAuthError={onAuthError} />
+      <ShopTeam shop={shop} manage={manage} notify={notify} onAuthError={onAuthError} />
     </section>
   );
 }

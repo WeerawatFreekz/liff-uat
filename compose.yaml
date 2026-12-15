@@ -56,6 +56,7 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}          # optional, scripts only; the console uses email + password + authenticator
       ADMIN_URL: https://${ADMIN_DOMAIN}
       WEB_URL: https://${WEB_DOMAIN:-app.localhost}   # canonical address and share picture (SEO)
+      VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}   # invitation links Admin makes
       ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-Platform Admin}
       OTP_PROVIDER: ${OTP_PROVIDER:-console}
       THAIBULKSMS_KEY: ${THAIBULKSMS_KEY:-}

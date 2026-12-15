@@ -65,7 +65,8 @@ type Config struct {
 	// Test only: accept "dev:<lineUserId>" instead of a real LINE ID token.
 	AuthDevBypass bool
 
-	WebURL string // the customers' app on the web
+	WebURL    string // the customers' app on the web
+	VendorURL string // the shops' back office
 
 	ShutdownTimeout time.Duration
 }
@@ -80,6 +81,7 @@ func Load() (Config, error) {
 		AdminToken:        os.Getenv("ADMIN_TOKEN"),
 		AdminURL:          strings.TrimRight(getenv("ADMIN_URL", "https://admin.localhost"), "/"),
 		WebURL:            strings.TrimRight(getenv("WEB_URL", "https://app.localhost"), "/"),
+		VendorURL:         strings.TrimRight(getenv("VENDOR_URL", "https://vendor.localhost"), "/"),
 		AdminIssuer:       getenv("ADMIN_TOTP_ISSUER", "Platform Admin"),
 		OTPProvider:       getenv("OTP_PROVIDER", "console"),
 		OTPFixedCode:      os.Getenv("OTP_FIXED_CODE"),

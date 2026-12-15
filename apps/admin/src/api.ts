@@ -411,6 +411,47 @@ export interface CustomerClaim {
   redeemedAt: string | null;
   usedAt: string; // branch
 }
+// A shop's team (Admin: Shops page, "ทีมร้าน"); people sign in on the shops' website.
+export interface ShopBranchRef {
+  id: string;
+  name: string;
+}
+export interface ShopMember {
+  userId: string;
+  name: string;
+  phone: string; // masked
+  role: string;
+  roleName: string;
+  branches: ShopBranchRef[];
+  joinedAt: string;
+}
+export interface ShopInvite {
+  id: string;
+  role: string;
+  roleName: string;
+  branches: ShopBranchRef[];
+  note: string;
+  createdAt: string;
+  expiresAt: string;
+}
+export interface ShopTeam {
+  members: ShopMember[];
+  invites: ShopInvite[];
+  roles: { id: string; name: string; description: string }[];
+  branches: ShopBranchRef[];
+  hasOwner: boolean;
+}
+/** Who the Admin checked before handing a shop to someone (all three for Owner Admin). */
+export type OwnerCheck = 'request' | 'contact' | 'document';
+export interface TeamChange {
+  role: string;
+  branchIds: string[];
+  note?: string;
+  reason: string;
+  code: string;
+  checks: OwnerCheck[];
+}
+
 export interface CustomerDetail extends Customer {
   phoneVerifiedAt: string | null;
   consentAt: string | null;
@@ -429,6 +470,7 @@ export interface CustomerDetail extends Customer {
   otp: { cooldownLeft: number; sentToday: number; dailyLimit: number; changesToday: number; changeLimit: number; locked: boolean };
   claims: CustomerClaim[];
   actions: { action: string; actor: string; detail: Record<string, unknown>; createdAt: string }[];
+  shops: { id: string; name: string; roleName: string; onlyOwner: boolean }[]; // shop teams they are in
 }
 export type CareAction = 'phone-reset' | 'block' | 'unblock' | 'delete';
 
@@ -782,6 +824,12 @@ export const api = {
   saveBranch: (ws: string, id: string | null, body: Pick<Branch, 'name' | 'placeId' | 'redeemCode' | 'i18n'>) =>
     call<Branch>(id ? 'PATCH' : 'POST', `/workspaces/${ws}/branches${id ? `/${id}` : ''}`, body),
   deleteBranch: (ws: string, id: string) => call<{ ok: boolean }>('DELETE', `/workspaces/${ws}/branches/${id}`),
+  shopTeam: (ws: string) => call<ShopTeam>('GET', `/workspaces/${ws}/team`),
+  shopInvite: (ws: string, c: TeamChange) => call<{ id: string; link: string; expiresAt: string }>('POST', `/workspaces/${ws}/team/invites`, c),
+  shopRevokeInvite: (ws: string, id: string) => call<{ ok: boolean }>('POST', `/workspaces/${ws}/team/invites/${id}/revoke`, {}),
+  shopUpdateMember: (ws: string, user: string, c: TeamChange) => call<{ ok: boolean }>('PATCH', `/workspaces/${ws}/team/${user}`, c),
+  shopRemoveMember: (ws: string, user: string, reason: string, code: string) =>
+    call<{ ok: boolean }>('POST', `/workspaces/${ws}/team/${user}/remove`, { reason, code }),
   shopCoupons: (ws: string, all: boolean) => call<ShopCouponsData>('GET', `/workspaces/${ws}/coupons${all ? '?all=1' : ''}`),
   allCoupons: () => call<{ soonDays: number; coupons: ShopCoupon[] }>('GET', '/coupons'),
   wanted: (days: number) => call<WantedCoupon[]>('GET', `/search/wanted?days=${days}`),

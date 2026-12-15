@@ -18,6 +18,7 @@ const (
 	ShopsView       Perm = "shops.view"
 	ShopsEdit       Perm = "shops.edit"
 	ShopsApprove    Perm = "shops.approve"
+	ShopsAccounts   Perm = "shops.accounts"
 	CustomersView   Perm = "customers.view"
 	CustomersPhone  Perm = "customers.phone"
 	CustomersManage Perm = "customers.manage"
@@ -52,6 +53,7 @@ var AdminDefs = []Def{
 	{Key: ShopsView, Group: "ร้านค้า", Label: "ดูร้านและสาขา", Token: true},
 	{Key: ShopsEdit, Group: "ร้านค้า", Label: "เพิ่มและแก้ร้าน สาขา รหัสสาขา และชื่อลิงก์", Token: true},
 	{Key: ShopsApprove, Group: "ร้านค้า", Label: "ตรวจและอนุมัติร้านที่สมัคร"},
+	{Key: ShopsAccounts, Group: "ร้านค้า", Label: "จัดการทีมร้าน: ส่งลิงก์เข้าใช้ เปลี่ยน Role ย้ายเจ้าของ ถอดคน", Note: "ต้องใส่รหัส 6 หลักและเหตุผลทุกครั้ง"},
 	{Key: CustomersView, Group: "ลูกค้า", Label: "ค้นหาและดูข้อมูลลูกค้า", Note: "เห็นเบอร์แบบปิดบางส่วน"},
 	{Key: CustomersPhone, Group: "ลูกค้า", Label: "ดูเบอร์โทรเต็ม", Note: "ทุกครั้งลง Activity log"},
 	{Key: CustomersManage, Group: "ลูกค้า", Label: "ช่วยลูกค้า: ปลดล็อก OTP ออกจากระบบ รีเซ็ตเบอร์ ระงับ แก้วันเกิด คืนสิทธิ์"},

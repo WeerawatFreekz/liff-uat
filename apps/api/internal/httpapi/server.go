@@ -37,6 +37,7 @@ type Server struct {
 	OTPFixedCode string
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	WebURL       string     // the customers' app on the web: https://app.sluxpop.com
+	VendorURL    string     // the shops' back office: https://vendor.sluxpop.com
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
 	AdminIssuer  string           // name shown in the authenticator app
@@ -193,6 +194,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/search/interpretations", s.can(perm.SearchEdit, s.adminMarkInterpretation))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.can(perm.ShopsEdit, s.adminUpdateWorkspace))
 	mux.HandleFunc("PUT /v1/admin/workspaces/{ws}/link-name", s.can(perm.ShopsEdit, s.adminSetShopLink))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/team", s.can(perm.ShopsView, s.adminShopTeam))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/team/invites", s.can(perm.ShopsAccounts, s.adminShopInvite))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/team/invites/{id}/revoke", s.can(perm.ShopsAccounts, s.adminShopRevokeInvite))
+	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/team/{user}", s.can(perm.ShopsAccounts, s.adminShopUpdateMember))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/team/{user}/remove", s.can(perm.ShopsAccounts, s.adminShopRemoveMember))
 	mux.HandleFunc("GET /v1/admin/shops/applications", s.can(perm.ShopsApprove, s.adminApplications))
 	mux.HandleFunc("GET /v1/admin/shops/applications/waiting", s.requireAdmin(s.adminApplicationsWaiting))
 	mux.HandleFunc("GET /v1/admin/shops/applications/{id}/checks", s.can(perm.ShopsApprove, s.adminApplicationChecks))

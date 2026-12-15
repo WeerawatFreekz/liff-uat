@@ -201,8 +201,29 @@ type customerDetail struct {
 	OTP             otpState         `json:"otp"`
 	Claims          []customerClaim  `json:"claims"`
 	Actions         []customerAction `json:"actions"`
+	Shops           []customerShop   `json:"shops"` // the shops they are in the team of
 
 	firstEnc, lastEnc, birthEnc []byte
+}
+
+type customerShop struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	RoleName string `json:"roleName"`
+	// The only Owner Admin: deleting the account leaves the shop without one.
+	OnlyOwner bool `json:"onlyOwner"`
+}
+
+func (s *Server) customerShops(ctx context.Context, id string) ([]customerShop, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT w.id::text, w.name, r.name,
+		       m.role = 'shop_owner' AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.workspace_id = m.workspace_id AND o.role = 'shop_owner' AND o.user_id <> m.user_id)
+		FROM memberships m JOIN workspaces w ON w.id = m.workspace_id JOIN roles r ON r.id = m.role
+		WHERE m.user_id = $1 ORDER BY w.name`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[customerShop])
 }
 
 func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, error) {
@@ -215,6 +236,9 @@ func (s *Server) loadCustomer(ctx context.Context, id string) (customerDetail, e
 		return d, err
 	}
 	d.LineID = d.lineIDFull
+	if d.Shops, err = s.customerShops(ctx, id); err != nil {
+		return d, err
+	}
 	now := time.Now()
 	d.Claims = []customerClaim{}
 	err = platform.WithUser(ctx, s.DB, id, func(tx pgx.Tx) error {
@@ -518,6 +542,19 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// The account goes even so (it is theirs to delete); the log keeps which
+	// shops are left without an Owner Admin, and Admin sends those a new link.
+	shops, err := s.customerShops(ctx, id)
+	if err != nil {
+		s.internal(w, "customer shops", err)
+		return
+	}
+	ownerless := []string{}
+	for _, sh := range shops {
+		if sh.OnlyOwner {
+			ownerless = append(ownerless, sh.ID)
+		}
+	}
 	keys := s.otpKeys(ctx, id, enc)
 	var avatar, lineAvatar string
 	_ = s.DB.QueryRow(ctx, `SELECT avatar_url, line_avatar_url FROM users WHERE id = $1`, id).Scan(&avatar, &lineAvatar)
@@ -541,7 +578,7 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 	if err := s.endSessions(ctx, id); err != nil {
 		s.Log.Error("cut sessions", "err", err)
 	}
-	s.auditAs(r, "customer_delete", id, map[string]any{"reason": in.Reason})
+	s.auditAs(r, "customer_delete", id, map[string]any{"reason": in.Reason, "ownerlessShops": ownerless})
 	s.replyCustomer(w, r, id)
 }
 

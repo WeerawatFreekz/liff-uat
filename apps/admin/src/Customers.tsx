@@ -384,6 +384,12 @@ function Detail({
               <dd>{fmt(c.blockedAt)}</dd>
             </div>
           )}
+          {c.shops.length > 0 && (
+            <div>
+              <dt className="muted">ทีมร้าน</dt>
+              <dd>{c.shops.map((s) => `${s.name} (${s.roleName}${s.onlyOwner ? ' คนเดียว' : ''})`).join(', ')}</dd>
+            </div>
+          )}
           {c.deletedAt && (
             <div>
               <dt className="muted">ลบข้อมูลเมื่อ</dt>
@@ -394,6 +400,14 @@ function Detail({
         {doing ? (
           <CareConfirm
             {...ACTIONS[doing]}
+            text={
+              doing === 'delete' && c.shops.some((s) => s.onlyOwner)
+                ? `${ACTIONS.delete.text} ระวัง: ลูกค้าคนนี้เป็น Owner Admin คนเดียวของร้าน ${c.shops
+                    .filter((s) => s.onlyOwner)
+                    .map((s) => s.name)
+                    .join(', ')} หลังลบ ร้านจะไม่มีใครดูแลทีม ไปที่ ร้านค้า / สาขา > ทีมร้าน เพื่อส่งลิงก์ให้เจ้าของคนใหม่`
+                : ACTIONS[doing].text
+            }
             cancel={() => setDoing(null)}
             run={async (code, reason) => {
               set(await api.customerAction(c.id, doing, code, reason));

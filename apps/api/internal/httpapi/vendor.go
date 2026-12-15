@@ -272,19 +272,25 @@ type shopRole struct {
 	Description string `json:"description"`
 }
 
-// GET /v1/vendor/shops/{ws}/team -> members, invitations still open, and the
-// roles and branches to choose from.
-func (s *Server) vendorTeam(w http.ResponseWriter, r *http.Request) {
-	m := memberFrom(r)
-	ctx := r.Context()
-	branches, err := s.visibleBranches(ctx, shopMember{Workspace: m.Workspace})
-	if err != nil {
-		s.internal(w, "team branches", err)
-		return
+type shopTeam struct {
+	Members  []teamMember `json:"members"`
+	Invites  []invite     `json:"invites"`
+	Roles    []shopRole   `json:"roles"`
+	Branches []branchRef  `json:"branches"`
+	HasOwner bool         `json:"hasOwner"`
+}
+
+// loadTeam reads a shop's members, its invitations still open, and the roles
+// and branches to choose from. you: the member asking ("" for an Admin).
+func (s *Server) loadTeam(ctx context.Context, ws, you string) (shopTeam, error) {
+	t := shopTeam{Members: []teamMember{}, Invites: []invite{}}
+	var err error
+	if t.Branches, err = s.visibleBranches(ctx, shopMember{Workspace: ws}); err != nil {
+		return t, err
 	}
 	name := func(ids []string) []branchRef {
 		out := []branchRef{}
-		for _, b := range branches {
+		for _, b := range t.Branches {
 			if slices.Contains(ids, b.ID) {
 				out = append(out, b)
 			}
@@ -295,62 +301,71 @@ func (s *Server) vendorTeam(w http.ResponseWriter, r *http.Request) {
 		SELECT m.user_id::text, u.display_name, u.phone_enc, m.role, r.name, m.created_at,
 		       COALESCE((SELECT array_agg(branch_id::text) FROM member_branches b WHERE b.workspace_id = m.workspace_id AND b.user_id = m.user_id), '{}')
 		FROM memberships m JOIN users u ON u.id = m.user_id JOIN roles r ON r.id = m.role
-		WHERE m.workspace_id::text = $1 ORDER BY m.role = 'shop_owner' DESC, m.created_at`, m.Workspace)
+		WHERE m.workspace_id::text = $1 ORDER BY m.role = 'shop_owner' DESC, m.created_at`, ws)
 	if err != nil {
-		s.internal(w, "team", err)
-		return
+		return t, err
 	}
-	members := []teamMember{}
 	for rows.Next() {
-		var t teamMember
+		var m teamMember
 		var enc []byte
 		var ids []string
-		if err := rows.Scan(&t.UserID, &t.Name, &enc, &t.Role, &t.RoleName, &t.JoinedAt, &ids); err != nil {
+		if err := rows.Scan(&m.UserID, &m.Name, &enc, &m.Role, &m.RoleName, &m.JoinedAt, &ids); err != nil {
 			rows.Close()
-			s.internal(w, "team", err)
-			return
+			return t, err
 		}
 		if e164, err := s.Phone.Decrypt(enc); err == nil {
-			t.Phone = phone.Mask(e164)
+			m.Phone = phone.Mask(e164)
 		}
-		t.Branches, t.You = name(ids), t.UserID == m.UserID
-		members = append(members, t)
+		m.Branches, m.You = name(ids), m.UserID == you
+		t.HasOwner = t.HasOwner || m.Role == perm.ShopOwner
+		t.Members = append(t.Members, m)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
 
 	rows, err = s.DB.Query(ctx, `
 		SELECT i.id::text, i.role, r.name, i.branch_ids::text[], i.note, i.created_at, i.expires_at
 		FROM shop_invites i JOIN roles r ON r.id = i.role
 		WHERE i.workspace_id::text = $1 AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
-		ORDER BY i.created_at DESC`, m.Workspace)
+		ORDER BY i.created_at DESC`, ws)
 	if err != nil {
-		s.internal(w, "invites", err)
-		return
+		return t, err
 	}
-	invites := []invite{}
 	for rows.Next() {
 		var v invite
 		var ids []string
 		if err := rows.Scan(&v.ID, &v.Role, &v.RoleName, &ids, &v.Note, &v.CreatedAt, &v.ExpiresAt); err != nil {
 			rows.Close()
-			s.internal(w, "invites", err)
-			return
+			return t, err
 		}
 		v.Branches = name(ids)
-		invites = append(invites, v)
+		t.Invites = append(t.Invites, v)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
 
 	rows, err = s.DB.Query(ctx, `SELECT id, name, description FROM roles WHERE door = 'shop' ORDER BY id = 'shop_owner' DESC, name`)
-	var roles []shopRole
-	if err == nil {
-		roles, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopRole])
-	}
 	if err != nil {
-		s.internal(w, "shop roles", err)
+		return t, err
+	}
+	t.Roles, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopRole])
+	return t, err
+}
+
+// GET /v1/vendor/shops/{ws}/team -> members, invitations still open, and the
+// roles and branches to choose from.
+func (s *Server) vendorTeam(w http.ResponseWriter, r *http.Request) {
+	m := memberFrom(r)
+	t, err := s.loadTeam(r.Context(), m.Workspace, m.UserID)
+	if err != nil {
+		s.internal(w, "team", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"members": members, "invites": invites, "roles": roles, "branches": branches})
+	writeJSON(w, http.StatusOK, t)
 }
 
 type memberInput struct {
@@ -393,6 +408,21 @@ func hashInvite(token string) []byte {
 	return h[:]
 }
 
+// makeInvite stores an invitation and returns its one-time token; only the
+// token's hash is kept. by: the member who made it (nil: an Admin).
+func (s *Server) makeInvite(ctx context.Context, ws string, in memberInput, by *string) (id, token string, expires time.Time, err error) {
+	b := make([]byte, 24)
+	if _, err = rand.Read(b); err != nil {
+		return
+	}
+	token = base64.RawURLEncoding.EncodeToString(b)
+	err = s.DB.QueryRow(ctx, `
+		INSERT INTO shop_invites (workspace_id, role, branch_ids, token_hash, note, created_by, expires_at)
+		VALUES ($1, $2, $3::uuid[], $4, $5, $6, now() + $7::interval) RETURNING id::text, expires_at`,
+		ws, in.Role, in.BranchIDs, hashInvite(token), in.Note, by, inviteTTL.String()).Scan(&id, &expires)
+	return
+}
+
 // POST /v1/vendor/shops/{ws}/invites {role, branchIds, note} -> a one-time
 // link; only its hash is kept, so it is shown once.
 func (s *Server) vendorCreateInvite(w http.ResponseWriter, r *http.Request) {
@@ -409,15 +439,7 @@ func (s *Server) vendorCreateInvite(w http.ResponseWriter, r *http.Request) {
 	if !s.memberInputOK(w, r, m.Workspace, &in) {
 		return
 	}
-	b := make([]byte, 24)
-	_, _ = rand.Read(b)
-	token := base64.RawURLEncoding.EncodeToString(b)
-	var id string
-	var expires time.Time
-	err := s.DB.QueryRow(r.Context(), `
-		INSERT INTO shop_invites (workspace_id, role, branch_ids, token_hash, note, created_by, expires_at)
-		VALUES ($1, $2, $3::uuid[], $4, $5, $6, now() + $7::interval) RETURNING id::text, expires_at`,
-		m.Workspace, in.Role, in.BranchIDs, hashInvite(token), in.Note, m.UserID, inviteTTL.String()).Scan(&id, &expires)
+	id, token, expires, err := s.makeInvite(r.Context(), m.Workspace, in, &m.UserID)
 	if err != nil {
 		s.internal(w, "create invite", err)
 		return

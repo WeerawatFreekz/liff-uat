@@ -536,3 +536,10 @@ p.ok { color: var(--ok); }
 .seo-share img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--bg); }
 .seo-share div { display: grid; gap: 4px; padding: 12px 14px; }
 .seo-share .small { color: var(--muted); }
+/* A shop's team on the Shops page (ShopTeam.tsx). */
+details.team { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+details.team > summary { cursor: pointer; padding: 6px 0; list-style-position: inside; }
+details.team[open] > summary { margin-bottom: 8px; }
+details.team h4 { margin: 12px 0 4px; font-size: 0.92rem; }
+details.team .subform img { align-self: flex-start; }
+.warn-box { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }

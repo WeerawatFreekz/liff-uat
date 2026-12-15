@@ -630,13 +630,18 @@ func (s *Server) adminCustomerRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	a := adminFrom(r)
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE claims SET redeemed_at = NULL, used_branch_id = NULL, used_province = ''
-			WHERE id = $1 AND workspace_id = $2 AND redeemed_at IS NOT NULL`, claimID, wsID)
-		if err != nil || tag.RowsAffected() == 0 {
+		var branch *string
+		err := tx.QueryRow(ctx, `UPDATE claims SET redeemed_at = NULL, used_branch_id = NULL, used_province = '' FROM `+oldUse+`
+			WHERE claims.id = $1 AND claims.workspace_id = $2 AND claims.redeemed_at IS NOT NULL
+			RETURNING old.used_branch_id::text`, claimID, wsID).Scan(&branch)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip)
-			VALUES ($1, $2, 'unused', $3, $4)`, claimID, wsID, a.Email, clientIP(r))
+		_, err = tx.Exec(ctx, `INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method, branch_id, note)
+			VALUES ($1, $2, 'unused', $3, $4, 'admin', $5::uuid, $6)`, claimID, wsID, a.Email, clientIP(r), branch, eventNote(in.Reason))
 		return err
 	})
 	if err != nil {

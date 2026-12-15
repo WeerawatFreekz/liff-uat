@@ -257,7 +257,8 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "load branches", err)
 		return
 	}
-	branch, problem, msg := whereUsed(strings.TrimSpace(in.Code), shopCode, branches)
+	code := strings.TrimSpace(in.Code)
+	branch, problem, msg := whereUsed(code, shopCode, branches)
 	if problem != "" {
 		status := http.StatusBadRequest
 		if problem == "no_code" {
@@ -275,8 +276,9 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 			return err // 0 rows: a second tap at the same moment already stamped it
 		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip)
-			VALUES ($1, $2, 'used', 'customer', $3)`, claimID, wsID, clientIP(r))
+			INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method, branch_id)
+			VALUES ($1, $2, 'used', 'customer', $3, $4, NULLIF($5, '')::uuid)`,
+			claimID, wsID, clientIP(r), codeMethod(branch, code, shopCode), branch)
 		return err
 	})
 	if err != nil {
@@ -297,6 +299,28 @@ func (s *Server) redeemClaim(w http.ResponseWriter, r *http.Request) {
 	ms := []myClaim{m}
 	s.fillUse(ctx, ms)
 	writeJSON(w, http.StatusOK, ms[0])
+}
+
+// codeMethod: which code confirmed it, as kept in redemption_events.method.
+func codeMethod(branch, code, shopCode string) string {
+	switch {
+	case branch != "":
+		return "branch_code"
+	case shopCode != "" && code == shopCode:
+		return "shop_code"
+	}
+	return "tap"
+}
+
+// maxEventNote: the most kept of an admin's reason, in letters.
+const maxEventNote = 300
+
+func eventNote(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxEventNote {
+		s = string(r[:maxEventNote])
+	}
+	return s
 }
 
 // ---------------------------------------------------------------------------
@@ -378,7 +402,8 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 // POST /v1/admin/workspaces/{ws}/claims/{claim}/redeem {"used": false}
 func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Used *bool `json:"used"`
+		Used *bool  `json:"used"`
+		Note string `json:"note"` // why; kept with the event
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -396,25 +421,30 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 	}
 	action := "unused"
 	set := "NULL, used_branch_id = NULL, used_province = ''"
-	cond := "redeemed_at IS NOT NULL"
+	cond := "claims.redeemed_at IS NOT NULL"
 	if *in.Used {
-		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "redeemed_at IS NULL AND released_at IS NULL"
+		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "claims.redeemed_at IS NULL AND claims.released_at IS NULL"
 	}
 
 	var c adminClaim
 	changed := false
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE claims SET redeemed_at = `+set+`
-			WHERE id = $1 AND workspace_id = $2 AND status = 'granted' AND `+cond, claimID, wsID)
-		if err != nil {
-			return err
-		}
-		if changed = tag.RowsAffected() > 0; changed {
+		var branch *string
+		err := tx.QueryRow(ctx, `UPDATE claims SET redeemed_at = `+set+` FROM `+oldUse+`
+			WHERE claims.id = $1 AND claims.workspace_id = $2 AND claims.status = 'granted' AND `+cond+`
+			RETURNING COALESCE(claims.used_branch_id, old.used_branch_id)::text`, claimID, wsID).Scan(&branch)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		} else if err == nil {
+			changed = true
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip)
-				VALUES ($1, $2, $3, $4, $5)`, claimID, wsID, action, actor, clientIP(r)); err != nil {
+				INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method, branch_id, note)
+				VALUES ($1, $2, $3, $4, $5, 'admin', $6::uuid, $7)`, claimID, wsID, action, actor, clientIP(r), branch, eventNote(in.Note)); err != nil {
 				return err
 			}
+		}
+		if err != nil {
+			return err
 		}
 		return s.scanAdminClaim(tx.QueryRow(ctx, adminClaimSelect+` AND cl.id = $3`, wsID, "all", claimID), &c, time.Now())
 	})
@@ -436,9 +466,16 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// oldUse: joined into an UPDATE of claims ($1 = claim id) so RETURNING can
+// give the branch it had been used at before the change.
+const oldUse = `(SELECT used_branch_id FROM claims WHERE id = $1) old`
+
 type redemptionEvent struct {
 	Action    string    `json:"action"`
 	Actor     string    `json:"actor"`
+	Method    string    `json:"method"` // see migration 0042; "" = not known
+	Branch    string    `json:"branch"` // its name; "" = none
+	Note      string    `json:"note"`
 	IP        string    `json:"ip"`
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -450,14 +487,15 @@ func (s *Server) adminRedeemEvents(w http.ResponseWriter, r *http.Request) {
 	out := []redemptionEvent{}
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT action, actor, ip, created_at FROM redemption_events
-			WHERE claim_id = $1 AND workspace_id = $2 ORDER BY id DESC LIMIT 100`, claimID, wsID)
+			SELECT e.action, e.actor, e.method, COALESCE(b.name, ''), e.note, e.ip, e.created_at
+			FROM redemption_events e LEFT JOIN branches b ON b.id = e.branch_id
+			WHERE e.claim_id = $1 AND e.workspace_id = $2 ORDER BY e.id DESC LIMIT 100`, claimID, wsID)
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (redemptionEvent, error) {
 			var e redemptionEvent
-			return e, row.Scan(&e.Action, &e.Actor, &e.IP, &e.CreatedAt)
+			return e, row.Scan(&e.Action, &e.Actor, &e.Method, &e.Branch, &e.Note, &e.IP, &e.CreatedAt)
 		})
 		return err
 	})

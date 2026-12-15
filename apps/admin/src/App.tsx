@@ -16,6 +16,7 @@ import {
   type Workspace,
   categories,
 } from './api';
+import { eventBy, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
 import { sectionFromHash, Shell, type Section } from './Shell';
 import { Customers } from './Customers';
@@ -1065,11 +1066,13 @@ function Claims({
   async function toggle(r: Claim) {
     const toUsed = r.state !== 'used';
     const text = toUsed
-      ? `ทำเครื่องหมายว่าคิวที่ ${r.queueNo} (${r.name}) ใช้สิทธิ์แล้ว ?`
-      : `เปลี่ยนคิวที่ ${r.queueNo} (${r.name}) กลับเป็น "ยังไม่ใช้" ? ลูกค้าจะใช้สิทธิ์ได้อีกครั้ง`;
-    if (!window.confirm(text)) return;
+      ? `ทำเครื่องหมายว่าคิวที่ ${r.queueNo} (${r.name}) ใช้สิทธิ์แล้ว\n\nเหตุผล (เก็บไว้ในประวัติ เช่น "ร้านแจ้งว่าลูกค้าใช้แล้วแต่ลืมกด")`
+      : `เปลี่ยนคิวที่ ${r.queueNo} (${r.name}) กลับเป็น "ยังไม่ใช้" ลูกค้าจะใช้สิทธิ์ได้อีกครั้ง\n\nเหตุผล (เก็บไว้ในประวัติ เช่น "พนักงานกดผิดคน")`;
+    const note = window.prompt(text)?.trim();
+    if (note === undefined) return;
+    if (note.length < 3) return window.alert('กรุณาใส่เหตุผลอย่างน้อย 3 ตัวอักษร');
     try {
-      const next = await api.setRedeemed(campaign.workspaceId, r.id, toUsed);
+      const next = await api.setRedeemed(campaign.workspaceId, r.id, toUsed, note);
       setRows((rs) => rs?.map((x) => (x.id === r.id ? next : x)) ?? null);
       if (history?.id === r.id) showHistory(r.id, true);
       notify(toUsed ? 'บันทึกว่าใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้แล้ว');
@@ -1101,7 +1104,7 @@ function Claims({
     if (!rows) return;
     const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
     const lines = [
-      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'สาขาที่เลือก', 'สาขาที่ใช้', 'จังหวัดที่ใช้', 'หมดอายุ'].map(esc).join(','),
+      ['คิว', 'รหัสคูปอง', 'สถานะ', 'ชื่อ LINE', 'เบอร์ (ปิดบางส่วน)', 'เวลารับสิทธิ์', 'การใช้', 'เวลาที่ใช้', 'ยืนยันด้วย', 'สาขาที่เลือก', 'สาขาที่ใช้', 'จังหวัดที่ใช้', 'หมดอายุ'].map(esc).join(','),
       ...rows.map((r) =>
         [
           r.queueNo,
@@ -1112,6 +1115,7 @@ function Claims({
           fmt(r.claimedAt),
           couponLabel(r),
           r.redeemedAt ? fmt(r.redeemedAt) : '',
+          r.redeemedAt ? usedHow(r.usedHow) : '',
           r.branch,
           r.usedBranch,
           r.usedProvince,
@@ -1248,7 +1252,11 @@ function Claims({
                       </td>
                       <td>
                         {r.state && <span className={`pill coupon-${r.state}`}>{couponLabel(r)}</span>}
-                        {r.redeemedAt && <div className="muted small">{fmt(r.redeemedAt)}</div>}
+                        {r.redeemedAt && (
+                          <div className="muted small">
+                            {fmt(r.redeemedAt)} · {usedHow(r.usedHow)}
+                          </div>
+                        )}
                         {(r.usedBranch || r.usedProvince) && (
                           <div className="muted small">{[r.usedBranch && `สาขา${r.usedBranch}`, r.usedProvince].filter(Boolean).join(' ')}</div>
                         )}
@@ -1277,11 +1285,7 @@ function Claims({
                           {history.events?.map((e, i) => (
                             <div key={i} className="small">
                               {fmt(e.createdAt)} · <b>{e.action === 'used' ? 'ใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้'}</b> ·{' '}
-                              {e.actor === 'customer'
-                                ? 'พนักงานกดบนมือถือลูกค้า'
-                                : e.actor === 'customer-self'
-                                  ? 'ลูกค้ากด "ฉันใช้แล้ว" (ใช้ผ่านเว็บ/แอป)'
-                                  : `Admin ${e.actor}`}
+                              {eventBy(e)}
                               {e.ip && <span className="muted"> · IP {e.ip}</span>}
                             </div>
                           ))}

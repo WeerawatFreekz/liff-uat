@@ -122,6 +122,7 @@ export interface Claim {
   usedProvince: string; // '' = not known
   branch: string; // chosen when claiming; '' = none
   usedBranch: string; // '' = not known
+  usedHow: string; // how it was confirmed (see redeemHow.ts); '' = not known
   state?: CouponState; // granted claims only
   timedOut: boolean; // expired: not used in time after claiming
 }
@@ -129,6 +130,9 @@ export interface Claim {
 export interface RedeemEvent {
   action: 'used' | 'unused';
   actor: string;
+  method: string; // see redeemHow.ts
+  branch: string; // '' = none
+  note: string;
   ip: string;
   createdAt: string;
 }
@@ -776,8 +780,8 @@ export const api = {
     call<Claim[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/claims?status=${encodeURIComponent(status)}`),
   createWorkspace: (slug: string, name: string) => call<Workspace>('POST', '/workspaces', { slug, name }),
   updateWorkspace: (id: string, body: { redeemCode?: string; i18n?: I18n }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
-  setRedeemed: (workspaceId: string, claimId: string, used: boolean) =>
-    call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used }),
+  setRedeemed: (workspaceId: string, claimId: string, used: boolean, note: string) =>
+    call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used, note }),
   codes: (c: Pick<Campaign, 'id' | 'workspaceId'>) =>
     call<PoolCode[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/codes`),
   customers: (q: string) =>

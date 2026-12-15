@@ -484,6 +484,7 @@ type adminClaim struct {
 	UsedProvince string `json:"usedProvince"`
 	Branch       string `json:"branch"`     // chosen when claiming; "" = none
 	UsedBranch   string `json:"usedBranch"` // "" = not known
+	UsedHow      string `json:"usedHow"`    // redemption_events.method of the last "used"; "" = not known
 }
 
 // $1 workspace, $2 filter: granted | full | used | unused | timeout | all.
@@ -491,7 +492,9 @@ const adminClaimSelect = `
 	SELECT cl.id::text, cl.queue_no, cl.code, cl.status, u.display_name, u.phone_enc, cl.created_at,
 	       ` + expiresSQL + `, cl.redeemed_at, ` + limitedSQL + `, cl.used_province,
 	       COALESCE((SELECT name FROM branches WHERE id = cl.branch_id), ''),
-	       COALESCE((SELECT name FROM branches WHERE id = cl.used_branch_id), '')
+	       COALESCE((SELECT name FROM branches WHERE id = cl.used_branch_id), ''),
+	       CASE WHEN cl.redeemed_at IS NULL THEN '' ELSE COALESCE((SELECT e.method FROM redemption_events e
+	            WHERE e.claim_id = cl.id AND e.action = 'used' ORDER BY e.id DESC LIMIT 1), '') END
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
 	JOIN campaigns c ON c.id = cl.campaign_id
@@ -504,7 +507,7 @@ const adminClaimSelect = `
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
 	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.TimedOut, &c.UsedProvince,
-		&c.Branch, &c.UsedBranch); err != nil {
+		&c.Branch, &c.UsedBranch, &c.UsedHow); err != nil {
 		return err
 	}
 	c.Phone = "-"

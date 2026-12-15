@@ -3,6 +3,7 @@
 // 6-digit code and a reason, both kept in the history (customers.go).
 import { useState, type FormEvent } from 'react';
 import { api, type CareAction, type Customer, type CustomerClaim, type CustomerDetail, type RedeemEvent } from './api';
+import { eventBy } from './redeemHow';
 import { Confirm } from './Users';
 
 const fmt = (iso: string) =>
@@ -41,11 +42,6 @@ const HISTORY: Record<string, string> = {
   customer_delete: 'ลบข้อมูลลูกค้า',
   customer_claim_restore: 'คืนคูปองที่ใช้แล้ว',
   customer_birth_date: 'แก้วันเกิด',
-};
-
-const EVENT_BY: Record<string, string> = {
-  customer: 'พนักงานกดยืนยันบนมือถือลูกค้า',
-  'customer-self': 'ลูกค้ากด "ฉันใช้แล้ว"',
 };
 
 function claimLabel(c: CustomerClaim) {
@@ -520,7 +516,7 @@ function Detail({
                           {events[x.claimId].length === 0 && <li>ยังไม่มีประวัติ</li>}
                           {events[x.claimId].map((ev, i) => (
                             <li key={i}>
-                              {fmt(ev.createdAt)} {ev.action === 'used' ? 'ใช้' : 'คืนให้ใช้ได้'} โดย {EVENT_BY[ev.actor] ?? ev.actor}
+                              {fmt(ev.createdAt)} {ev.action === 'used' ? 'ใช้' : 'คืนให้ใช้ได้'} โดย {eventBy(ev)}
                             </li>
                           ))}
                         </ul>

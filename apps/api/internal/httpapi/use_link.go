@@ -217,8 +217,8 @@ func (s *Server) selfUseClaim(w http.ResponseWriter, r *http.Request) {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip)
-			VALUES ($1, $2, 'used', 'customer-self', $3)`, claimID, wsID, clientIP(r))
+		_, err = tx.Exec(ctx, `INSERT INTO redemption_events (claim_id, workspace_id, action, actor, ip, method)
+			VALUES ($1, $2, 'used', 'customer-self', $3, 'self')`, claimID, wsID, clientIP(r))
 		return err
 	})
 	if err != nil {

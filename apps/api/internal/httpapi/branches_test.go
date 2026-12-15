@@ -1,6 +1,9 @@
 package httpapi
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWhereUsed(t *testing.T) {
 	list := func(usable ...string) []codeBranch {
@@ -65,5 +68,22 @@ func TestCleanPlace(t *testing.T) {
 		if msg := cleanPlace(&placeRow{Name: "x", Province: "ตาก", Radius: r}); (msg == "") != ok {
 			t.Errorf("radius %d: %q", r, msg)
 		}
+	}
+}
+
+func TestCodeMethod(t *testing.T) {
+	for _, c := range []struct{ branch, code, shop, want string }{
+		{"b1", "BKP1", "SHOP", "branch_code"},
+		{"b1", "BKP1", "", "branch_code"},
+		{"", "SHOP", "SHOP", "shop_code"},
+		{"", "", "", "tap"},     // the shop set no code
+		{"", "", "SHOP", "tap"}, // not reached: whereUsed refuses it
+	} {
+		if got := codeMethod(c.branch, c.code, c.shop); got != c.want {
+			t.Errorf("codeMethod(%q, %q, %q) = %q, want %q", c.branch, c.code, c.shop, got, c.want)
+		}
+	}
+	if got := eventNote("  " + strings.Repeat("ก", maxEventNote+5) + " "); len([]rune(got)) != maxEventNote {
+		t.Errorf("eventNote kept %d letters", len([]rune(got)))
 	}
 }

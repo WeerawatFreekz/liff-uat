@@ -723,14 +723,16 @@ const RULE = {
   overLimitPct: 100, overLimitRaisedPct: 150, raiseAfterOnTime: 3, limitAlerts: [80, 95],
   pauseAfterOverdueDays: 7, hideAfterOverdueDays: 30,
   plans: [
-    { id:'starter',  name:'Starter',      price:199,   quota:100,   over:3.00, for:'ร้านเล็ก ลองทำคูปองครั้งแรก', small:true },
-    { id:'lite',     name:'Lite',         price:490,   quota:300,   over:2.80, for:'ร้านเล็กที่มีลูกค้าประจำ', small:true },
-    { id:'plus',     name:'Plus',         price:990,   quota:500,   over:2.50, for:'ร้านเดียว ทำคูปองทุกเดือน', small:true },
-    { id:'basic',    name:'Basic',        price:1990,  quota:1500,  over:2.00, for:'ร้านที่มีแคมเปญทุกเดือน' },
-    { id:'business', name:'Business',     price:3490,  quota:3000,  over:1.60, for:'หลายสาขา หรือแคมเปญต่อเนื่อง', tag:'แนะนำ' },
-    { id:'pro',      name:'Professional', price:7990,  quota:10000, over:1.20, for:'เชนร้านและแฟรนไชส์', invoice:true },
+    { id:'starter',  name:'Starter',      price:199,   quota:100,   for:'ร้านเล็ก ลองทำคูปองครั้งแรก', small:true },
+    { id:'lite',     name:'Lite',         price:490,   quota:300,   for:'ร้านเล็กที่มีลูกค้าประจำ', small:true },
+    { id:'plus',     name:'Plus',         price:990,   quota:500,   for:'ร้านเดียว ทำคูปองทุกเดือน', small:true },
+    { id:'basic',    name:'Basic',        price:1990,  quota:1500,  for:'ร้านที่มีแคมเปญทุกเดือน' },
+    { id:'business', name:'Business',     price:3490,  quota:3000,  for:'หลายสาขา หรือแคมเปญต่อเนื่อง', tag:'แนะนำ' },
+    { id:'pro',      name:'Professional', price:7990,  quota:10000, for:'เชนร้านและแฟรนไชส์', invoice:true },
   ],
 };
+// overage = the plan's own average per claim (price / quota)
+RULE.plans.forEach(p => { p.over = Math.round(p.price / p.quota * 100) / 100; });
 const PARTNERS = { 'PTN-1024':'ทีมดูแลร้าน เชียงใหม่ (ตัวอย่าง)', 'PTN-2048':'ทีมดูแลร้าน ลาดพร้าว (ตัวอย่าง)' };
 
 const VENDOR_URL = 'https://vendor-uat.sluxpop.com/'; // production: https://vendor.sluxpop.com/
@@ -817,7 +819,7 @@ function billFor(i, n){
 function bestPlan(n){
   let b = null;
   // lowest bill wins; on a tie take the bigger plan (same money, more quota)
-  RULE.plans.forEach((p,i)=>{ const r = billFor(i,n); if(!b || r.total <= b.total + 0.001) b = r; });
+  RULE.plans.forEach((p,i)=>{ if (n > p.quota*(1+RULE.overLimitPct/100)) return; const r = billFor(i,n); if(!b || r.total <= b.total + 0.001) b = r; });
   return b;
 }
 
@@ -940,7 +942,8 @@ function planCard(p, opts={}){
       <ul class="plan-list">
         <li>${ic('check')}<span>แคมเปญและคูปองไม่จำกัด</span></li>
         <li>${ic('check')}<span>สแกน QR ได้ทุกสาขา ทุกพนักงาน</span></li>
-        <li>${ic('check')}<span>เกินโควตา ${baht2(p.over)} ต่อสิทธิ์ ไม่เกินราคาแพ็กถัดไป</span></li>
+        <li>${ic('check')}<span>เกินโควตาคิดเท่าราคาเฉลี่ย ${baht2(p.over)} ต่อสิทธิ์</span></li>
+        <li>${ic('check')}<span>ใช้เกินได้อีก ${fmt(p.quota)} สิทธิ์ต่อเดือน</span></li>
         ${i>=3?`<li>${ic('check')}<span>ใบแจ้งหนี้รายเดือนสำหรับองค์กร</span></li>`:''}
       </ul>
       ${cta}
@@ -998,7 +1001,7 @@ function pageHome(){
 
   <section class="band"><div class="wrap">
     <div class="sec-head"><h2>จ่ายรายเดือนตามโควตา เกินแล้วคิดตามจริง</h2><p class="lead">เหมือนแพ็กเน็ตมือถือ ไม่มีคนกดรับ ก็ไม่ใช้โควตา ใช้เกินก็จ่ายไม่เกินราคาแพ็กถัดไป</p></div>
-    <div class="plans">${['starter','business','pro'].map(id=>planCard(planById(id))).join('')}</div>
+    <div class="plans">${[...RULE.plans].sort((a,b)=>a.price-b.price).slice(0,3).map(p=>planCard(p)).join('')}</div>
     <div class="row" style="margin-top:24px"><a class="btn ghost" href="#/pricing">ดูทั้ง ${RULE.plans.length + 1} แพ็กเกจ และคำนวณค่าใช้จ่าย</a></div>
   </div></section>
 

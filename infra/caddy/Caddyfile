@@ -79,6 +79,16 @@
 	}
 }
 
+# The public website: static pages only, no API, no third-party scripts.
+{$SITE_SCHEME:}{$SITE_DOMAIN:sluxpop.localhost} {
+	import security_headers ()
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	reverse_proxy site:8080
+}
+
 # The shops' back office: the same customer sign-in (phone + OTP, cookie of
 # this host only) and the same bot check before an SMS.
 {$SITE_SCHEME:}{$VENDOR_DOMAIN:vendor.localhost} {

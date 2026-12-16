@@ -275,9 +275,9 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 
 	// Its code in the console is its link name, when no shop has that code.
 	err = tx.QueryRow(ctx, `
-		INSERT INTO workspaces (slug, name, category, hours, line_oa, photo_url)
-		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7 RETURNING id::text`,
-		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL).Scan(&shop)
+		INSERT INTO workspaces (slug, name, category, hours, line_oa, photo_url, claim_cap)
+		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7, $8 RETURNING id::text`,
+		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL, trialClaimCap).Scan(&shop)
 	if err != nil {
 		return "", err
 	}

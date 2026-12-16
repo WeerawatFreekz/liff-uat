@@ -32,6 +32,19 @@ type adminWorkspace struct {
 	// The code staff type on the customer's phone to mark a coupon used.
 	RedeemCode string       `json:"redeemCode"`
 	I18n       translations `json:"i18n"` // its name
+	// Trial: the most coupons the shop may hand out in all; nil = no cap.
+	ClaimCap    *int `json:"claimCap"`
+	ClaimsTaken int  `json:"claimsTaken"` // handed out so far, all coupons
+}
+
+// A shop that signs up by itself starts on trial and may hand out this many
+// coupons in all, until SLUXPOP lifts the cap (a package is bought).
+const trialClaimCap = 100
+
+const adminWorkspaceCols = `id::text, slug, name, redeem_code, i18n, claim_cap, claims_taken`
+
+func scanAdminWorkspace(row pgx.Row, w *adminWorkspace) error {
+	return row.Scan(&w.ID, &w.Slug, &w.Name, &w.RedeemCode, &w.I18n, &w.ClaimCap, &w.ClaimsTaken)
 }
 
 type adminCampaign struct {
@@ -87,13 +100,13 @@ var campaignCategories = map[string]bool{
 }
 
 func (s *Server) listWorkspaces(ctx context.Context) ([]adminWorkspace, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, slug, name, redeem_code, i18n FROM workspaces ORDER BY name`)
+	rows, err := s.DB.Query(ctx, `SELECT `+adminWorkspaceCols+` FROM workspaces ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (adminWorkspace, error) {
 		var w adminWorkspace
-		return w, r.Scan(&w.ID, &w.Slug, &w.Name, &w.RedeemCode, &w.I18n)
+		return w, scanAdminWorkspace(r, &w)
 	})
 }
 

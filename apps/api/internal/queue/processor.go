@@ -171,6 +171,10 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		if seats, err = loadBranchSeats(ctx, tx, cid); err != nil {
 			return err
 		}
+		room, err := shopRoom(ctx, tx, workspaceID) // -1: the shop has no cap
+		if err != nil {
+			return err
+		}
 
 		// Results already stored by an earlier, interrupted run are reused.
 		userIDs := make([]string, 0, len(reqs))
@@ -202,8 +206,8 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 			if _, seen := results[r.userID]; seen {
 				continue
 			}
-			st := StatusFull
-			if granted < capacity {
+			st := StatusFull // also when a shop on trial has handed out all it may (room 0)
+			if granted < capacity && room != 0 {
 				if !seats.take(r.branch) { // another branch still has seats: nothing to store
 					results[r.userID] = StatusBranchFull
 					activity.Queue(batch, decided(r, cid, workspaceID, StatusBranchFull))
@@ -211,6 +215,9 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 				}
 				st = StatusGranted
 				granted++
+				if room > 0 {
+					room--
+				}
 				winners = append(winners, r.userID)
 			}
 			results[r.userID] = st
@@ -225,6 +232,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		}
 		seats.save(batch, cid)
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
+		countTaken(batch, workspaceID, len(winners))
 		return tx.SendBatch(ctx, batch).Close()
 	})
 	if err != nil {

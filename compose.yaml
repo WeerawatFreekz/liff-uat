@@ -245,6 +245,8 @@ services:
         VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}
         VITE_APP_URL: https://${WEB_DOMAIN:-app.localhost}
         VITE_VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}
+        VITE_CONTACT_EMAIL: ${SITE_CONTACT_EMAIL:-}
+        VITE_CONTACT_LINE: ${SITE_CONTACT_LINE:-}
     image: platform/site:latest
     networks: [edge]
     deploy:

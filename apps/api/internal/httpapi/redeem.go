@@ -357,12 +357,18 @@ func validRedeemCode(c string) bool {
 func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		RedeemCode *string      `json:"redeemCode"`
-		I18n       translations `json:"i18n"` // its name; nil = unchanged
+		I18n       translations `json:"i18n"`     // its name; nil = unchanged
+		ClaimCap   *int         `json:"claimCap"` // trial cap: a new cap; nil = unchanged
+		NoCap      bool         `json:"noCap"`    // lift the trial cap
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.RedeemCode == nil && in.I18n == nil {
+	if in.ClaimCap != nil && (*in.ClaimCap < 0 || *in.ClaimCap > 1_000_000 || in.NoCap) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "เพดานสิทธิ์ต้องเป็น 0 ถึง 1,000,000")
+		return
+	}
+	if in.RedeemCode == nil && in.I18n == nil && in.ClaimCap == nil && !in.NoCap {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่มีข้อมูลที่จะแก้")
 		return
 	}
@@ -391,9 +397,11 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "exists", "รหัสนี้เป็นรหัสของสาขาอยู่แล้ว ใช้รหัสอื่น")
 		return
 	}
-	err := s.DB.QueryRow(ctx, `
-		UPDATE workspaces SET redeem_code = COALESCE(NULLIF($2, ''), redeem_code), i18n = COALESCE($3::jsonb, i18n) WHERE id = $1
-		RETURNING id::text, slug, name, redeem_code, i18n`, wsID, code, in.I18n).Scan(&ws.ID, &ws.Slug, &ws.Name, &ws.RedeemCode, &ws.I18n)
+	err := scanAdminWorkspace(s.DB.QueryRow(ctx, `
+		UPDATE workspaces SET redeem_code = COALESCE(NULLIF($2, ''), redeem_code), i18n = COALESCE($3::jsonb, i18n),
+		       claim_cap = CASE WHEN $5 THEN NULL ELSE COALESCE($4, claim_cap) END
+		WHERE id = $1
+		RETURNING `+adminWorkspaceCols, wsID, code, in.I18n, in.ClaimCap, in.NoCap), &ws)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบร้านนี้")
 		return
@@ -404,6 +412,9 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.RedeemCode != nil {
 		s.auditAs(r, "redeem_code_change", wsID, nil) // the code itself stays out of the log
+	}
+	if in.ClaimCap != nil || in.NoCap {
+		s.auditAs(r, "claim_cap_change", wsID, map[string]any{"claimCap": ws.ClaimCap})
 	}
 	if in.I18n != nil {
 		s.home.forget()

@@ -65,6 +65,14 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 			st.Status = StatusFull
 			return nil
 		}
+		// A shop on trial that has handed out all it may: full, and like any
+		// "full" here not stored, so a press after the cap is lifted works.
+		if room, err := shopRoom(ctx, tx, workspaceID); err != nil {
+			return err
+		} else if room == 0 {
+			st.Status = StatusFull
+			return nil
+		}
 		if seats, err = loadBranchSeats(ctx, tx, cid); err != nil {
 			return err
 		}
@@ -83,6 +91,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		activity.Queue(batch, decided(request{userID: userID, queueNo: st.QueueNo, branch: branch, rid: reqid.From(ctx)}, cid, workspaceID, StatusGranted))
 		queueCodes(batch, cid, codeMode, sharedCode, []string{userID})
 		batch.Queue(`UPDATE campaigns SET granted_count = $2 WHERE id = $1`, cid, granted)
+		countTaken(batch, workspaceID, 1)
 		return tx.SendBatch(ctx, batch).Close()
 	})
 	if err != nil {

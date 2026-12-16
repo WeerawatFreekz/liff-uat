@@ -9,10 +9,14 @@ const links: Links = {
   site: (process.env.VITE_SITE_URL || 'https://sluxpop.com').replace(/\/$/, ''),
   app: (process.env.VITE_APP_URL || 'https://app.sluxpop.com').replace(/\/$/, ''),
   vendor: (process.env.VITE_VENDOR_URL || 'https://vendor.sluxpop.com').replace(/\/$/, ''),
+  contactEmail: process.env.VITE_CONTACT_EMAIL || '',
+  contactLine: (process.env.VITE_CONTACT_LINE || '').startsWith('https://') ? process.env.VITE_CONTACT_LINE! : '',
 };
 
-const pages = ['index.html', 'pricing/index.html'];
-const inputs = [...pages, '404.html']; // 404 is built but not listed in the sitemap
+const pages = ['index.html', 'solutions/index.html', 'pricing/index.html', 'enterprise/index.html', 'partners/index.html', 'about/index.html'];
+// Drafts until a lawyer has checked them: built, marked noindex, left out of the sitemap.
+const legal = ['terms', 'billing', 'privacy', 'partner'].map((p) => `legal/${p}/index.html`);
+const inputs = [...pages, ...legal, '404.html']; // 404 is built but not listed in the sitemap
 
 const site = (): Plugin => ({
   name: 'site-layout',
@@ -32,7 +36,9 @@ const site = (): Plugin => ({
 export default defineConfig({
   plugins: [site()],
   build: {
-    rollupOptions: { input: Object.fromEntries(inputs.map((p) => [p.replace(/\/?index\.html$|\.html$/, '') || 'home', resolve(__dirname, p)])) },
+    rollupOptions: {
+      input: Object.fromEntries(inputs.map((p) => [p.replace(/\/?index\.html$|\.html$/, '').replace(/\//g, '-') || 'home', resolve(__dirname, p)])),
+    },
   },
   server: { port: 5178 },
 });

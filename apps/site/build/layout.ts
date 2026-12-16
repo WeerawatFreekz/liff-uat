@@ -4,12 +4,17 @@
 import { RULE, fmt, baht, baht2, maxClaims, type Plan } from '../src/plans';
 import { ic, qrSvg } from '../src/icons';
 
-export type Links = { site: string; app: string; vendor: string };
+// contactEmail / contactLine: how companies and partners reach the team; empty = not set yet.
+export type Links = { site: string; app: string; vendor: string; contactEmail: string; contactLine: string };
 
 // Pages that exist. A link to a page that is not built yet is left out.
 const NAV: [string, string][] = [
   ['/', 'หน้าแรก'],
+  ['/solutions/', 'โซลูชัน'],
   ['/pricing/', 'แพ็กเกจและราคา'],
+  ['/enterprise/', 'สำหรับองค์กร'],
+  ['/partners/', 'พาร์ตเนอร์'],
+  ['/about/', 'เกี่ยวกับเรา'],
 ];
 
 const signup = (l: Links) => `${l.app}/?shop`;
@@ -33,9 +38,10 @@ function header(path: string, l: Links) {
 function footer(l: Links) {
   return `<footer class="site" id="ftr"><div class="wrap"><div class="f-grid">
     <div><a class="logo" href="/"><img class="logo-img" src="/logo.webp" width="129" height="45" alt="SLUXPOP"></a><p class="muted" style="margin-top:14px;max-width:32ch">แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ ลูกค้ากดรับผ่าน LINE และมาใช้ที่ร้านของคุณ</p></div>
-    <div><h4>ผลิตภัณฑ์</h4><a href="/pricing/">แพ็กเกจและราคา</a><a href="/pricing/#calc">คำนวณค่าใช้จ่าย</a></div>
-    <div><h4>สำหรับร้านค้า</h4><a href="${signup(l)}">เริ่มทดลองใช้ฟรี</a><a href="${l.vendor}/">เข้าสู่ระบบร้าน</a></div>
-    <div><h4>สำหรับลูกค้า</h4><a href="${l.app}/">ดูสิทธิพิเศษทั้งหมด</a></div>
+    <div><h4>ผลิตภัณฑ์</h4><a href="/solutions/">โซลูชัน</a><a href="/pricing/">แพ็กเกจและราคา</a><a href="/pricing/#calc">คำนวณค่าใช้จ่าย</a><a href="/enterprise/">สำหรับองค์กร</a></div>
+    <div><h4>สำหรับร้านค้า</h4><a href="${signup(l)}">เริ่มทดลองใช้ฟรี</a><a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a href="/partners/">ร่วมเป็นพาร์ตเนอร์</a></div>
+    <div><h4>SLUXPOP</h4><a href="/about/">เกี่ยวกับเรา</a><a href="${l.app}/">ดูสิทธิพิเศษทั้งหมด</a></div>
+    <div><h4>ข้อตกลงและนโยบาย</h4>${LEGAL.map(([p, t]) => `<a href="/legal/${p}/">${t}</a>`).join('')}</div>
   </div>
   <div class="f-bottom"><span>© 2569 SLUXPOP</span><span>ราคาบนหน้านี้เป็นราคาช่วงเปิดตัว อาจเปลี่ยนก่อนเปิดขายแพ็กเกจ</span></div></div></footer>
   <div class="mcta show" id="mcta"><a class="btn ghost" href="/pricing/">ดูแพ็กเกจ</a><a class="btn" href="${signup(l)}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></div>`;
@@ -102,16 +108,139 @@ function phoneMock() {
     </div></div></div>`;
 }
 
-const SEG = [
-  { i: 'food', n: 'ร้านอาหารและเครื่องดื่ม', d: 'เติมโต๊ะว่างช่วงบ่ายวันธรรมดา' },
-  { i: 'cafe', n: 'คาเฟ่', d: 'ให้ลูกค้าใหม่ลองแก้วแรก แล้วกลับมาอีก' },
-  { i: 'retail', n: 'ร้านค้าปลีก', d: 'พาคนมาจับสินค้าจริงที่หน้าร้าน' },
-  { i: 'beauty', n: 'Beauty & Wellness', d: 'เติมคิวว่าง และให้ลูกค้าใหม่ลองครั้งแรก' },
-  { i: 'hotel', n: 'โรงแรมและบริการ', d: 'ขายห้องและบริการช่วงคนน้อย' },
-  { i: 'franchise', n: 'Franchise', d: 'แคมเปญเดียวทุกสาขา ดูผลแยกสาขา' },
-  { i: 'mall', n: 'Shopping Mall', d: 'ชวนคนเดินห้าง และกระจายคนไปทุกร้าน' },
-  { i: 'ent', n: 'Enterprise', d: 'เชื่อมระบบเดิม และใช้แบรนด์ของคุณเอง' },
+export const LEGAL: [string, string][] = [
+  ['terms', 'ข้อตกลงร้านค้า'],
+  ['billing', 'การต่ออายุ ยกเลิก และคืนเงิน'],
+  ['privacy', 'นโยบายความเป็นส่วนตัว'],
+  ['partner', 'ข้อตกลงพาร์ตเนอร์'],
 ];
+
+// Business types: the home page tiles (n, d) and the solutions page, where
+// each type shows its problem, two example coupons as the customer sees them,
+// and the settings that make it work (only things the system does today).
+type Coupon = { shop: string; off: string; what: string; cond: string; left?: [number, number] };
+type Seg = { k: string; i: string; n: string; d: string; to?: string; pain?: string; how?: string; coupons?: Coupon[]; setup?: string[] };
+const SEG: Seg[] = [
+  {
+    k: 'food', i: 'food', n: 'ร้านอาหารและเครื่องดื่ม', d: 'เติมโต๊ะว่างช่วงบ่ายวันธรรมดา',
+    pain: 'บ่ายวันธรรมดาโต๊ะว่างครึ่งร้าน แต่ค่าเช่าและค่าแรงยังเท่าเดิม',
+    how: 'เปิดคูปองเฉพาะช่วงคนน้อย ชวนลูกค้ากลุ่มเล็กมาลองก่อน แล้วปิดรับเองเมื่อครบจำนวน',
+    coupons: [
+      { shop: 'ร้านข้าวมันไก่ตัวอย่าง', off: 'ลด 15%', what: 'มื้อกลางวันทุกเมนู', cond: 'จันทร์–พฤหัส 13:00–17:00', left: [38, 100] },
+      { shop: 'ร้านหมูกระทะตัวอย่าง', off: 'น้ำฟรี 4 แก้ว', what: 'เมื่อมา 4 คนขึ้นไป', cond: '1 สิทธิ์ต่อโต๊ะ' },
+    ],
+    setup: ['จำนวนสิทธิ์ต่อรอบ', 'วันเปิดและปิดรับ', 'ใช้ได้ทุกสาขาหรือบางสาขา'],
+  },
+  {
+    k: 'cafe', i: 'cafe', n: 'คาเฟ่', d: 'ให้ลูกค้าใหม่ลองแก้วแรก แล้วกลับมาอีก',
+    pain: 'คนเดินผ่านทุกวัน แต่ไม่กล้าลองร้านที่ไม่เคยกิน',
+    how: 'ให้แก้วแรกคุ้มพอจะเดินเข้าร้าน แล้วใช้คูปองใบถัดไปชวนกลับมาอีกครั้ง',
+    coupons: [
+      { shop: 'คาเฟ่ตัวอย่าง สาขาอารีย์', off: 'แก้วที่สอง ครึ่งราคา', what: 'เครื่องดื่มทุกเมนู', cond: 'ใช้ภายใน 7 วันหลังกดรับ', left: [64, 200] },
+      { shop: 'คาเฟ่ตัวอย่าง สาขาอารีย์', off: 'เค้กฟรี 1 ชิ้น', what: 'เมื่อสั่งเครื่องดื่ม 2 แก้ว', cond: 'คนละ 1 สิทธิ์' },
+    ],
+    setup: ['คนละ 1 สิทธิ์ ยืนยันเบอร์แล้ว', 'เวลาใช้หลังกดรับ', 'สแกนด้วยมือถือพนักงาน'],
+  },
+  {
+    k: 'retail', i: 'retail', n: 'ร้านค้าปลีก', d: 'พาคนมาจับสินค้าจริงที่หน้าร้าน',
+    pain: 'ลูกค้าดูสินค้าในร้าน แล้วไปกดซื้อออนไลน์ที่อื่น',
+    how: 'ให้สิทธิ์ที่ใช้ได้เฉพาะหน้าร้าน ลูกค้าได้จับของจริง และร้านได้ปิดการขายเอง',
+    coupons: [
+      { shop: 'ร้านรองเท้าตัวอย่าง', off: 'ลด ฿300', what: 'เมื่อซื้อครบ ฿2,000', cond: 'ใช้ที่หน้าร้านเท่านั้น' },
+      { shop: 'ร้านรองเท้าตัวอย่าง', off: 'ถุงผ้ารุ่นพิเศษ', what: 'ของแถมเมื่อซื้อคู่ใดก็ได้', cond: 'จำนวนจำกัด', left: [12, 50] },
+    ],
+    setup: ['จำกัดจำนวน ครบแล้วปิดเอง', 'เลือกสาขาที่ใช้ได้', 'ยอดกดรับและใช้แยกสาขา'],
+  },
+  {
+    k: 'beauty', i: 'beauty', n: 'Beauty & Wellness', d: 'เติมคิวว่าง และให้ลูกค้าใหม่ลองครั้งแรก',
+    pain: 'คิวกลางสัปดาห์ว่าง และลูกค้าใหม่ลังเลกับราคาเต็ม',
+    how: 'ตั้งราคาทดลองสำหรับครั้งแรก ให้ลูกค้าได้ลองฝีมือจริงก่อนตัดสินใจซื้อคอร์ส',
+    coupons: [
+      { shop: 'สปาตัวอย่าง ทองหล่อ', off: 'นวด 30 นาที ฿199', what: 'ราคาทดลองสำหรับลูกค้าใหม่', cond: 'โทรจองคิวก่อนมา', left: [9, 40] },
+      { shop: 'คลินิกผิวตัวอย่าง', off: 'ลด 20%', what: 'ทรีตเมนต์ครั้งแรก', cond: 'ใช้ภายใน 14 วัน' },
+    ],
+    setup: ['แบ่งจำนวนสิทธิ์ต่อสาขา', 'เวลาใช้หลังกดรับ', 'คนละ 1 สิทธิ์'],
+  },
+  {
+    k: 'hotel', i: 'hotel', n: 'โรงแรมและบริการ', d: 'ขายห้องและบริการช่วงคนน้อย',
+    pain: 'ห้องพักและสปาว่างช่วงวันธรรมดา แต่ไม่อยากลดราคาหน้าเว็บจอง',
+    how: 'ให้สิทธิ์พิเศษกับคนที่มาที่โรงแรมจริง โดยราคาห้องที่ประกาศไว้ไม่ต้องเปลี่ยน',
+    coupons: [
+      { shop: 'โรงแรมตัวอย่าง เชียงใหม่', off: 'อัปเกรดห้องฟรี', what: 'เมื่อเข้าพักอาทิตย์–พฤหัส', cond: 'แสดง QR ตอนเช็กอิน' },
+      { shop: 'โรงแรมตัวอย่าง เชียงใหม่', off: 'ลด 25%', what: 'สปาในโรงแรม', cond: 'สำหรับผู้เข้าพัก', left: [21, 60] },
+    ],
+    setup: ['วันเปิดและปิดรับ', 'จำนวนสิทธิ์ต่อรอบ', 'พนักงานสแกนที่เคาน์เตอร์'],
+  },
+  {
+    k: 'franchise', i: 'franchise', n: 'Franchise', d: 'แคมเปญเดียวทุกสาขา ดูผลแยกสาขา',
+    pain: 'แคมเปญเดียวกัน แต่ละสาขาได้ผลไม่เท่ากัน และไม่รู้ว่าสาขาไหนต้องช่วย',
+    how: 'ออกคูปองใบเดียวให้ทุกสาขา แบ่งจำนวนสิทธิ์ต่อสาขา แล้วดูผลแยกสาขาเพื่อปรับรอบถัดไป',
+    coupons: [
+      { shop: 'ชานมตัวอย่าง ทุกสาขา', off: 'ลด 30%', what: 'ฉลองเปิดสาขาใหม่', cond: 'สาขาละ 100 สิทธิ์', left: [140, 500] },
+      { shop: 'ชานมตัวอย่าง สาขาบางนา', off: 'ท็อปปิ้งฟรี', what: 'เฉพาะสาขานี้', cond: 'จันทร์–ศุกร์' },
+    ],
+    setup: ['แบ่งจำนวนสิทธิ์ต่อสาขา', 'พนักงานเห็นเฉพาะสาขาตัวเอง', 'ทุกการสแกนมีบันทึก'],
+  },
+  {
+    k: 'mall', i: 'mall', n: 'Shopping Mall', d: 'ชวนคนเดินห้าง และกระจายคนไปทุกร้าน',
+    pain: 'คนมาห้างแต่เดินแค่บางโซน ร้านชั้นบนแทบไม่มีคนผ่าน',
+    how: 'ลูกค้าเปิดดูคูปองของทุกร้านในห้างได้ที่เดียว คูปองดีๆ ของร้านชั้นบนชวนคนเดินไปถึง ห้างที่อยากวางแผนทั้งห้างคุยกับทีมธุรกิจได้',
+    coupons: [
+      { shop: 'ร้านอาหารชั้น 4 ห้างตัวอย่าง', off: 'ลด 20%', what: 'ทุกเมนู', cond: 'ใช้ที่ร้านในห้างนี้' },
+      { shop: 'ร้านแว่นชั้น 3 ห้างตัวอย่าง', off: 'ล้างแว่นฟรี', what: 'ไม่ต้องซื้อสินค้า', cond: 'คนละ 1 สิทธิ์', left: [33, 80] },
+    ],
+    setup: ['ระบุห้างหรือตลาดที่ร้านตั้งอยู่', 'แต่ละร้านดูแลคูปองของตัวเอง', 'จำนวนสิทธิ์ต่อรอบ'],
+  },
+  { k: 'ent', i: 'ent', n: 'Enterprise', d: 'เชื่อมระบบเดิม และใช้แบรนด์ของคุณเอง', to: '/enterprise/' },
+];
+
+const QR_ICON = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>`;
+
+// One coupon as the customer sees it in LINE, on the site's ticket stub.
+function coupon(c: Coupon) {
+  const meter = c.left
+    ? `<div class="sc-left"><div class="meter"><i style="width:${Math.round((1 - c.left[0] / c.left[1]) * 100)}%"></i></div><span>เหลือ ${fmt(c.left[0])} จาก ${fmt(c.left[1])} สิทธิ์</span></div>`
+    : '';
+  return `<div class="tk sc">
+    <div class="sc-top"><p class="sc-shop">${c.shop}</p><p class="sc-off">${c.off}</p><p class="sc-what">${c.what}</p>${meter}</div>
+    <div class="stub"></div>
+    <div class="sc-bot"><span>${c.cond}</span><span class="sc-qr">${QR_ICON}ใช้ที่ร้าน</span></div>
+  </div>`;
+}
+
+function solutions() {
+  const rows = SEG.filter((s) => s.coupons);
+  return rows
+    .map(
+      (s, i) => `<section class="band${i % 2 ? '' : ' white'} sol-band" id="${s.k}" aria-labelledby="h-${s.k}"><div class="wrap sol">
+      <div class="sol-text">
+        <div class="sol-name"><span class="ico">${ic(s.i)}</span><h2 id="h-${s.k}">${s.n}</h2></div>
+        <p class="sol-pain">${s.pain}</p>
+        <p class="sol-how">${s.how}</p>
+        <p class="sol-label">ตั้งได้เองในหลังบ้านร้าน</p>
+        <ul class="sol-setup">${s.setup!.map((x) => `<li>${ic('check')}${x}</li>`).join('')}</ul>
+      </div>
+      <div class="sol-coupons" aria-label="ตัวอย่างคูปอง ${s.n}">${s.coupons!.map(coupon).join('')}</div>
+    </div></section>`,
+    )
+    .join('');
+}
+
+// Quick links to each business type on the solutions page.
+const solNav = () =>
+  `<nav class="sol-nav" aria-label="ประเภทธุรกิจ">${SEG.map((s) => `<a href="${s.to || `#${s.k}`}">${ic(s.i)}${s.n}</a>`).join('')}</nav>`;
+
+// How a company or a partner reaches the team. Until a channel is set
+// (VITE_CONTACT_EMAIL / VITE_CONTACT_LINE), the page says so honestly.
+function contact(l: Links, subject: string) {
+  const ways = [
+    l.contactLine ? `<a class="btn lg" href="${l.contactLine}" rel="noopener">${ic('phone')}ทักทีมงานทาง LINE</a>` : '',
+    l.contactEmail ? `<a class="btn lg${l.contactLine ? ' ghost' : ''}" href="mailto:${l.contactEmail}?subject=${encodeURIComponent(subject)}">ส่งอีเมลถึงทีมงาน</a>` : '',
+  ].join('');
+  return ways
+    ? `<div class="cta-row">${ways}</div>${l.contactEmail ? `<p class="small muted fine">อีเมล ${l.contactEmail}</p>` : ''}`
+    : `<div class="note" style="margin-top:24px">${ic('info')}<span>ช่องทางติดต่อทีมงานจะเปิดเร็วๆ นี้ ระหว่างนี้ร้านค้าเริ่มทดลองใช้ได้เลย</span></div>`;
+}
 
 const FEAT_READY: [string, string, string][] = [
   ['ticket', 'Digital Coupon และ Voucher', 'คูปองส่วนลด ของแถม และบัตรกำนัล ลูกค้ากดรับผ่าน LINE'],
@@ -155,7 +284,12 @@ export function layout(html: string, path: string, l: Links) {
     header: () => header(page, l),
     footer: () => footer(l),
     hero: () => `${dashMock()}${phoneMock()}`,
-    segments: () => `<div class="g4 keep2">${SEG.map((s) => `<div class="tile"><div class="ico">${ic(s.i)}</div><h3>${s.n}</h3><p>${s.d}</p></div>`).join('')}</div>`,
+    segments: () =>
+      `<div class="g4 keep2">${SEG.map((s) => `<a class="tile" href="${s.to || `/solutions/#${s.k}`}"><div class="ico">${ic(s.i)}</div><h3>${s.n}</h3><p>${s.d}</p></a>`).join('')}</div>`,
+    solutions,
+    'sol-nav': solNav,
+    'contact-ent': () => contact(l, 'SLUXPOP สำหรับองค์กร'),
+    'contact-partner': () => contact(l, 'สมัครเป็น SLUXPOP Partner'),
     features,
     'plans-home': () => [...RULE.plans].sort((a, b) => a.price - b.price).slice(0, 3).map((p) => planCard(p, l)).join(''), // the three cheapest
     'plans-small': () => RULE.plans.filter((p) => p.small).map((p) => planCard(p, l)).join(''),

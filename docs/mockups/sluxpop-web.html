@@ -1,0 +1,2309 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLUXPOP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ---------- tokens: primitive ---------- */
+:root{
+  --c-ink:#0B0511; --c-night:#12091A; --c-night-2:#1B0F25; --c-night-3:#241431; --c-plum:#2A1937;
+  --c-line:#33213F; --c-line-2:#4B3259;
+  --c-snow:#F7F0FB; --c-snow-2:#D8CBE2; --c-snow-3:#A796B4;
+  --c-pink:#FF2E8A; --c-magenta:#E6157A; --c-orange:#F0532F; --c-pink-text:#FF7AB6; --c-rose-ring:#FF7AB6;
+  --c-green:#34D399; --c-amber:#FBBF24; --c-red:#F87171;
+}
+/* ---------- tokens: semantic ---------- */
+:root{
+  color-scheme:dark;
+  --bg:var(--c-night); --surface:var(--c-night-2); --surface-2:var(--c-night-3); --text:var(--c-snow); --text-2:var(--c-snow-2); --text-3:var(--c-snow-3);
+  --border:var(--c-line); --border-strong:var(--c-line-2); --muted-bg:var(--c-plum);
+  --primary:var(--c-magenta); --primary-hover:var(--c-pink-text); --primary-soft:rgba(255,46,138,.14);
+  --grad:linear-gradient(100deg,var(--c-magenta) 0%,var(--c-pink) 45%,var(--c-orange) 100%);
+  --glow:0 10px 30px -10px rgba(255,46,138,.65);
+  --ok:var(--c-green); --ok-soft:rgba(52,211,153,.14); --warn:var(--c-amber); --warn-soft:rgba(251,191,36,.13); --bad:var(--c-red); --bad-soft:rgba(248,113,113,.14);
+  --font-h:'IBM Plex Sans Thai',system-ui,sans-serif; --font-b:'Anuphan',system-ui,sans-serif;
+  --r-card:16px; --r-ctl:10px; --max:1200px; --hdr:64px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--font-b);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{font-family:var(--font-h);font-weight:600;line-height:1.28;margin:0;letter-spacing:-.005em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,54px)} h2{font-size:clamp(26px,3.3vw,36px)} h3{font-size:19px} h4{font-size:16px}
+p{margin:0} ul,ol{margin:0;padding:0}
+a{color:inherit}
+a:not(.btn):not(.tile):not(.logo){text-decoration-color:rgba(255,122,182,.6)}
+img,svg{display:block}
+:focus-visible{outline:3px solid var(--c-rose-ring);outline-offset:2px;border-radius:6px}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+.nw{white-space:nowrap}
+.muted{color:var(--text-3)} .small{font-size:14px} .lead{font-size:18px;color:var(--text-2);max-width:58ch}
+.stack>*+*{margin-top:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ---------- components ---------- */
+.ic{width:20px;height:20px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:var(--r-ctl);border:1px solid transparent;
+  font:600 15px/1 var(--font-b);text-decoration:none;cursor:pointer;background:var(--grad);color:#fff;transition:filter .15s,border-color .15s,box-shadow .15s;white-space:nowrap;box-shadow:var(--glow)}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--text);border-color:var(--border-strong);box-shadow:none}
+.btn.ghost:hover{border-color:var(--c-pink);filter:none}
+.btn.quiet{background:transparent;color:var(--text);padding:0 10px;box-shadow:none}
+.btn.quiet:hover{background:var(--muted-bg)}
+.btn.lg{min-height:52px;padding:0 24px;font-size:16px}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.block{width:100%}
+.btn[disabled]{background:var(--muted-bg);color:var(--text-3);border-color:transparent;cursor:not-allowed;box-shadow:none;filter:none}
+.btn.on-dark{background:#fff;color:var(--c-ink);box-shadow:none} .btn.on-dark:hover{filter:brightness(.94)}
+.linkish{background:none;border:0;padding:0;font:inherit;color:var(--c-pink-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);padding:24px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1;padding:6px 10px;border-radius:999px;background:var(--primary-soft);color:var(--c-pink-text);white-space:nowrap}
+.badge.ok{background:var(--ok-soft);color:var(--ok)} .badge.warn{background:var(--warn-soft);color:var(--warn)} .badge.gray{background:var(--muted-bg);color:var(--text-2)} .badge.bad{background:var(--bad-soft);color:var(--bad)}
+.note{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:var(--muted-bg);font-size:15px}
+.note.warn{background:var(--warn-soft)} .note.bad{background:var(--bad-soft)} .note.ok{background:var(--ok-soft)} .note.rose{background:var(--primary-soft)}
+.note .ic{margin-top:2px}
+.checks li{list-style:none;display:flex;gap:10px;align-items:flex-start}
+.checks li+li{margin-top:10px}
+.checks .ic{color:var(--ok);margin-top:3px}
+
+/* ticket stub: the one signature device */
+.tk{--stub-bg:var(--bg);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);display:flex;flex-direction:column;position:relative}
+.tk-top{padding:24px}
+.tk-bot{padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px;flex:1}
+.stub{position:relative;border-top:1.5px dashed var(--border-strong);margin:0 14px}
+.stub::before,.stub::after{content:'';position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--stub-bg);border:1px solid var(--border)}
+.stub::before{left:-25px;clip-path:inset(0 0 0 10px)}
+.stub::after{right:-25px;clip-path:inset(0 10px 0 0)}
+.tk.best{border-color:var(--c-pink);box-shadow:0 0 0 1px var(--c-pink),0 20px 60px -24px rgba(255,46,138,.6)}
+.tk.best .stub::before,.tk.best .stub::after{border-color:var(--c-pink)}
+
+/* proto bar + header */
+.proto{background:var(--c-ink);color:var(--text-2);font-size:13px;border-bottom:1px solid var(--border)}
+.proto a{color:var(--c-pink-text)}
+.proto .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:34px}
+.proto button{background:none;border:1px solid #4A4656;color:#E9E7EF;border-radius:6px;font:13px var(--font-b);padding:2px 10px;cursor:pointer}
+header.site{position:sticky;top:0;z-index:30;background:rgba(18,9,26,.86);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--border)}
+.hdr{display:flex;align-items:center;gap:20px;height:var(--hdr)}
+.logo{display:flex;align-items:center;gap:10px;font:700 20px/1 var(--font-h);text-decoration:none;letter-spacing:.01em}
+.logo-mark{width:30px;height:22px;border-radius:5px;background:var(--grad);position:relative;box-shadow:0 0 16px rgba(255,46,138,.55)}
+.logo-mark::before,.logo-mark::after{content:'';position:absolute;top:7px;width:8px;height:8px;border-radius:50%;background:var(--bg)}
+.logo-mark::before{left:-4px}.logo-mark::after{right:-4px}
+.nav{display:flex;gap:2px}
+.nav a{padding:8px 11px;border-radius:8px;text-decoration:none;color:var(--text-2);font-size:15px;white-space:nowrap}
+.nav a:hover{color:var(--text);background:var(--muted-bg)}
+.nav a[aria-current=page]{color:var(--c-pink-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--c-pink);border-radius:8px 8px 0 0}
+.hdr-act{margin-left:auto;display:flex;gap:8px;align-items:center}
+.menu-btn{display:none}
+.mnav{display:none;border-top:1px solid var(--border);background:var(--bg);padding:8px 20px 20px}
+.mnav a{display:flex;min-height:48px;align-items:center;text-decoration:none;font-size:17px;border-bottom:1px solid var(--border)}
+.mnav a[aria-current=page]{font-weight:600;color:var(--c-pink-text)}
+.mnav .btn{margin-top:16px}
+header.open .mnav{display:block}
+@media (max-width:1100px){.nav{display:none}.menu-btn{display:inline-flex}}
+@media (max-width:600px){.hdr-act .cta{display:none}}
+
+/* app header */
+.app-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.app-tabs a{padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--text-2);font-size:15px;white-space:nowrap}
+.app-tabs a[aria-current=page]{background:var(--primary-soft);color:var(--c-pink-text);font-weight:600}
+.shop-chip{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-2)}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--muted-bg);display:grid;place-items:center;font-weight:600;color:var(--text)}
+@media (max-width:700px){.shop-chip span{display:none}.hdr.app{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:6px;row-gap:6px}.hdr.app .app-tabs{order:3;width:100%}.hdr.app .app-tabs a{flex:1;text-align:center}}
+
+/* sections */
+.band{padding:80px 0}
+.band.tight{padding:56px 0}
+.band.white{background:var(--surface);border-block:1px solid var(--border)}
+.band.dark{background:radial-gradient(70% 90% at 85% 0%,rgba(255,46,138,.26),transparent 60%),radial-gradient(50% 80% at 0% 100%,rgba(240,83,47,.14),transparent 60%),var(--c-ink);color:var(--text)}
+.band.dark .muted{color:var(--text-3)}
+.band.dark .lead{color:var(--text-2)}
+.sec-head{max-width:720px;margin-bottom:40px}
+.sec-head p{margin-top:12px}
+@media (max-width:600px){.band{padding:52px 0}.sec-head{margin-bottom:28px}}
+
+/* hero */
+.hero{padding:64px 0 88px;background:radial-gradient(55% 70% at 80% 45%,rgba(255,46,138,.22),transparent 70%),radial-gradient(40% 50% at 10% 0%,rgba(240,83,47,.10),transparent 70%)}
+.hero-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:56px;align-items:center}
+.hero h1{max-width:13em}
+.hero .lead{margin-top:20px}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.hero .fine{margin-top:16px}
+.stage{position:relative;padding:0 56px 48px 0;isolation:isolate}
+.hero{overflow:hidden}
+.stage::before{content:'';position:absolute;z-index:-1;left:12%;right:4%;top:-8%;aspect-ratio:1;border-radius:50%;border:2px solid rgba(255,122,182,.55);box-shadow:0 0 50px rgba(255,46,138,.45),inset 0 0 60px rgba(255,46,138,.22)}
+@media (max-width:960px){.hero-in{grid-template-columns:1fr;gap:40px}.hero{padding:40px 0 56px}}
+@media (max-width:600px){.stage::before{left:10%;right:0;top:-6%}.stage{padding:0 36px 64px 0}.cta-row .btn{flex:1 1 100%}}
+
+/* dashboard mock */
+.dmock{background:var(--surface);border:1px solid var(--border-strong);border-radius:18px;box-shadow:0 30px 80px -30px rgba(255,46,138,.45);overflow:hidden}
+.dm-top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px;color:var(--text-3)}
+.dm-dots{display:flex;gap:6px}.dm-dots i{width:9px;height:9px;border-radius:50%;background:var(--c-line-2)}
+.dm-body{padding:18px}
+.dm-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.dm-kpi{border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.dm-kpi b{display:block;font:600 22px/1.2 var(--font-h);font-variant-numeric:tabular-nums}
+.dm-kpi span{font-size:12px;color:var(--text-3)}
+.dm-chart{display:flex;align-items:flex-end;gap:5px;height:96px;margin:16px 0 6px;padding-bottom:1px;border-bottom:1px solid var(--border)}
+.dm-chart i{flex:1;background:var(--border-strong);border-radius:4px 4px 0 0}
+.dm-chart i:last-child{background:var(--grad)}
+.dm-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--text-3)}
+.dm-meter{margin-top:14px;font-size:12px;color:var(--text-3)}
+.dm-meter .meter{margin:6px 0 4px}
+@media (max-width:600px){.dm-kpi b{font-size:18px}.dm-chart{height:72px}}
+
+/* phone mock */
+.phone{position:absolute;right:0;bottom:0;width:196px;background:#050208;border:1px solid var(--border-strong);border-radius:30px;padding:8px;box-shadow:0 30px 70px -20px rgba(255,46,138,.55)}
+.ph-screen{background:#150B1E;border-radius:23px;overflow:hidden;padding:14px 12px 14px}
+.ph-bar{display:flex;justify-content:space-between;align-items:center;font:700 12px var(--font-h);margin-bottom:10px}
+.ph-bar span{font:500 10px var(--font-b);color:var(--text-3)}
+.coupon{--stub-bg:#150B1E;background:var(--surface-2);border:1px solid var(--border);border-radius:14px;position:relative}
+.coupon .c-top{padding:12px 12px 10px}
+.coupon .c-shop{font-size:11px;color:var(--text-3)}
+.coupon .c-off{font:700 22px/1.15 var(--font-h);margin-top:2px}
+.coupon .c-what{font-size:11px;color:var(--text-2)}
+.coupon .stub{margin:0 10px}
+.coupon .stub::before{left:-21px}.coupon .stub::after{right:-21px}
+.coupon .c-bot{padding:10px 12px 12px;display:grid;justify-items:center;gap:8px}
+.coupon svg.qr{width:92px;height:92px}
+.ph-btn{width:100%;border:0;border-radius:9px;background:var(--grad);color:#fff;font:600 12px var(--font-b);min-height:32px;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .3s}
+.ph-btn .ic{width:14px;height:14px}
+.ph-btn.got{background:var(--ok)}
+.c-top.tear{animation:tear .7s cubic-bezier(.3,.7,.3,1) both}
+@keyframes tear{0%{transform:none}40%{transform:translateY(-5px) rotate(-1.6deg)}100%{transform:none}}
+@media (max-width:600px){.phone{width:160px;border-radius:26px}.coupon svg.qr{width:72px;height:72px}.coupon .c-off{font-size:18px}}
+
+/* grids */
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media (max-width:960px){.g4{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.g4,.g3,.g2{grid-template-columns:1fr}.g4.keep2{grid-template-columns:repeat(2,1fr)}}
+
+.tile{display:flex;flex-direction:column;gap:10px;text-decoration:none;padding:20px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);transition:border-color .15s}
+.tile:hover{border-color:var(--c-pink);box-shadow:0 0 0 1px rgba(255,46,138,.25)}
+.tile .ico{width:40px;height:40px;border-radius:10px;background:var(--primary-soft);color:var(--c-pink-text);display:grid;place-items:center}
+.tile p{font-size:15px;color:var(--text-3)}
+@media (max-width:600px){.g4.keep2 .tile{padding:16px}.g4.keep2 .tile p{display:none}.g4.keep2 h3{font-size:16px}}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:24px;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding-top:56px}
+.steps li::before{content:counter(s);position:absolute;top:0;left:0;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--c-pink);color:var(--c-pink-text);box-shadow:0 0 14px rgba(255,46,138,.35);display:grid;place-items:center;font:600 16px var(--font-h);background:var(--bg)}
+.steps li::after{content:'';position:absolute;top:20px;left:48px;right:-16px;border-top:1.5px dashed var(--border-strong)}
+.steps li:last-child::after{display:none}
+.steps p{font-size:15px;color:var(--text-3);margin-top:6px}
+@media (max-width:960px){.steps{grid-template-columns:1fr;gap:0}.steps li{padding:0 0 24px 60px;min-height:64px}.steps li::after{top:46px;left:20px;right:auto;bottom:4px;border-top:0;border-left:1.5px dashed var(--border-strong)}}
+
+/* features */
+.feat-col h3{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.feat{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--border)}
+.feat .ico{width:36px;height:36px;border-radius:9px;background:var(--muted-bg);display:grid;place-items:center;flex:none}
+.feat p{font-size:15px;color:var(--text-3)}
+.feat-col.soon .feat .ico{color:var(--text-3)}
+
+/* pricing */
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.plan-group{margin-bottom:20px}.plan-group h2{font-size:clamp(22px,2.6vw,28px)}.plan-group p{margin-top:4px}
+@media (max-width:960px){.plans{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.plans{grid-template-columns:1fr}}
+.plan-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.price{font:600 40px/1.1 var(--font-h);font-variant-numeric:tabular-nums;margin-top:14px;letter-spacing:-.01em}
+.price small{font:400 15px var(--font-b);color:var(--text-3);margin-left:4px;letter-spacing:0}
+.avg{font-size:14px;color:var(--text-3);margin-top:6px}
+.quota{font:600 18px var(--font-h)}
+.plan-list{font-size:15px}
+.plan-list li{list-style:none;display:flex;gap:8px}
+.plan-list li+li{margin-top:8px}
+.plan-list .ic{width:18px;height:18px;color:var(--ok);margin-top:3px}
+.tk-bot .btn{margin-top:auto}
+
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:0;padding:0;overflow:hidden}
+.calc-in{padding:28px;border-right:1px solid var(--border)}
+.calc-out{padding:28px;background:var(--surface-2)}
+.calc label{font-weight:600;display:block;margin-bottom:12px}
+.calc-row{display:flex;gap:12px;align-items:center}
+.calc input[type=number]{width:140px}
+input[type=range]{flex:1;accent-color:var(--primary);min-height:44px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.presets button{border:1px solid var(--border-strong);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font:14px var(--font-b);cursor:pointer;min-height:36px}
+.presets button:hover{border-color:var(--text-3)}
+.rec-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rec-total{font:600 36px/1.1 var(--font-h);font-variant-numeric:tabular-nums;margin:10px 0 4px}
+.lines{margin-top:16px;border-top:1px solid var(--border)}
+.lines div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--border);font-size:15px}
+.lines div span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp{width:100%;border-collapse:collapse;margin-top:18px;font-size:14px}
+.cmp th,.cmp td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.cmp th:first-child,.cmp td:first-child{text-align:left}
+.cmp th{font-weight:600;color:var(--text-3);font-size:13px}
+.cmp tr.on td{font-weight:600;background:var(--primary-soft)}
+@media (max-width:860px){.calc{grid-template-columns:1fr}.calc-in{border-right:0;border-bottom:1px solid var(--border)}}
+@media (max-width:600px){.calc-in,.calc-out{padding:20px}}
+
+.principles{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 32px}
+.principles h4{margin-bottom:6px}
+.principles p{font-size:15px;color:var(--text-3)}
+@media (max-width:960px){.principles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.principles{grid-template-columns:1fr}}
+
+.faq details{border-bottom:1px solid var(--border)}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;padding:18px 0;font-weight:600;font-size:17px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'+';font:400 24px/1 var(--font-h);color:var(--text-3)}
+.faq details[open] summary::after{content:'−'}
+.faq details p{padding:0 0 18px;color:var(--text-2);max-width:70ch}
+
+/* enterprise band */
+.ent-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r-card);overflow:hidden;margin-top:40px}
+.ent-grid>div{background:rgba(18,9,26,.85);padding:24px}
+.ent-grid .ic{color:var(--c-pink-text);width:24px;height:24px;margin-bottom:14px}
+.ent-grid p{font-size:15px;color:var(--text-3);margin-top:6px}
+@media (max-width:960px){.ent-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.ent-grid{grid-template-columns:1fr}}
+
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+@media (max-width:860px){.split{grid-template-columns:1fr;gap:32px}}
+
+.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+.trust .ic{width:24px;height:24px;color:var(--text);margin-bottom:12px}
+.trust p{font-size:15px;color:var(--text-3);margin-top:4px}
+@media (max-width:960px){.trust{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.trust{grid-template-columns:1fr;gap:20px}}
+
+.final{text-align:center}
+.final h2{max-width:18em;margin:0 auto}
+.final p{margin:14px auto 0}
+.final .cta-row{justify-content:center}
+
+/* footer */
+footer.site{border-top:1px solid var(--border);background:var(--surface);padding:48px 0 28px;font-size:15px}
+.f-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;gap:32px}
+.f-grid h4{font-size:14px;color:var(--text-3);font-weight:600;margin-bottom:12px}
+.f-grid a{display:block;text-decoration:none;color:var(--text-2);padding:5px 0}
+.f-grid a:hover{color:var(--text)}
+.f-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color:var(--text-3);font-size:14px}
+@media (max-width:860px){.f-grid{grid-template-columns:1fr 1fr}}
+
+/* mobile sticky cta */
+.mcta{display:none}
+@media (max-width:600px){
+  .mcta.show{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:25;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(18,9,26,.94);border-top:1px solid var(--border);backdrop-filter:blur(6px)}
+  .mcta .btn{flex:1}
+  body.has-mcta{padding-bottom:76px}
+}
+
+/* page head */
+.phead{padding:56px 0 8px}
+.phead p{margin-top:14px}
+@media (max-width:600px){.phead{padding:36px 0 0}}
+
+/* forms */
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
+.field>label,.legend{font-weight:600;font-size:15px}
+.opt-l{font-weight:400;color:var(--text-3)}
+input,select,textarea{font:16px/1.4 var(--font-b);min-height:48px;padding:11px 14px;border:1px solid var(--border-strong);border-radius:var(--r-ctl);background:var(--surface-2);color:var(--text);width:100%}
+textarea{min-height:96px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--c-pink);box-shadow:0 0 0 3px rgba(255,46,138,.25)}
+.hint{font-size:14px;color:var(--text-3)}
+.err{font-size:14px;color:var(--bad);display:flex;gap:6px;align-items:flex-start}
+.err:empty{display:none}
+.field.bad input,.field.bad select,.field.bad textarea{border-color:var(--bad)}
+.fg2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:600px){.fg2{grid-template-columns:1fr}}
+.opts{display:grid;gap:10px}
+.opts.two{grid-template-columns:1fr 1fr}
+@media (max-width:600px){.opts.two{grid-template-columns:1fr}}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:12px;cursor:pointer;background:var(--surface);transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--text-3)}
+.opt:has(input:checked){border-color:var(--c-pink);background:var(--primary-soft)}
+.opt:has(input:disabled){opacity:.55;cursor:not-allowed}
+.opt input{width:20px;height:20px;min-height:0;margin:2px 0 0;padding:0;accent-color:var(--primary);flex:none}
+.opt b{display:block;font-weight:600}
+.opt .opt-r{margin-left:auto;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.opt small{color:var(--text-3);font-size:14px}
+.otp{letter-spacing:.4em;font:600 22px var(--font-h);text-align:center;max-width:220px}
+
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start;padding:40px 0 96px}
+.flow aside{position:sticky;top:calc(var(--hdr) + 24px)}
+@media (max-width:960px){.flow{grid-template-columns:1fr;gap:24px;padding:24px 0 64px}.flow aside{position:static}}
+.flow-main{max-width:640px}
+.flow-main h1{font-size:clamp(26px,3.4vw,34px)}
+.flow-main .intro{margin:8px 0 28px}
+.stepper{display:flex;gap:8px;list-style:none;margin-bottom:28px}
+.stepper li{flex:1;min-width:0}
+.stepper i{display:block;height:4px;border-radius:2px;background:var(--border)}
+.stepper li.done i,.stepper li.cur i{background:var(--grad)}
+.stepper span{display:block;font-size:13px;color:var(--text-3);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stepper li.cur span{color:var(--text);font-weight:600}
+.step-of{display:none;font-size:14px;color:var(--text-3);margin-bottom:6px}
+@media (max-width:700px){.stepper span{display:none}.step-of{display:block}}
+.actions{display:flex;align-items:center;gap:12px;margin-top:28px;padding-top:20px;border-top:1px solid var(--border)}
+.actions .grow{margin-left:auto}
+@media (max-width:600px){.actions{flex-wrap:wrap}.actions .grow{margin-left:0;flex:1 1 100%;order:-1}.actions .btn.grow{width:100%}}
+.sum-list{font-size:15px}
+.sum-list div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--border)}
+.sum-list div:last-child{border-bottom:0}
+.sum-list span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.sum-list .total{font-weight:600;font-size:17px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--ok-soft);color:var(--ok);font-weight:600;font-size:15px}
+
+/* app */
+.app-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;padding:32px 0 24px}
+.app-head p{margin-top:6px}
+.app-head .btns{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:600px){.app-head .btns{width:100%}.app-head .btns .btn{flex:1}}
+.dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:960px){.dgrid{grid-template-columns:1fr}}
+.kpi-label{font-size:14px;color:var(--text-3);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.kpi-big{font:600 30px/1.2 var(--font-h);font-variant-numeric:tabular-nums;margin-top:8px}
+.meter{height:10px;border-radius:5px;background:var(--muted-bg);overflow:hidden;position:relative}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--grad);transition:width .5s}
+.meter.warn i{background:var(--warn)} .meter.full i{background:var(--bad)}
+.use-split{display:grid;grid-template-columns:1fr 1fr}
+.use-split>div+div{border-left:1.5px dashed var(--border-strong);padding-left:16px}
+.use-split b{display:block;font:600 22px/1.2 var(--font-h);font-variant-numeric:tabular-nums}
+.use-split span{font-size:13px;color:var(--text-3)}
+.alerts{display:grid;gap:10px;margin-bottom:16px}
+.alerts .note{align-items:center;flex-wrap:wrap}
+.alerts .note>span:not(.row){flex:1;min-width:220px}
+.alerts .note .row{gap:6px;margin-left:auto}
+.alerts .note .row .btn{margin-left:0}
+.lim{margin-top:14px;padding-top:14px;border-top:1px dashed var(--border-strong)}
+.lim .kpi-label{font-size:14px}
+.alerts .note .btn{margin-left:auto}
+@media (max-width:600px){.alerts .note{flex-wrap:wrap}.alerts .note .btn{margin-left:0;width:100%}}
+.cl{list-style:none}
+.cl li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.cl li:first-child{border-top:0}
+.cl .dot{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--border-strong);display:grid;place-items:center;flex:none}
+.cl li.done .dot{background:var(--ok);border-color:var(--ok);color:var(--c-ink)}
+.cl li.done .dot .ic{width:14px;height:14px}
+.cl li.done .t{color:var(--text-3);text-decoration:line-through}
+.cl .btn{margin-left:auto}
+.progress-t{display:flex;justify-content:space-between;font-size:14px;color:var(--text-3);margin:8px 0 6px}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+.tbl th{font-size:13px;color:var(--text-3);font-weight:600}
+.tbl td.r,.tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl-wrap{overflow-x:auto}
+@media (max-width:600px){
+  .tbl.stackable thead{display:none}
+  .tbl.stackable tr{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--border)}
+  .tbl.stackable td{border:0;padding:0}
+  .tbl.stackable td[data-l]::before{content:attr(data-l) ' ';color:var(--text-3);font-size:13px}
+  .tbl.stackable td.r{text-align:left}
+}
+.empty{text-align:center;padding:36px 16px}
+.empty .ic{width:32px;height:32px;margin:0 auto 12px;color:var(--text-3)}
+.empty p{margin:6px auto 16px;max-width:40ch;color:var(--text-3)}
+.sim{border:1.5px dashed var(--border-strong);border-radius:var(--r-card);padding:16px 18px;margin-top:24px;background:transparent}
+.sim h4{font-size:14px;color:var(--text-3);margin-bottom:10px}
+.sim .row{display:flex;flex-wrap:wrap;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sec-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.split.side{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.split.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:960px){.split.side,.split.even{grid-template-columns:1fr}}
+.dgrid.kpis{grid-template-columns:repeat(3,1fr)}
+.dgrid.two{grid-template-columns:1fr 2fr}
+@media (max-width:960px){.dgrid.two{grid-template-columns:1fr}}
+@media (max-width:600px){.dgrid.kpis{gap:8px}.dgrid.kpis .card{padding:14px}.dgrid.kpis .kpi-big{font-size:22px}.dgrid.kpis .kpi-label{font-size:13px}}
+.contact-card{display:flex;gap:14px;align-items:center}
+
+/* result screens */
+.result{max-width:560px;margin:48px auto 96px;text-align:center}
+.result .big-ic{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 20px}
+.result .big-ic .ic{width:30px;height:30px}
+.result.ok .big-ic{background:var(--ok-soft);color:var(--ok);box-shadow:0 0 40px rgba(52,211,153,.25)}
+.result.bad .big-ic{background:var(--bad-soft);color:var(--bad)}
+.result.wait .big-ic{background:var(--warn-soft);color:var(--warn)}
+.result h1{font-size:clamp(26px,3.4vw,32px)}
+.result>p{margin:12px auto 0;color:var(--text-2);max-width:46ch}
+.result .card{text-align:left;margin-top:28px}
+.result .row{justify-content:center;margin-top:24px}
+.spinner{width:44px;height:44px;border-radius:50%;border:4px solid var(--border);border-top-color:var(--primary);animation:spin .9s linear infinite;margin:0 auto 20px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pp-qr{width:200px;height:200px;margin:0 auto}
+
+/* dialog + toast */
+dialog{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:18px;padding:0;width:min(520px,calc(100vw - 32px));box-shadow:0 30px 80px -20px rgba(20,18,26,.5)}
+dialog::backdrop{background:rgba(20,18,26,.45)}
+.dlg{padding:24px}
+.dlg h2{font-size:22px;margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--c-plum);border:1px solid var(--border-strong);color:var(--text);padding:12px 18px;border-radius:12px;font-size:15px;z-index:60;transition:all .25s;max-width:calc(100vw - 32px);pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+body.has-mcta .toast{bottom:92px}
+.legal h2{font-size:22px;margin:32px 0 8px}
+.legal p,.legal li{color:var(--text-2);max-width:70ch}
+.legal ul{padding-left:20px;margin-top:8px}
+/* ---------- account portal ---------- */
+.em-note{flex-wrap:wrap}.em-note>span:not(.row){flex:1;min-width:220px}
+.acct-tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--primary-soft);color:var(--c-pink-text);margin-left:8px;white-space:nowrap}
+.btn.portal{white-space:nowrap}
+@media (max-width:520px){.btn.portal span{display:none}.btn.portal{padding:0 12px}.shop-chip span{display:none}}
+.bill-card{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:20px 22px;border-radius:18px;border:1px solid var(--border-strong);background:radial-gradient(70% 140% at 100% 0%,rgba(255,46,138,.18),transparent 60%),var(--surface);margin-bottom:16px}
+.bill-card.due{border-color:var(--warn)}
+.bill-card .amt{font:700 clamp(28px,3.4vw,36px)/1 var(--font-h)}
+.bill-card .lbl{font-size:14px;color:var(--text-3);margin-bottom:6px}
+.bill-card .grow{flex:1;min-width:200px}
+.bill-card .row{gap:8px}
+.notif-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.notif-row:first-of-type{border-top:0}
+.notif-row small{display:block;color:var(--text-3)}
+.sw{position:relative;width:48px;height:28px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;min-height:0}
+.sw i{position:absolute;inset:0;border-radius:999px;background:var(--muted-bg);border:1px solid var(--border-strong);transition:background .2s}
+.sw i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--text-3);transition:transform .2s,background .2s}
+.sw input:checked+i{background:var(--c-magenta);border-color:transparent}
+.sw input:checked+i::after{transform:translateX(20px);background:#fff}
+.sw input:focus-visible+i{outline:2px solid var(--c-pink);outline-offset:2px}
+
+/* ---------- coupon detail ---------- */
+.cd{padding:20px 0 96px}
+.crumb{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text-3);margin-bottom:16px}
+.crumb a{color:var(--text-2);text-decoration:none;display:inline-flex;align-items:center;gap:4px;min-height:44px}
+.cd-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:32px;align-items:start}
+.cd-art{position:relative;height:300px;border-radius:22px;overflow:hidden;border:1px solid var(--border-strong);padding:24px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff}
+.cd-art .cc-art{position:absolute;inset:0}
+.cd-art .deco{position:absolute;right:8px;bottom:-10px;width:220px;height:220px;color:rgba(255,255,255,.85)}
+.cd-art.light{color:#12091A}.cd-art.light .deco{color:#5A7FB0}
+.cd-art>*:not(.cc-art):not(.deco){position:relative}
+.cd-art .tag{align-self:flex-start;font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--grad);color:#fff;margin-bottom:auto}
+.cd-art .tag.light{background:rgba(255,255,255,.92);color:#C8126A}
+.cd-art .off{font:italic 700 clamp(48px,7vw,72px)/1 var(--font-h);text-shadow:0 4px 0 rgba(230,21,122,.55)}
+.cd-art.light .off{color:#E6157A;text-shadow:none}
+.cd-art .off small{display:block;font:600 16px var(--font-b);font-style:normal;text-shadow:none;margin-bottom:4px}
+.shop-row{display:flex;align-items:center;gap:12px;margin:22px 0 6px}
+.shop-av{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--primary-soft);color:var(--c-pink-text);flex:none}
+.shop-row b{display:block;font-size:17px}
+.shop-row span{font-size:14px;color:var(--text-3)}
+.cd h1{font-size:clamp(26px,3.4vw,36px);margin:14px 0 6px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin:20px 0}
+.facts>div{background:var(--surface);padding:14px 16px}
+.facts small{display:block;font-size:13px;color:var(--text-3);margin-bottom:4px}
+.facts b{font-size:16px}
+.cd-sec{margin-top:28px}
+.cd-sec h2{font-size:20px;margin-bottom:12px}
+.cd-sec ul{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.cd-sec li{display:flex;gap:10px;align-items:flex-start;color:var(--text-2)}
+.cd-sec li .ic{color:var(--c-pink-text);flex:none;margin-top:2px}
+.branch{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.branch+.branch{margin-top:8px}
+.branch span{color:var(--text-3);font-size:14px}
+.branch a{white-space:nowrap;font-size:14px;color:var(--c-pink-text);min-height:44px;display:inline-flex;align-items:center}
+.claim-card{position:sticky;top:88px;border:1px solid var(--border-strong);border-radius:22px;background:radial-gradient(80% 60% at 100% 0%,rgba(255,46,138,.16),transparent 70%),var(--surface);--stub-bg:var(--bg);overflow:hidden}
+.claim-card .cc-top{padding:22px 22px 18px}
+.claim-card .cc-bot{padding:18px 22px 22px}
+.left-row{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--text-3);margin-bottom:8px}
+.left-row b{font-size:16px;color:var(--text)}
+.left-row b.low{color:var(--warn)}
+.cd .meter{margin-bottom:6px}
+.claim-card .btn{width:100%}
+.claim-card .fine{font-size:13px;color:var(--text-3);margin-top:10px;text-align:center}
+.qr-wrap{display:grid;place-items:center;gap:10px;text-align:center}
+.qr-wrap .qr{width:200px;height:200px;border-radius:12px;padding:8px;background:#fff}
+.qr-wrap.used .qr{opacity:.25;filter:grayscale(1)}
+.code-txt{font:600 22px/1 var(--font-h);letter-spacing:.18em}
+.status-pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px}
+.status-pill.ok{background:var(--ok-soft);color:var(--ok)}
+.status-pill.warn{background:var(--warn-soft);color:var(--warn)}
+.status-pill.bad{background:var(--bad-soft);color:var(--bad)}
+.status-pill.mute{background:var(--muted-bg);color:var(--text-2)}
+.timer{font-size:14px;color:var(--text-2);text-align:center}
+.sim{margin-top:14px;padding-top:14px;border-top:1px dashed var(--border-strong);display:grid;gap:8px}
+.sim small{color:var(--text-3);text-align:center}
+.claimbar{display:none}
+.only-m{display:none}
+@media (max-width:860px){.only-m{display:block}.only-d{display:none}}
+@media (max-width:860px){
+  .cd-grid{grid-template-columns:1fr;gap:0}
+  .cd-art{height:220px;border-radius:18px}
+  .cd-art .deco{width:150px;height:150px}
+  .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .facts>div{padding:12px}
+  .facts b{font-size:14px}
+  .claim-card{position:static;margin-top:24px}
+  .claimbar.show{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:26;gap:12px;align-items:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(18,9,26,.96);border-top:1px solid var(--border);backdrop-filter:blur(6px)}
+  .claimbar .grow{flex:1}
+  .claimbar small{display:block;color:var(--text-3);font-size:12px}
+}
+.otp-row{display:flex;gap:8px}
+
+
+/* ---------- my coupons ---------- */
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.top-row .demo-tag{margin:0}
+.my-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border-strong);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
+.my-link:hover{border-color:var(--c-pink)}
+.my-link .n{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--grad);color:#fff;font-size:12px;display:grid;place-items:center}
+.crumb{justify-content:space-between}
+.crumb .l{display:flex;align-items:center;gap:6px}
+.me{padding:20px 0 96px}
+.me-wrap{max-width:760px}
+.me h1{font-size:clamp(26px,3.4vw,34px)}
+.me-sub{color:var(--text-3);margin:4px 0 20px}
+.seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--surface);border:1px solid var(--border);margin-bottom:18px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--text-2);font:600 15px var(--font-b);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.seg button[aria-selected=true]{background:var(--primary-soft);color:var(--c-pink-text)}
+.seg .n{font-size:13px;color:var(--text-3);font-weight:500}
+.seg button[aria-selected=true] .n{color:inherit}
+.mc{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:stretch;border:1px solid var(--border-strong);border-radius:18px;background:var(--surface);overflow:hidden;--stub-bg:var(--bg)}
+.mc+.mc{margin-top:12px}
+.mc .mc-art{position:relative;display:grid;place-items:center;color:#fff;font:italic 700 22px/1 var(--font-h);text-align:center;padding:8px}
+.mc .mc-art .cc-art{position:absolute;inset:0}
+.mc .mc-art b{position:relative}
+.mc .mc-art.light b{color:#C8126A}
+.mc .mc-body{padding:14px 16px;min-width:0}
+.mc .mc-body b{display:block;font-size:16px;line-height:1.35}
+.mc .mc-body .shop{font-size:14px;color:var(--text-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc .mc-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px;font-size:13px;color:var(--text-2)}
+.mc .mc-meta .soon-exp{color:var(--warn);font-weight:600}
+.mc .mc-act{display:flex;align-items:center;padding:12px 16px;border-left:1.5px dashed var(--border-strong);position:relative}
+.mc .mc-act::before,.mc .mc-act::after{content:'';position:absolute;left:-10px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:1px solid var(--border-strong)}
+.mc .mc-act::before{top:-10px}.mc .mc-act::after{bottom:-10px}
+.mc.past{opacity:.72}
+.mc.past .mc-art{filter:grayscale(.85)}
+.mc-link{color:var(--text-2);font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:2px;min-height:44px}
+.me-note{margin-top:28px}
+.qr-sheet{text-align:center;padding:24px}
+.qr-sheet .qr{width:min(240px,70vw);height:auto;aspect-ratio:1;border-radius:14px;padding:10px;background:#fff;margin:16px auto 10px;display:block}
+.qr-sheet .code-txt{font-size:26px}
+.qr-sheet .bright{font-size:13px;color:var(--text-3);margin-top:10px}
+@media (max-width:600px){
+  .mc{grid-template-columns:72px minmax(0,1fr)}
+  .mc .mc-art{font-size:17px}
+  .mc .mc-act{grid-column:1/-1;border-left:0;border-top:1.5px dashed var(--border-strong);padding:10px 14px;justify-content:space-between}
+  .mc .mc-act::before{top:-10px;left:-10px}.mc .mc-act::after{top:-10px;bottom:auto;left:auto;right:-10px}
+  .mc .mc-act .btn{flex:1}
+  .seg button{font-size:14px}
+}
+
+/* ---------- campaign page (consumer showcase) ---------- */
+.deals-top{padding:24px 0 0}
+.demo-tag{font-size:13px;color:var(--text-3);margin:0 0 10px}
+.car{position:relative;border-radius:24px;overflow:hidden;border:1px solid var(--border-strong);background:#0E0616;touch-action:pan-y}
+.car-track{display:flex;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.slide{flex:0 0 100%;min-height:440px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:16px;padding:40px 64px 56px;position:relative;overflow:hidden}
+.slide::before{content:'';position:absolute;inset:0;background:radial-gradient(60% 80% at 75% 55%,rgba(255,46,138,.30),transparent 70%),radial-gradient(40% 60% at 0% 100%,rgba(240,83,47,.16),transparent 70%);pointer-events:none}
+.s-copy{position:relative;z-index:2}
+.s-kicker{font:italic 700 clamp(18px,2vw,24px)/1.2 var(--font-h);color:var(--c-pink-text);letter-spacing:.01em}
+.s-big{font:italic 700 clamp(64px,10vw,140px)/.95 var(--font-h);color:#fff;letter-spacing:-.04em;text-shadow:0 5px 0 rgba(230,21,122,.6),0 0 44px rgba(255,46,138,.5);margin:4px 0 0}
+.s-ribbon{display:inline-block;transform:skewX(-12deg) rotate(-3deg);background:var(--grad);padding:6px 22px 8px;margin:10px 0 16px;box-shadow:var(--glow)}
+.s-ribbon span{display:inline-block;transform:skewX(12deg);font:italic 700 clamp(20px,2.8vw,36px)/1.2 var(--font-h);color:#fff;white-space:nowrap}
+.s-sub{color:var(--text-2);font-size:17px;margin:0 0 22px;max-width:42ch}
+.s-copy .btn{border-radius:999px}
+.s-art{position:relative;height:360px;z-index:1}
+.arch{position:absolute;left:8%;right:8%;bottom:48px;aspect-ratio:2/1;max-height:290px;border-radius:999px 999px 0 0;border:3px solid rgba(255,122,182,.85);border-bottom:0;box-shadow:0 -10px 50px -6px rgba(255,46,138,.7),inset 0 14px 40px -10px rgba(255,46,138,.45)}
+.podium{position:absolute;left:12%;right:12%;bottom:12px;height:72px;border-radius:50%;background:radial-gradient(ellipse at 50% 30%,#4A1A3D,#1A0A1F 70%);border:2px solid rgba(255,122,182,.75);box-shadow:0 0 40px rgba(255,46,138,.65),inset 0 -12px 30px rgba(255,46,138,.35)}
+.tkt{position:absolute;padding:10px 22px;border-radius:10px;background:var(--grad);color:#fff;font:italic 700 22px/1 var(--font-h);box-shadow:var(--glow);transform:rotate(var(--r,0deg));white-space:nowrap;
+  -webkit-mask:radial-gradient(circle at 0 50%,transparent 8px,#000 8.5px) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 8px,#000 8.5px) 100% 0/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 50%,transparent 8px,#000 8.5px) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 8px,#000 8.5px) 100% 0/51% 100% no-repeat;
+  animation:bob 5s ease-in-out infinite;animation-delay:var(--d,0s)}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.gift{position:absolute;width:110px;height:96px;border-radius:10px;background:linear-gradient(90deg,transparent 42%,#FFD1E6 42% 58%,transparent 58%),linear-gradient(0deg,transparent 40%,#FFD1E6 40% 54%,transparent 54%),linear-gradient(160deg,#FF5FA8,#C8126A);box-shadow:0 18px 40px -16px rgba(255,46,138,.8)}
+.gift::before{content:'';position:absolute;left:50%;top:-22px;width:56px;height:28px;translate:-50% 0;border:6px solid #FFD1E6;border-radius:50% 50% 0 0;border-bottom:0}
+.gift.orange{background:linear-gradient(90deg,transparent 42%,#FFE2C4 42% 58%,transparent 58%),linear-gradient(0deg,transparent 40%,#FFE2C4 40% 54%,transparent 54%),linear-gradient(160deg,#FF9A5A,#E2431F)}
+.gift.orange::before{border-color:#FFE2C4}
+.bag-svg{position:absolute;filter:drop-shadow(0 24px 40px rgba(255,46,138,.55))}
+.beams{position:absolute;inset:0;background:conic-gradient(from 205deg at 68% 115%,transparent 0 8deg,rgba(255,46,138,.38) 11deg,transparent 16deg 28deg,rgba(240,83,47,.32) 31deg,transparent 36deg 48deg,rgba(255,122,182,.34) 51deg,transparent 56deg 70deg,rgba(168,85,247,.30) 73deg,transparent 78deg);pointer-events:none}
+.big-ticket{position:absolute;left:50%;top:50%;width:min(360px,90%);translate:-50% -50%;rotate:-6deg;background:linear-gradient(135deg,#2B1238,#1A0A22);border:1.5px solid rgba(255,122,182,.7);border-radius:18px;display:grid;grid-template-columns:1fr auto;box-shadow:0 0 50px rgba(255,46,138,.45)}
+.big-ticket .bt-main{padding:22px 22px 20px}
+.big-ticket .bt-main b{display:block;font:italic 700 46px/1 var(--font-h);color:#fff}
+.big-ticket .bt-main small{color:var(--text-3);font-size:13px}
+.big-ticket .bt-side{border-left:2px dashed rgba(255,122,182,.5);padding:16px;display:grid;place-items:center}
+.big-ticket .bt-side svg{width:76px;height:76px;border-radius:6px}
+.clock{position:absolute;left:50%;top:46%;width:230px;height:230px;translate:-50% -50%;border-radius:50%;border:3px solid rgba(255,122,182,.85);box-shadow:0 0 60px rgba(255,46,138,.65),inset 0 0 40px rgba(255,46,138,.35);background:radial-gradient(circle,#2A0F2E,#14081A 70%)}
+.clock i{position:absolute;left:50%;bottom:50%;width:6px;border-radius:3px;background:#fff;transform-origin:50% 100%;translate:-50% 0}
+.clock i:nth-child(1){height:62px;rotate:180deg;background:var(--c-pink)} .clock i:nth-child(2){height:84px;rotate:0deg}
+.clock b{position:absolute;left:50%;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;translate:-50% -50%}
+.zap{position:absolute;right:12%;top:8%;width:84px;height:84px;color:var(--c-orange);filter:drop-shadow(0 0 18px rgba(240,83,47,.8))}
+.radar{position:absolute;left:50%;top:50%;translate:-50% -50%;width:300px;height:300px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 44px,rgba(255,122,182,.35) 45px 46px);box-shadow:0 0 60px rgba(255,46,138,.35) inset}
+.radar::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,46,138,.45),transparent 25%);animation:sweep 4s linear infinite}
+@keyframes sweep{to{rotate:360deg}}
+.pin{position:absolute;left:50%;top:44%;translate:-50% -50%;width:70px;height:70px;color:#fff;filter:drop-shadow(0 0 18px rgba(255,46,138,.9))}
+.chip-f{position:absolute;padding:8px 14px;border-radius:999px;background:rgba(27,15,37,.92);border:1px solid var(--border-strong);font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 10px 24px -12px rgba(0,0,0,.8);animation:bob 5s ease-in-out infinite;animation-delay:var(--d,0s)}
+.chip-f b{color:var(--c-pink-text)}
+.car-dots{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center;gap:8px;z-index:3}
+.car-dots button{width:10px;height:10px;border-radius:999px;border:0;padding:0;background:rgba(255,255,255,.35);cursor:pointer;transition:width .3s,background .3s}
+.car-dots button[aria-current=true]{width:28px;background:var(--grad)}
+.car-dots button::before{content:'';position:absolute;inset:-10px}
+.car-dots button{position:relative}
+.car-arrow{position:absolute;top:50%;translate:0 -50%;z-index:3;width:44px;height:44px;border-radius:50%;border:1px solid var(--border-strong);background:rgba(18,9,26,.7);color:#fff;display:grid;place-items:center;cursor:pointer}
+.car-arrow:hover{border-color:var(--c-pink)}
+.car-arrow.prev{left:12px}.car-arrow.next{right:12px}
+.soon{font-size:12px;padding:4px 8px}
+@media (max-width:860px){
+  .slide{grid-template-columns:1fr;padding:28px 22px 48px;min-height:0;gap:0}
+  .s-art{height:240px;margin-top:6px}
+  .s-sub{font-size:15px}
+  .car-arrow{display:none}
+  .gift{width:78px;height:68px}.gift::before{top:-16px;width:40px;height:20px;border-width:5px}
+  .tkt{font-size:16px;padding:8px 16px}
+  .clock{width:170px;height:170px}.clock i:nth-child(1){height:46px}.clock i:nth-child(2){height:62px}
+  .radar{width:220px;height:220px}
+  .big-ticket .bt-main b{font-size:34px}
+}
+
+.cats{display:grid;grid-template-columns:repeat(5,1fr);margin-top:20px;border:1px solid var(--border-strong);border-radius:20px;background:linear-gradient(180deg,rgba(255,46,138,.06),transparent),var(--surface);overflow:hidden}
+.cats a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:22px 10px;text-decoration:none;position:relative}
+.cats a+a::before{content:'';position:absolute;left:0;top:22%;bottom:22%;border-left:1px solid rgba(255,122,182,.35)}
+.cats a:hover{background:var(--primary-soft)}
+.cats .ic{width:38px;height:38px;color:var(--c-pink-text);stroke-width:1.6;filter:drop-shadow(0 0 10px rgba(255,46,138,.45))}
+.cats b{font:600 18px/1.2 var(--font-h)}
+.cats small{font-size:14px;color:var(--text-3)}
+@media (max-width:700px){.cats{grid-template-columns:repeat(5,minmax(0,1fr));border-radius:16px}.cats a{padding:14px 4px;gap:4px}.cats b{display:none}.cats .ic{width:28px;height:28px}.cats small{font-size:12px;line-height:1.3;color:var(--text-2)}.cats .soon{display:none}}
+
+.rail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:44px 0 16px}
+.rail-head h2{display:flex;align-items:center;gap:10px;font-size:clamp(22px,2.6vw,30px)}
+.rail-head h2 .ic{width:28px;height:28px;color:var(--c-orange)}
+.rail-head .row{gap:8px}
+.rail-head a{color:var(--text-2);text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.rail-wrap{position:relative}
+.rail{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 48px)/4);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:4px}
+.rail::-webkit-scrollbar{display:none}
+@media (max-width:1100px){.rail{grid-auto-columns:calc((100% - 32px)/3)}}
+@media (max-width:860px){.rail{grid-auto-columns:72%}}
+.cc{text-decoration:none;scroll-snap-align:start;position:relative;height:230px;border-radius:18px;overflow:hidden;border:1px solid var(--border-strong);padding:18px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;cursor:pointer;color:#fff;font:inherit;background:var(--surface)}
+.cc:hover{border-color:var(--c-pink)}
+.cc .cc-art{position:absolute;inset:0;z-index:0}
+.cc>*:not(.cc-art){position:relative;z-index:1}
+.cc .tag{font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--grad);box-shadow:var(--glow)}
+.cc .tag.light{background:rgba(255,255,255,.92);color:#C8126A;box-shadow:none}
+.cc h3{font:700 22px/1.15 var(--font-h);margin-top:12px;max-width:min(11em,62%);text-shadow:0 2px 12px rgba(0,0,0,.4)}
+.cc p{font-size:14px;color:rgba(255,255,255,.82);margin-top:4px}
+.cc .pct{font:italic 700 40px/1 var(--font-h);margin-top:auto;text-shadow:0 3px 0 rgba(230,21,122,.6)}
+.cc .pct small{font:600 14px var(--font-b);display:block;font-style:normal;text-shadow:none;margin-bottom:2px}
+.cc .go{position:absolute;right:14px;bottom:14px;width:38px;height:38px;border-radius:50%;background:#fff;color:#12091A;display:grid;place-items:center}
+.cc .go .ic{width:18px;height:18px}
+.cc .soon-tag{position:absolute;top:16px;right:14px;font-size:12px;font-weight:600;padding:4px 8px;border-radius:999px;background:rgba(251,191,36,.18);color:var(--c-amber)}
+.art-cafe{background:radial-gradient(60% 70% at 85% 80%,rgba(255,154,90,.55),transparent 70%),linear-gradient(135deg,#4A1530,#8A2A3A 60%,#C24A2A)}
+.art-live{background:conic-gradient(from 200deg at 60% 120%,transparent 0 10deg,rgba(255,122,182,.45) 13deg,transparent 18deg 30deg,rgba(168,85,247,.45) 33deg,transparent 38deg 50deg,rgba(255,154,90,.4) 53deg,transparent 58deg),linear-gradient(180deg,#2A0F3E,#12091A)}
+.art-limited{background:radial-gradient(50% 60% at 80% 70%,rgba(255,46,138,.6),transparent 70%),linear-gradient(135deg,#B3124F,#E6157A 50%,#F0532F)}
+.art-trip{background:linear-gradient(180deg,#9DC4F0,#E8F1FB 70%)}
+.art-trip+*,.art-trip~*{color:#12091A}
+.cc.light{color:#12091A}.cc.light p{color:#3B2A48}.cc.light h3{text-shadow:none}.cc.light .pct{color:#E6157A;text-shadow:none}
+.art-spa{background:radial-gradient(60% 70% at 80% 80%,rgba(52,211,153,.35),transparent 70%),linear-gradient(135deg,#123B3A,#1E5A4E 60%,#2D7A64)}
+.art-mall{background:radial-gradient(60% 70% at 85% 75%,rgba(255,122,182,.45),transparent 70%),linear-gradient(135deg,#1F1240,#3A1A6B 60%,#6B2A8A)}
+.cc .deco{position:absolute;right:-10px;bottom:-14px;width:150px;height:150px;opacity:.9;color:rgba(255,255,255,.9);z-index:0}
+.cc.light .deco{color:#5A7FB0}
+.mini-phone{position:absolute;right:16px;top:30px;width:104px;height:178px;border-radius:18px;background:#0B0511;border:2px solid rgba(255,255,255,.25);padding:14px 10px;rotate:8deg;z-index:0;text-align:center;font-size:11px;color:var(--text-3)}
+.mini-phone b{display:block;font:italic 700 22px var(--font-h);color:#fff;margin-top:6px}
+.mini-phone i{display:block;height:8px;border-radius:4px;background:var(--grad);margin-top:12px}
+.rail-arrow{width:40px;height:40px;border-radius:50%;border:1px solid var(--border-strong);background:transparent;color:var(--text);display:grid;place-items:center;cursor:pointer}
+.rail-arrow:hover{border-color:var(--c-pink)}
+@media (max-width:860px){.rail-arrow{display:none}}
+.merchant-cta{margin-top:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:28px;border-radius:20px;border:1px solid var(--border-strong);background:radial-gradient(60% 120% at 100% 0%,rgba(255,46,138,.22),transparent 60%),var(--surface)}
+.merchant-cta p{color:var(--text-2);margin-top:6px}
+
+</style>
+</head>
+<body>
+<div class="proto"><div class="wrap"><span>Prototype: ข้อมูลและการชำระเงินเป็นของจำลอง <a href="#/login">เดโมบัญชีร้าน</a></span><button type="button" id="reset" class="nw">ล้างข้อมูล</button></div></div>
+<header class="site" id="hdr"></header>
+<main id="view" tabindex="-1"></main>
+<footer class="site" id="ftr"></footer>
+<div class="mcta" id="mcta"><a class="btn ghost" href="#/pricing">ดูแพ็กเกจ</a><a class="btn" href="#/signup">เริ่มทดลองใช้ฟรี 7 วัน</a></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+/* =========================================================
+   Pricing Rule (configurable; mock values, not final)
+   ========================================================= */
+const RULE = {
+  vat: 0.07,
+  trialDays: 7, activationDays: 30, trialCap: 100, priceLockMonths: 12,
+  alerts: [80, 100, 120],
+  enterpriseFrom: 20000,
+  // overage is billed with the next bill; how far a shop may go over before new claims stop
+  overLimitPct: 100, overLimitRaisedPct: 150, raiseAfterOnTime: 3, limitAlerts: [80, 95],
+  pauseAfterOverdueDays: 7, hideAfterOverdueDays: 30,
+  plans: [
+    { id:'starter',  name:'Starter',      price:199,   quota:100,   over:3.00, for:'ร้านเล็ก ลองทำคูปองครั้งแรก', small:true },
+    { id:'lite',     name:'Lite',         price:490,   quota:300,   over:2.80, for:'ร้านเล็กที่มีลูกค้าประจำ', small:true },
+    { id:'plus',     name:'Plus',         price:990,   quota:500,   over:2.50, for:'ร้านเดียว ทำคูปองทุกเดือน', small:true },
+    { id:'basic',    name:'Basic',        price:1990,  quota:1500,  over:2.00, for:'ร้านที่มีแคมเปญทุกเดือน' },
+    { id:'business', name:'Business',     price:3490,  quota:3000,  over:1.60, for:'หลายสาขา หรือแคมเปญต่อเนื่อง', tag:'แนะนำ' },
+    { id:'pro',      name:'Professional', price:7990,  quota:10000, over:1.20, for:'เชนร้านและแฟรนไชส์', invoice:true },
+  ],
+};
+const PARTNERS = { 'PTN-1024':'ทีมดูแลร้าน เชียงใหม่ (ตัวอย่าง)', 'PTN-2048':'ทีมดูแลร้าน ลาดพร้าว (ตัวอย่าง)' };
+
+const VENDOR_URL = 'https://vendor-uat.sluxpop.com/'; // production: https://vendor.sluxpop.com/
+const ACCOUNT_HOST = 'account-uat.sluxpop.com'; // production: account.sluxpop.com — in this prototype #/login and #/app stand in for it
+/* ---------- helpers ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n).toLocaleString('th-TH');
+const baht = n => '฿' + Number(Math.round(n)).toLocaleString('th-TH');
+const baht2 = n => '฿' + Number(n).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const DAY = 86400000;
+const thDate = t => new Date(t).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+const planById = id => RULE.plans.find(p => p.id === id) || RULE.plans.find(p => p.id === 'business');
+const planIdx = id => RULE.plans.findIndex(p => p.id === id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const I = {
+  food:'M4 3v8a3 3 0 0 0 6 0V3M7 3v18M17 3c-2 2-3 5-3 8h3v10',
+  cafe:'M4 8h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3',
+  retail:'M5 7h14l-1 13H6zM9 7a3 3 0 0 1 6 0',
+  beauty:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  hotel:'M3 20V6M3 14h18v6M21 14v-2a3 3 0 0 0-3-3h-7v5M7 9.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3',
+  franchise:'M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M10 20v-6h4v6',
+  mall:'M4 21V6l8-3 8 3v15M2 21h20M9 21v-4h6v4M8 9h2M14 9h2M8 13h2M14 13h2',
+  ent:'M3 7h18v13H3zM8 7V4h8v3M3 12h18',
+  check:'M5 12.5l4.5 4.5L19 7.5',
+  qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2',
+  clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+  shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3',
+  receipt:'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
+  menu:'M4 7h16M4 12h16M4 17h16', x:'M6 6l12 12M18 6L6 18',
+  chart:'M4 20V11M10 20V5M16 20v-6M21 20H3',
+  ticket:'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z',
+  code:'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14',
+  server:'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
+  layers:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  bell:'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  x:'M6 6l12 12M18 6L6 18',
+  zap:'M13 2L4 14h7l-1 8 9-12h-7z',
+  info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01',
+  alert:'M12 3l10 18H2zM12 10v4M12 17h.01',
+  phone:'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2',
+  pin:'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+  card:'M3 6h18v12H3zM3 10h18M7 15h3',
+  bank:'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18',
+  heart:'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  repeat:'M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4',
+  plus:'M12 5v14M5 12h14',
+  store:'M4 10v10h16V10M3 4h18l-1 6H4zM9 20v-5h6v5',
+  mail:'M3 6h18v12H3zM3 7l9 6 9-6',
+  crown:'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5zM5 19h14',
+  pct:'M19 5L5 19M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3',
+  star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  arrowR:'M5 12h14M13 6l6 6-6 6', chevL:'M15 6l-6 6 6 6', chevR:'M9 6l6 6-6 6',
+  fire:'M12 22c4 0 7-3 7-7 0-4.5-3.5-6.5-4.5-11-2 1.8-3 4-3 6.5-1-.8-1.8-2-2-3.5C6.6 9 5 11.8 5 15c0 4 3 7 7 7z',
+  mountain:'M2 20l7-11 4 6 3-4 6 9zM14.5 6a2 2 0 1 0 0-.01',
+};
+const ic = (n, cls='') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+
+function qrSvg(seed=7, cls='qr'){
+  const n=25; let s=seed; const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};
+  let r='';
+  const finder=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="#14121A"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#14121A"/>`;
+  const inF=(x,y)=>(x<8&&y<8)||(x>n-9&&y<8)||(x<8&&y>n-9);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){ if(!inF(x,y)&&rnd()>.52) r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#14121A"/>`; }
+  return `<svg class="${cls}" viewBox="-1 -1 ${n+2} ${n+2}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-1" y="-1" width="${n+2}" height="${n+2}" fill="#fff"/>${r}${finder(0,0)}${finder(n-7,0)}${finder(0,n-7)}</svg>`;
+}
+
+/* ---------- pricing math ---------- */
+function billFor(i, n){
+  const p = RULE.plans[i];
+  const over = Math.max(0, n - p.quota);
+  let total = p.price + over * p.over, protectedBy = null;
+  const nx = RULE.plans[i+1];
+  if (nx){
+    const alt = nx.price + Math.max(0, n - nx.quota) * nx.over;
+    if (alt < total){ total = alt; protectedBy = nx; }
+  }
+  return { plan:p, over, overCost: over * p.over, total, protectedBy };
+}
+function bestPlan(n){
+  let b = null;
+  // lowest bill wins; on a tie take the bigger plan (same money, more quota)
+  RULE.plans.forEach((p,i)=>{ const r = billFor(i,n); if(!b || r.total <= b.total + 0.001) b = r; });
+  return b;
+}
+
+/* ---------- state (localStorage) ---------- */
+const KEY = 'sluxpop-proto-v1';
+const fresh = () => ({ refCode:null, su:{step:1, d:{}, otpSent:false, verified:false}, acct:null, trial:{started:null, ended:false},
+  sub:null, campaigns:[], claims:0, used:0, cl:{branch:false, team:false, scan:false}, payments:[], refunds:[], co:null, cap:null });
+let S;
+try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ S = fresh(); }
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+/* ---------- chrome ---------- */
+const NAV = [ ['/', 'หน้าแรก'], ['/deals','แคมเปญ'], ['/solutions','โซลูชัน'], ['/pricing','แพ็กเกจและราคา'], ['/enterprise','สำหรับองค์กร'], ['/partners','ร่วมเป็นพาร์ตเนอร์'], ['/about','เกี่ยวกับเรา'] ];
+function siteHeader(path){
+  const cur = p => (p === path ? ' aria-current="page"' : '');
+  return `<div class="wrap hdr">
+    <a class="logo" href="#/" aria-label="SLUXPOP หน้าแรก"><span class="logo-mark"></span>SLUXPOP</a>
+    <nav class="nav" aria-label="เมนูหลัก">${NAV.map(([p,t])=>`<a href="#${p}"${cur(p)}>${t}</a>`).join('')}</nav>
+    <div class="hdr-act">
+      <a class="btn quiet" href="#/login" title="บัญชีร้าน (${ACCOUNT_HOST})">เข้าสู่ระบบ</a>
+      <a class="btn cta" href="#/signup">เริ่มทดลองใช้ฟรี</a>
+      <button class="btn ghost menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="mnav" aria-label="เปิดเมนู">${ic('menu')}</button>
+    </div>
+  </div>
+  <nav class="mnav" id="mnav" aria-label="เมนูหลัก (มือถือ)">${NAV.map(([p,t])=>`<a href="#${p}"${cur(p)}>${t}</a>`).join('')}<a href="#/login">เข้าสู่ระบบบัญชีร้าน</a><a class="btn block lg" href="#/signup">เริ่มทดลองใช้ฟรี 7 วัน</a></nav>`;
+}
+function flowHeader(isLogin){
+  return `<div class="wrap hdr"><a class="logo" href="#/"><span class="logo-mark"></span>SLUXPOP</a>
+    <div class="hdr-act"><span class="small muted nw" style="margin-right:4px">${isLogin?'ยังไม่มีบัญชี?':'มีบัญชีแล้ว?'}</span><a class="btn ghost sm" href="${isLogin?'#/signup':'#/login'}">${isLogin?'สมัคร':'เข้าสู่ระบบ'}</a></div></div>`;
+}
+function appHeader(path){
+  const a = S.acct || {}; const cur = p => (path === p ? ' aria-current="page"' : '');
+  return `<div class="wrap hdr app">
+    <a class="logo" href="#/app" aria-label="SLUXPOP บัญชีร้าน"><span class="logo-mark"></span><span class="nw">SLUXPOP</span><span class="acct-tag">บัญชีร้าน</span></a>
+    <nav class="app-tabs" aria-label="เมนูบัญชีร้าน"><a href="#/app"${cur('/app')}>ภาพรวม</a><a href="#/app/billing"${cur('/app/billing')}>แพ็กและบิล</a></nav>
+    <div class="hdr-act"><a class="btn sm portal" href="${VENDOR_URL}" title="${VENDOR_URL}">${ic('store')}<span>เข้าหลังบ้านร้าน</span></a><div class="shop-chip"><span>${esc(a.shop || 'ร้านของคุณ')}</span><div class="avatar">${esc((a.shop||'ร')[0])}</div></div></div>
+  </div>`;
+}
+function footer(){
+  return `<div class="wrap"><div class="f-grid">
+    <div><a class="logo" href="#/"><span class="logo-mark"></span>SLUXPOP</a><p class="muted" style="margin-top:14px;max-width:32ch">แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ ลูกค้ากดรับผ่าน LINE และมาใช้ที่ร้านของคุณ</p></div>
+    <div><h4>ผลิตภัณฑ์</h4><a href="#/solutions">โซลูชัน</a><a href="#/pricing">แพ็กเกจและราคา</a><a href="#/enterprise">สำหรับองค์กร</a></div>
+    <div><h4>สำหรับร้านค้า</h4><a href="#/login">เข้าสู่ระบบบัญชีร้าน</a><a href="${VENDOR_URL}">หลังบ้านร้าน (พนักงาน)</a><a href="#/signup">เริ่มทดลองใช้ฟรี</a></div>
+    <div><h4>บริษัท</h4><a href="#/about">เกี่ยวกับเรา</a><a href="#/partners">ร่วมเป็นพาร์ตเนอร์</a><a href="#/enterprise">ติดต่อทีมธุรกิจ</a></div>
+    <div><h4>ข้อตกลงและนโยบาย</h4><a href="#/legal/terms">ข้อตกลงร้านค้า</a><a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a><a href="#/legal/billing">การต่ออายุ ยกเลิก และคืนเงิน</a><a href="#/legal/partner">ข้อตกลงพาร์ตเนอร์</a></div>
+  </div>
+  <div class="f-bottom"><span>© 2569 SLUXPOP</span><span>ราคาและเงื่อนไขบนหน้านี้เป็นร่าง อาจเปลี่ยนก่อนเปิดให้บริการจริง</span></div></div>`;
+}
+
+/* ---------- marketing pages ---------- */
+function dashMock(){
+  const bars=[28,34,30,46,40,52,49,58,55,66,61,72,70,88];
+  return `<div class="dmock">
+    <div class="dm-top"><div class="dm-dots"><i></i><i></i><i></i></div><span>ภาพรวมร้าน (ข้อมูลตัวอย่าง)</span></div>
+    <div class="dm-body">
+      <div class="dm-kpis">
+        <div class="dm-kpi"><b data-count="1284">1,284</b><span>กดรับ</span></div>
+        <div class="dm-kpi"><b data-count="612">612</b><span>ใช้ที่ร้าน</span></div>
+        <div class="dm-kpi"><b data-count="48" data-suffix="%">48%</b><span>มาใช้จริง</span></div>
+      </div>
+      <div class="dm-chart">${bars.map(h=>`<i style="height:${h}%"></i>`).join('')}</div>
+      <div class="dm-axis"><span>1 ธ.ค.</span><span>วันนี้</span></div>
+      <div class="dm-meter">แพ็ก Business ใช้ไป 1,284 จาก 3,000 สิทธิ์<div class="meter"><i style="width:43%"></i></div>เหลือ 1,716 สิทธิ์ ต่ออายุ 1 ม.ค.</div>
+    </div></div>`;
+}
+function phoneMock(){
+  return `<div class="phone"><div class="ph-screen">
+    <div class="ph-bar">SLUXPOP <span>LINE</span></div>
+    <div class="coupon">
+      <div class="c-top" id="cTop"><div class="c-shop">ร้านกาแฟตัวอย่าง สาขาอารีย์</div><div class="c-off">ลด 20%</div><div class="c-what">เครื่องดื่มทุกเมนู ใช้ที่ร้าน</div></div>
+      <div class="stub"></div>
+      <div class="c-bot">${qrSvg(11)}<button class="ph-btn" id="phBtn" type="button" tabindex="-1">กดรับสิทธิ์</button></div>
+    </div></div></div>`;
+}
+const SEG = [
+  {k:'food', i:'food', n:'ร้านอาหารและเครื่องดื่ม', d:'เติมโต๊ะว่างช่วงบ่ายวันธรรมดา', ex:['ลด 15% มื้อกลางวัน จันทร์ถึงพฤหัส','เครื่องดื่มฟรีเมื่อมา 4 คน']},
+  {k:'cafe', i:'cafe', n:'คาเฟ่', d:'ให้ลูกค้าใหม่ลองแก้วแรก แล้วกลับมาอีก', ex:['แก้วที่สองครึ่งราคา','เค้กฟรีเมื่อสั่งเครื่องดื่ม 2 แก้ว']},
+  {k:'retail', i:'retail', n:'ร้านค้าปลีก', d:'พาคนมาจับสินค้าจริงที่หน้าร้าน', ex:['ลด 300 บาท เมื่อซื้อครบ 2,000','ของแถมจำนวนจำกัด 50 สิทธิ์']},
+  {k:'beauty', i:'beauty', n:'Beauty & Wellness', d:'เติมคิวว่าง และให้ลูกค้าใหม่ลองครั้งแรก', ex:['นวด 30 นาที ราคาทดลอง','ลด 20% ทรีตเมนต์ครั้งแรก']},
+  {k:'hotel', i:'hotel', n:'โรงแรมและบริการ', d:'ขายห้องและบริการช่วงคนน้อย', ex:['อัปเกรดห้องฟรี อาทิตย์ถึงพฤหัส','ลด 25% สปาในโรงแรม']},
+  {k:'franchise', i:'franchise', n:'Franchise', d:'แคมเปญเดียวทุกสาขา ดูผลแยกสาขา', ex:['คูปองฉลองเปิดสาขาใหม่','สิทธิ์เฉพาะสาขาที่ยอดยังน้อย']},
+  {k:'mall', i:'mall', n:'Shopping Mall', d:'ชวนคนเดินห้าง และกระจายคนไปทุกร้าน', ex:['สิทธิ์ร่วมหลายร้านในห้าง','แคมเปญวันเปิดโซนใหม่']},
+  {k:'ent', i:'ent', n:'Enterprise', d:'เชื่อมระบบเดิม และใช้แบรนด์ของคุณเอง', ex:['White Label','เชื่อม API กับ POS และ CRM'], to:'#/enterprise'},
+];
+const FEAT_READY = [
+  ['ticket','Digital Coupon และ Voucher','คูปองส่วนลด ของแถม และบัตรกำนัล ลูกค้ากดรับผ่าน LINE'],
+  ['qr','สแกน QR ยืนยันที่หน้าร้าน','พนักงานสแกนจากมือถือ QR ของลูกค้าเปลี่ยนตลอด ถ่ายรูปไปใช้ซ้ำไม่ได้'],
+  ['lock','จำกัดจำนวนสิทธิ์','ตั้งจำนวน ช่วงเวลา และสาขาที่ใช้ได้ ครบแล้วปิดรับเอง'],
+  ['chart','ดูการกดรับแบบเรียลไทม์','เห็นจำนวนกดรับและใช้ที่ร้าน แยกตามคูปองและสาขา'],
+  ['users','หลายสาขา หลายพนักงาน','ให้สิทธิ์พนักงานแต่ละคนตามหน้าที่ ทุกการกระทำมีบันทึก'],
+];
+const FEAT_SOON = [
+  ['layers','สร้างแคมเปญเองครบวงจร','ตั้งคูปองหลายใบเป็นแคมเปญเดียว จากหลังบ้านร้าน'],
+  ['zap','Flash Campaign','เปิดสิทธิ์สั้นๆ ตามช่วงเวลา พร้อมนับถอยหลัง'],
+  ['bell','ส่งข้อความถึงกลุ่มลูกค้า','ชวนลูกค้าเก่ากลับมา ตามความยินยอมของลูกค้า'],
+  ['chart','รายงานเชิงลึก','เทียบแคมเปญ ลูกค้าใหม่กับลูกค้าเก่า และช่วงเวลาที่ได้ผล'],
+];
+function featureCols(){
+  const f = (a,soon)=>a.map(([i,t,d])=>`<div class="feat"><div class="ico">${ic(i)}</div><div><h4>${t}</h4><p>${d}</p></div></div>`).join('');
+  return `<div class="g2" style="gap:40px">
+    <div class="feat-col"><h3><span class="badge ok">${ic('check')}พร้อมใช้</span>ใช้ได้วันนี้</h3>${f(FEAT_READY)}</div>
+    <div class="feat-col soon"><h3><span class="badge warn">กำลังพัฒนา</span>อยู่ในแผนงาน</h3>${f(FEAT_SOON,true)}<p class="small muted" style="margin-top:14px">ฟีเจอร์ในแผนงานยังไม่มีกำหนดวันเปิดที่แน่นอน แพ็กเกจที่ซื้อวันนี้ไม่ได้รวมสิ่งที่ยังไม่เปิด</p></div>
+  </div>`;
+}
+function planCard(p, opts={}){
+  const i = planIdx(p.id);
+  const avg = p.price / p.quota;
+  const best = p.tag ? ' best' : '';
+  const cta = opts.cta || `<a class="btn${p.tag?'':' ghost'} block" href="#/signup?plan=${p.id}">เริ่มทดลองใช้ฟรี</a>`;
+  return `<article class="tk${best}" aria-label="แพ็ก ${p.name}">
+    <div class="tk-top">
+      <div class="plan-name"><h3>${p.name}</h3>${p.tag?`<span class="badge">${p.tag}</span>`:''}</div>
+      <p class="small muted" style="margin-top:4px">${p.for}</p>
+      <div class="price">${baht(p.price)}<small>/เดือน</small></div>
+      <p class="avg">เฉลี่ย ${baht2(avg)} ต่อสิทธิ์ เมื่อใช้ครบ ${fmt(p.quota)} สิทธิ์</p>
+    </div>
+    <div class="stub"></div>
+    <div class="tk-bot">
+      <div class="quota">${fmt(p.quota)} สิทธิ์ต่อเดือน</div>
+      <ul class="plan-list">
+        <li>${ic('check')}<span>แคมเปญและคูปองไม่จำกัด</span></li>
+        <li>${ic('check')}<span>สแกน QR ได้ทุกสาขา ทุกพนักงาน</span></li>
+        <li>${ic('check')}<span>เกินโควตา ${baht2(p.over)} ต่อสิทธิ์ ไม่เกินราคาแพ็กถัดไป</span></li>
+        ${i>=3?`<li>${ic('check')}<span>ใบแจ้งหนี้รายเดือนสำหรับองค์กร</span></li>`:''}
+      </ul>
+      ${cta}
+    </div>
+  </article>`;
+}
+function entCard(){
+  return `<article class="tk" aria-label="แพ็ก Enterprise">
+    <div class="tk-top"><div class="plan-name"><h3>Enterprise</h3></div><p class="small muted" style="margin-top:4px">ห้าง เชนใหญ่ และองค์กร</p>
+      <div class="price" style="font-size:30px;margin-top:20px">ราคาตามตกลง</div><p class="avg">ประเมินจากปริมาณและบริการที่ต้องการ</p></div>
+    <div class="stub"></div>
+    <div class="tk-bot"><div class="quota">โควตาตามตกลง</div>
+      <ul class="plan-list"><li>${ic('check')}<span>White Label และเชื่อม API</span></li><li>${ic('check')}<span>ระบบแยกเฉพาะองค์กร</span></li><li>${ic('check')}<span>SLA และผู้ดูแลเฉพาะ</span></li></ul>
+      <a class="btn ghost block" href="#/enterprise">ติดต่อทีมธุรกิจ</a></div>
+  </article>`;
+}
+
+function pageHome(){
+  return `
+  <section class="hero"><div class="wrap hero-in">
+    <div>
+      <h1><span class="nw">เปลี่ยนทุกสิทธิพิเศษ</span> <span class="nw">ให้เป็นโอกาสเติบโต</span> <span class="nw">ของธุรกิจคุณ</span></h1>
+      <p class="lead">สร้างคูปอง แจกสิทธิพิเศษ และเข้าถึงลูกค้าผ่านแพลตฟอร์มที่ใช้งานง่าย พร้อมวัดผลทุกแคมเปญได้ในที่เดียว</p>
+      <div class="cta-row"><a class="btn lg" href="#/signup">เริ่มทดลองใช้ฟรี 7 วัน</a><a class="btn lg ghost" href="#/pricing">ดูแพ็กเกจทั้งหมด</a></div>
+      <p class="small muted fine">ไม่ต้องใช้บัตรเครดิต วันทดลองเริ่มนับเมื่อแคมเปญแรกของคุณเปิด</p>
+    </div>
+    <div class="stage" aria-hidden="true">${dashMock()}${phoneMock()}</div>
+  </div></section>
+
+  <section class="band tight"><div class="wrap">
+    <div class="sec-head" style="margin-bottom:0"><h2>ลูกค้าเห็นแคมเปญของคุณแบบนี้</h2><p class="lead">แคมเปญของร้านขึ้นในหน้ารวมสิทธิ์บน LINE ให้ลูกค้าใหม่เจอร้านคุณ</p></div>
+    ${railHtml('railHome','แคมเปญแนะนำ','#/deals')}
+  </div></section>
+
+  <section class="band white"><div class="wrap">
+    <div class="sec-head"><h2>ใช้ได้กับธุรกิจที่มีหน้าร้าน</h2><p class="lead">เลือกธุรกิจของคุณเพื่อดูตัวอย่างสิทธิ์ที่ร้านแบบเดียวกันใช้</p></div>
+    <div class="g4 keep2">${SEG.map(s=>`<a class="tile" href="${s.to||'#/solutions/'+s.k}"><div class="ico">${ic(s.i)}</div><h3>${s.n}</h3><p>${s.d}</p></a>`).join('')}</div>
+  </div></section>
+
+  <section class="band"><div class="wrap">
+    <div class="sec-head"><h2>เริ่มได้ใน 5 ขั้น</h2><p class="lead">ไม่ต้องติดตั้งเครื่องใหม่ พนักงานใช้มือถือเครื่องเดิมสแกนได้เลย</p></div>
+    <ol class="steps">
+      <li><h4>ลงทะเบียนร้านค้า</h4><p>ยืนยันเบอร์ด้วย OTP กรอกข้อมูลร้าน ใช้เวลาประมาณ 3 นาที</p></li>
+      <li><h4>สร้างแคมเปญ</h4><p>ตั้งส่วนลด จำนวนสิทธิ์ และสาขาที่ใช้ได้</p></li>
+      <li><h4>แชร์ให้ลูกค้า</h4><p>ส่งลิงก์ใน LINE OA ของร้าน หรือวาง QR ที่หน้าร้าน</p></li>
+      <li><h4>ลูกค้ากดรับและใช้สิทธิ์</h4><p>ลูกค้าโชว์ QR พนักงานสแกนยืนยัน</p></li>
+      <li><h4>ดูผลบน Dashboard</h4><p>เห็นยอดกดรับ ยอดมาใช้ และสาขาที่ได้ผล</p></li>
+    </ol>
+  </div></section>
+
+  <section class="band white"><div class="wrap">
+    <div class="sec-head"><h2>สิ่งที่ร้านได้</h2><p class="lead">เราแยกให้เห็นชัดว่าอะไรใช้ได้วันนี้ และอะไรยังอยู่ในแผนงาน</p></div>
+    ${featureCols()}
+  </div></section>
+
+  <section class="band"><div class="wrap">
+    <div class="sec-head"><h2>จ่ายรายเดือนตามโควตา เกินแล้วคิดตามจริง</h2><p class="lead">เหมือนแพ็กเน็ตมือถือ ไม่มีคนกดรับ ก็ไม่ใช้โควตา ใช้เกินก็จ่ายไม่เกินราคาแพ็กถัดไป</p></div>
+    <div class="plans">${['starter','business','pro'].map(id=>planCard(planById(id))).join('')}</div>
+    <div class="row" style="margin-top:24px"><a class="btn ghost" href="#/pricing">ดูทั้ง ${RULE.plans.length + 1} แพ็กเกจ และคำนวณค่าใช้จ่าย</a></div>
+  </div></section>
+
+  <section class="band dark"><div class="wrap">
+    <div class="split" style="align-items:end">
+      <div><h2>สำหรับองค์กรที่ต้องการมากกว่าแพ็กมาตรฐาน</h2><p class="lead" style="margin-top:14px">เราประเมินความต้องการร่วมกับทีมของคุณก่อน แล้วเสนอรูปแบบที่เหมาะกับระบบที่มีอยู่</p></div>
+      <div><a class="btn lg on-dark" href="#/enterprise">ติดต่อทีมธุรกิจ</a></div>
+    </div>
+    <div class="ent-grid">
+      <div>${ic('layers')}<h4>White Label</h4><p>ใช้ชื่อและหน้าตาแบรนด์ของคุณ</p></div>
+      <div>${ic('code')}<h4>API Integration</h4><p>เชื่อมกับ POS, CRM และแอปเดิม</p></div>
+      <div>${ic('server')}<h4>Dedicated Infrastructure</h4><p>ระบบแยกเฉพาะองค์กร</p></div>
+      <div>${ic('shield')}<h4>Enterprise SLA</h4><p>เวลาตอบกลับและการดูแลตามสัญญา</p></div>
+    </div>
+  </div></section>
+
+  <section class="band"><div class="wrap split">
+    <div><h2>เติบโตไปพร้อมร้านค้า ในฐานะพาร์ตเนอร์</h2><p class="lead" style="margin-top:14px">พาร์ตเนอร์ช่วยร้านในพื้นที่เริ่มใช้งาน และดูแลต่อเนื่อง ร้านจ่ายเงินให้ SLUXPOP โดยตรงเสมอ</p>
+      <div class="cta-row"><a class="btn lg ghost" href="#/partners">ดูรายละเอียดพาร์ตเนอร์</a></div></div>
+    <ul class="checks card">
+      <li>${ic('check')}<span>หาร้านค้าใหม่ และช่วยตั้งแคมเปญแรก</span></li>
+      <li>${ic('check')}<span>ดูแลร้านที่ใช้งานอยู่ ให้ได้ผลต่อเนื่อง</span></li>
+      <li>${ic('check')}<span>ไม่มีค่าสมัคร ไม่ต้องซื้อสินค้า ไม่มีการชวนต่อเป็นทอด</span></li>
+    </ul>
+  </div></section>
+
+  <section class="band white tight"><div class="wrap trust">
+    <div>${ic('receipt')}<h4>จ่ายให้บริษัทโดยตรง</h4><p>มีใบเสร็จและใบกำกับภาษีทุกรายการ</p></div>
+    <div>${ic('phone')}<h4>ลูกค้าจริง ยืนยันเบอร์</h4><p>ทุกการกดรับมาจากคนที่ยืนยันเบอร์ด้วย OTP</p></div>
+    <div>${ic('shield')}<h4>บันทึกทุกการกระทำ</h4><p>ตรวจย้อนหลังได้ว่าใคร ทำอะไร เมื่อไหร่</p></div>
+    <div>${ic('lock')}<h4>ข้อมูลลูกค้าเข้ารหัส</h4><p>ไม่ขายหรือส่งต่อข้อมูลลูกค้าให้ใคร</p></div>
+  </div></section>
+
+  <section class="band final"><div class="wrap">
+    <h2>เริ่มต้นสร้างแคมเปญแรกของคุณวันนี้</h2>
+    <p class="lead">ทดลองใช้ฟรี 7 วัน ได้สูงสุด ${RULE.trialCap} สิทธิ์ ไม่ต้องใช้บัตรเครดิต</p>
+    <div class="cta-row"><a class="btn lg" href="#/signup">เริ่มทดลองใช้ฟรี 7 วัน</a></div>
+  </div></section>`;
+}
+
+function pageSolutions(k){
+  const one = SEG.find(s=>s.k===k);
+  const list = one ? [one, ...SEG.filter(s=>s!==one)] : SEG;
+  return `<section class="phead"><div class="wrap"><h1>โซลูชันตามประเภทธุรกิจ</h1><p class="lead">ตัวอย่างสิทธิ์ที่ใช้ได้จริงกับแต่ละธุรกิจ คุณปรับตัวเลขและเงื่อนไขเองได้ทุกอย่าง</p></div></section>
+  <section class="band" style="padding-top:40px"><div class="wrap g2">
+    ${list.map(s=>`<article class="card" id="seg-${s.k}" ${one===s?'style="border-color:var(--primary)"':''}>
+      <div class="row" style="gap:14px"><div class="tile" style="padding:0;border:0"><div class="ico">${ic(s.i)}</div></div><h3>${s.n}</h3></div>
+      <p class="muted" style="margin-top:10px">${s.d}</p>
+      <p class="small" style="margin-top:16px;font-weight:600">ตัวอย่างสิทธิ์</p>
+      <ul class="checks" style="margin-top:8px">${s.ex.map(e=>`<li>${ic('check')}<span>${e}</span></li>`).join('')}</ul>
+      <div class="row" style="margin-top:20px"><a class="btn ${s.to?'ghost':''} sm" href="${s.to||'#/signup'}">${s.to?'ติดต่อทีมธุรกิจ':'เริ่มทดลองใช้ฟรี'}</a></div>
+    </article>`).join('')}
+  </div></section>`;
+}
+
+function pagePricing(){
+  return `<section class="phead"><div class="wrap"><h1>แพ็กเกจและราคา</h1>
+    <p class="lead">จ่ายรายเดือนตามโควตาสิทธิ์ที่ลูกค้ากดรับ สร้างแคมเปญได้ไม่จำกัด ทุกแพ็กเริ่มด้วยการทดลองใช้ฟรี 7 วัน</p>
+    <div class="note warn" style="margin-top:20px;max-width:720px">${ic('info')}<span>ราคาทั้งหมดเป็นร่างสำหรับ Prototype ราคาจริงประกาศก่อนเปิดให้บริการ ราคายังไม่รวม VAT 7%</span></div>
+  </div></section>
+  <section class="band" style="padding-top:40px"><div class="wrap">
+    <div class="plan-group"><h2>ร้านเล็ก เริ่มต้นเบาๆ</h2><p class="muted">ลองทำคูปองกับลูกค้าประจำ เปลี่ยนแพ็กได้ทุกเดือน</p></div>
+    <div class="plans">${RULE.plans.filter(p=>p.small).map(p=>planCard(p)).join('')}</div>
+    <div class="plan-group" style="margin-top:48px"><h2>ร้านที่มีแคมเปญประจำ หลายสาขา และองค์กร</h2><p class="muted">โควตามากขึ้น ราคาต่อสิทธิ์ถูกลง</p></div>
+    <div class="plans">${RULE.plans.filter(p=>!p.small).map(p=>planCard(p)).join('')}${entCard()}</div>
+    <p class="small muted" style="margin-top:20px;max-width:80ch">ราคาเฉลี่ยต่อสิทธิ์คิดจากการใช้ครบโควตา ถ้าเดือนไหนมีคนกดรับน้อยกว่าโควตา ต้นทุนต่อสิทธิ์จริงจะสูงกว่าตัวเลขนี้ ใช้เครื่องคำนวณด้านล่างเพื่อดูตัวเลขของร้านคุณ</p>
+  </div></section>
+
+  <section class="band white" id="calc"><div class="wrap">
+    <div class="sec-head"><h2>คำนวณแพ็กที่เหมาะกับร้าน</h2><p class="lead">ใส่จำนวนสิทธิ์ที่คาดว่าจะมีคนกดรับต่อเดือน ระบบเลือกแพ็กที่จ่ายน้อยที่สุดให้</p></div>
+    ${calcHtml()}
+  </div></section>
+
+  <section class="band"><div class="wrap">
+    <div class="sec-head"><h2>หลักการคิดเงิน</h2></div>
+    <div class="principles">
+      <div><h4>ไม่มีคนกดรับ ไม่ใช้โควตา</h4><p>คูปองที่ตั้งไว้แต่ไม่มีใครกดรับ ไม่นับเป็นสิทธิ์ที่ใช้</p></div>
+      <div><h4>นับจากการกดรับสำเร็จ</h4><p>นับเฉพาะลูกค้าที่ยืนยันเบอร์แล้ว คนละ 1 ครั้งต่อคูปอง กดรับแล้วยกเลิกเองภายใน 5 นาทีไม่นับ</p></div>
+      <div><h4>แคมเปญไม่จำกัด</h4><p>สร้างคูปองและแคมเปญได้ไม่จำกัด ตามข้อตกลงร้านค้า</p></div>
+      <div><h4>เกินโควตา จ่ายตามจริง</h4><p>ไม่ต้องอัปเกรดถาวรเพราะเดือนที่มีแคมเปญพิเศษ จ่ายส่วนเกินตามเรทของแพ็ก</p></div>
+      <div><h4>Best Price Protection</h4><p>ถ้าค่าส่วนเกินทำให้บิลแพงกว่าแพ็กถัดไป เราเก็บเท่าราคาแพ็กถัดไป</p></div>
+      <div><h4>แจ้งก่อนถึงโควตา</h4><p>แจ้งในหลังบ้านร้านและอีเมลเมื่อใช้ถึง ${RULE.alerts.join('%, ')}% และตั้งเพดานกดรับต่อเดือนได้</p></div>
+      <div><h4>SMS OTP รวมในบริการ</h4><p>การยืนยันเบอร์ครั้งแรกของลูกค้ารวมอยู่ในแพ็ก ภายใต้นโยบายป้องกันการใช้ผิดวัตถุประสงค์</p></div>
+      <div><h4>เห็นค่าใช้จ่ายตลอดเดือน</h4><p>หน้าภาพรวมแสดงบิลโดยประมาณของเดือนนี้ ไม่มีค่าใช้จ่ายแอบแฝง</p></div>
+      <div><h4>ร้านแรกๆ ล็อกราคา</h4><p>ร้านที่สมัครช่วงเปิดตัว ได้ราคาแพ็กเดิม ${RULE.priceLockMonths} เดือน</p></div>
+    </div>
+  </div></section>
+
+  <section class="band white"><div class="wrap" style="max-width:860px">
+    <div class="sec-head"><h2>คำถามเรื่องราคา</h2></div>
+    <div class="faq">
+      <details><summary>ทดลองใช้ฟรี 7 วัน เริ่มนับเมื่อไหร่</summary><p>เริ่มนับเมื่อแคมเปญแรกของร้านเปิดให้ลูกค้าเห็น ไม่ใช่วันที่สมัคร ร้านต้องเปิดแคมเปญแรกภายใน ${RULE.activationDays} วันหลังสมัคร ช่วงทดลองใช้ได้สูงสุด ${RULE.trialCap} สิทธิ์</p></details>
+      <details><summary>ทดลองครบแล้วไม่ซื้อแพ็ก จะเกิดอะไรขึ้น</summary><p>แคมเปญหยุดรับลูกค้าใหม่ ลูกค้าที่กดรับไปแล้วยังใช้สิทธิ์ที่ร้านได้จนหมดเวลาของคูปอง ไม่มีการเก็บเงินอัตโนมัติ</p></details>
+      <details><summary>โควตาที่ใช้ไม่หมด ทบไปเดือนหน้าได้ไหม</summary><p>ยังอยู่ระหว่างกำหนด (Prototype) ในหน้าจริงต้องเขียนเรื่องนี้ให้ชัดก่อนเปิดขาย</p></details>
+      <details><summary>เปลี่ยนแพ็กหรือยกเลิกได้ไหม</summary><p>อัปเกรดมีผลทันที คิดส่วนต่างตามวันที่เหลือ ดาวน์เกรดและยกเลิกมีผลรอบถัดไป ยกเลิกเองได้ในหลังบ้านร้าน</p></details>
+      <details><summary>จ่ายเงินช่องทางไหนได้บ้าง</summary><p>บัตรเครดิตหรือเดบิต PromptPay โอนผ่านธนาคาร และใบแจ้งหนี้สำหรับแพ็ก Professional ขึ้นไป ทุกช่องทางจ่ายให้ SLUXPOP โดยตรง พาร์ตเนอร์ไม่มีสิทธิ์รับเงินแทน</p></details>
+      <details><summary>ขอคืนเงินได้ไหม</summary><p>ส่งคำขอได้ในหลังบ้านร้าน ทีมงานตอบภายใน 3 วันทำการ เงื่อนไขอยู่ในนโยบายการต่ออายุ ยกเลิก และคืนเงิน</p></details>
+    </div>
+  </div></section>`;
+}
+function calcHtml(){
+  return `<div class="card calc">
+    <div class="calc-in">
+      <label for="cn">สิทธิ์ที่คาดว่าจะมีคนกดรับต่อเดือน</label>
+      <div class="calc-row"><input type="range" id="cr" min="0" max="30000" step="50" aria-label="เลื่อนเพื่อเลือกจำนวนสิทธิ์"><input type="number" id="cn" inputmode="numeric" min="0" max="200000" class="num"></div>
+      <div class="presets" aria-label="ตัวเลขตัวอย่าง">${[300,1200,2500,4000,12000,25000].map(n=>`<button type="button" data-n="${n}">${fmt(n)}</button>`).join('')}</div>
+      <p class="hint" style="margin-top:16px">ไม่แน่ใจ? ร้านทั่วไปที่มีลูกค้าวันละ 50 คน และให้สิทธิ์ 1 ใน 3 คน จะมีคนกดรับประมาณ 500 สิทธิ์ต่อเดือน</p>
+    </div>
+    <div class="calc-out" id="cout" aria-live="polite"></div>
+  </div>`;
+}
+function renderCalc(n){
+  const out = $('#cout'); if(!out) return;
+  n = Math.max(0, Math.round(Number(n)||0));
+  if (n >= RULE.enterpriseFrom){
+    out.innerHTML = `<div class="rec-name"><h3>Enterprise</h3><span class="badge">เหมาะที่สุด</span></div><p class="lead" style="margin-top:10px">${fmt(n)} สิทธิ์ต่อเดือน เป็นปริมาณระดับองค์กร ทีมธุรกิจจะเสนอราคาที่ถูกกว่าแพ็กมาตรฐาน</p><div class="row" style="margin-top:20px"><a class="btn" href="#/enterprise">ติดต่อทีมธุรกิจ</a></div>`;
+    return;
+  }
+  const b = bestPlan(n), p = b.plan;
+  const per = n > 0 ? b.total / n : null;
+  const rows = RULE.plans.map((q,i)=>{ const r = billFor(i,n); return `<tr class="${q.id===p.id?'on':''}"><td>${q.name}</td><td>${fmt(q.quota)}</td><td>${baht(r.total)}</td></tr>`; }).join('');
+  out.innerHTML = `
+    <div class="rec-name"><h3>แพ็ก ${p.name}</h3><span class="badge">จ่ายน้อยที่สุด</span></div>
+    <div class="rec-total">${baht(b.total)}<small class="muted" style="font:400 15px var(--font-b)"> /เดือน ก่อน VAT</small></div>
+    <div class="lines">
+      <div><span>ค่าแพ็ก ${fmt(p.quota)} สิทธิ์</span><span>${baht(p.price)}</span></div>
+      ${b.over>0?`<div><span>เกินโควตา ${fmt(b.over)} สิทธิ์ × ${baht2(p.over)} (ตัวอย่าง)</span><span>${baht(b.overCost)}</span></div>`:''}
+      ${b.protectedBy?`<div><span>Best Price Protection: เก็บไม่เกินราคาแพ็ก ${b.protectedBy.name}</span><span>${baht(b.total)}</span></div>`:''}
+      <div><span>ต้นทุนจริงต่อสิทธิ์ที่กดรับ</span><span>${per?baht2(per):'–'}</span></div>
+    </div>
+    ${n>0 && n<p.quota ? `<p class="small muted" style="margin-top:12px">ใช้ไม่ครบโควตา ${fmt(p.quota)} สิทธิ์ ต้นทุนต่อสิทธิ์จึงสูงกว่าค่าเฉลี่ยบนการ์ดแพ็ก</p>`:''}
+    ${n===0 ? `<p class="small muted" style="margin-top:12px">ใส่จำนวนที่คาดไว้ เพื่อดูค่าใช้จ่ายของร้านคุณ</p>`:''}
+    <table class="cmp"><thead><tr><th>แพ็ก</th><th>โควตา</th><th>จ่ายเดือนนี้</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="row" style="margin-top:20px"><a class="btn" href="#/signup?plan=${p.id}">ทดลอง ${p.name} ฟรี 7 วัน</a></div>`;
+}
+function bindCalc(start=1200){
+  const r = $('#cr'), n = $('#cn'); if(!r) return;
+  const set = v => { r.value = Math.min(30000, v); n.value = v; renderCalc(v); };
+  r.addEventListener('input', () => set(Number(r.value)));
+  n.addEventListener('input', () => { const v = Math.max(0, Number(n.value)||0); r.value = Math.min(30000, v); renderCalc(v); });
+  $$('.presets button').forEach(b => b.addEventListener('click', () => set(Number(b.dataset.n))));
+  set(start);
+}
+
+function pageEnterprise(){
+  return `<section class="band dark" style="padding:72px 0"><div class="wrap">
+    <h1 style="max-width:16em">SLUXPOP สำหรับห้าง เชนร้าน และองค์กร</h1>
+    <p class="lead" style="margin-top:16px">เริ่มจากคุยความต้องการ ประเมินร่วมกัน แล้วทดลองกับบางสาขาก่อนใช้งานจริง</p>
+    <div class="ent-grid">
+      <div>${ic('layers')}<h4>White Label</h4><p>หน้าแอปและข้อความในชื่อแบรนด์ของคุณ</p></div>
+      <div>${ic('code')}<h4>API Integration</h4><p>รับส่งข้อมูลคูปองและการใช้กับ POS และ CRM</p></div>
+      <div>${ic('server')}<h4>Dedicated Infrastructure</h4><p>ระบบและฐานข้อมูลแยกเฉพาะองค์กร</p></div>
+      <div>${ic('shield')}<h4>Enterprise SLA</h4><p>เวลาตอบกลับ ช่วงดูแลระบบ และผู้ดูแลเฉพาะ</p></div>
+    </div>
+    <p class="small muted" style="margin-top:16px">บริการเหล่านี้ประเมินตามความต้องการ ไม่ได้เปิดเป็นแพ็กสำเร็จรูป</p>
+  </div></section>
+  <section class="band"><div class="wrap split" style="align-items:start">
+    <div><h2>ขั้นตอนทำงานกับองค์กร</h2>
+      <ol class="steps" style="grid-template-columns:1fr;gap:0;margin-top:28px">
+        <li style="padding:0 0 24px 60px;min-height:64px"><h4>คุยความต้องการ</h4><p>เป้าหมาย จำนวนสาขา และระบบที่ใช้อยู่</p></li>
+        <li style="padding:0 0 24px 60px;min-height:64px"><h4>ประเมินและออกแบบ</h4><p>เสนอรูปแบบ ราคา และระยะเวลา</p></li>
+        <li style="padding:0 0 24px 60px;min-height:64px"><h4>ทดลองกับบางสาขา</h4><p>วัดผลก่อนขยายทุกสาขา</p></li>
+        <li style="padding:0 0 0 60px"><h4>ใช้งานจริงพร้อม SLA</h4><p>มีผู้ดูแลและรายงานประจำเดือน</p></li>
+      </ol></div>
+    <form class="card" id="entForm" novalidate>
+      <h3>ติดต่อทีมธุรกิจ</h3><p class="muted small" style="margin:4px 0 20px">ทีมงานติดต่อกลับภายใน 1 วันทำการ</p>
+      <div class="fg2">${fld('en','ชื่อผู้ติดต่อ','text','name')}${fld('ec','บริษัท','text','organization')}</div>
+      <div class="fg2">${fld('ee','อีเมลบริษัท','email','email')}${fld('ep','เบอร์โทร','tel','tel')}</div>
+      <div class="field"><label for="eb">จำนวนสาขา</label><select id="eb"><option>1–10</option><option>11–50</option><option>51–200</option><option>มากกว่า 200</option></select></div>
+      <fieldset class="field" style="border:0;padding:0;margin:0 0 18px"><legend class="legend" style="margin-bottom:8px">สนใจเรื่องไหน</legend>
+        <div class="opts two">${['White Label','API Integration','Dedicated Infrastructure','Enterprise SLA'].map(t=>`<label class="opt"><input type="checkbox" name="int" value="${t}"><span>${t}</span></label>`).join('')}</div></fieldset>
+      <div class="field"><label for="ed">รายละเอียดเพิ่มเติม <span class="opt-l">(ไม่บังคับ)</span></label><textarea id="ed"></textarea></div>
+      <button class="btn block lg" type="submit">ส่งข้อมูลให้ทีมธุรกิจ</button>
+    </form>
+  </div></section>`;
+}
+function fld(id, label, type='text', ac='', extra=''){
+  return `<div class="field" id="f-${id}"><label for="${id}">${label}</label><input id="${id}" type="${type}" ${ac?`autocomplete="${ac}"`:''} ${extra}><div class="err" id="e-${id}"></div></div>`;
+}
+function setErr(id, msg){ const f=$('#f-'+id), e=$('#e-'+id); if(f) f.classList.toggle('bad', !!msg); if(e) e.innerHTML = msg ? ic('alert')+`<span>${msg}</span>` : ''; return !msg; }
+function bindSimpleForm(id, reqs, done){
+  const f = $('#'+id); if(!f) return;
+  f.addEventListener('submit', e => {
+    e.preventDefault(); let ok = true, first = null;
+    reqs.forEach(([fid, test, msg]) => { const v = $('#'+fid).value.trim(); const good = test(v); setErr(fid, good ? '' : msg); if(!good){ ok=false; first = first || fid; } });
+    if(!ok){ $('#'+first).focus(); return; }
+    done(f);
+  });
+}
+const reqText = v => v.length >= 2, reqEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), reqPhone = v => /^0\d{8,9}$/.test(v.replace(/\D/g,''));
+
+function pagePartners(){
+  return `<section class="hero" style="padding-bottom:56px"><div class="wrap split">
+    <div><h1>เติบโตไปพร้อมร้านค้า กับ SLUXPOP</h1>
+      <p class="lead">พาร์ตเนอร์คือคนในพื้นที่ที่ช่วยร้านเริ่มใช้ SLUXPOP และดูแลให้ได้ผลต่อเนื่อง เราอยากได้คนที่อยากเห็นร้านรอบตัวอยู่ได้ในระยะยาว</p>
+      <div class="cta-row"><a class="btn lg" href="#pform" data-jump>สมัครเป็น SLUXPOP Partner</a></div></div>
+    <div class="card"><h3>สิ่งที่พาร์ตเนอร์ทำ</h3>
+      <ul class="checks" style="margin-top:16px">
+        <li>${ic('check')}<span>หาร้านค้าใหม่ที่เหมาะกับการใช้สิทธิ์ที่หน้าร้าน</span></li>
+        <li>${ic('check')}<span>ช่วยร้านสมัคร ตั้งแคมเปญแรก และสอนพนักงานสแกน</span></li>
+        <li>${ic('check')}<span>ดูแลร้าน ตอบคำถาม และช่วยปรับแคมเปญให้ได้ผล</span></li>
+        <li>${ic('check')}<span>รักษาร้านที่ใช้งานอยู่ ให้ใช้ต่อเพราะได้ผลจริง</span></li>
+        <li>${ic('check')}<span>ช่วยร้านเติบโต เช่น เพิ่มสาขาหรือแคมเปญตามฤดูกาล</span></li>
+      </ul></div>
+  </div></section>
+  <section class="band white"><div class="wrap">
+    <div class="sec-head"><h2>เริ่มเป็นพาร์ตเนอร์</h2></div>
+    <ol class="steps">
+      <li><h4>สมัคร</h4><p>บอกพื้นที่และประสบการณ์ของคุณ</p></li>
+      <li><h4>คุยกับทีมงาน</h4><p>ทีมอธิบายบทบาท ข้อตกลง และค่าตอบแทน</p></li>
+      <li><h4>อบรมการใช้งาน</h4><p>ลองตั้งแคมเปญและสแกนจริง</p></li>
+      <li><h4>รับลิงก์และ QR ของคุณ</h4><p>ร้านที่สมัครผ่านคุณผูกกับคุณอัตโนมัติ</p></li>
+      <li><h4>ดูแลร้านต่อเนื่อง</h4><p>เห็นสถานะร้านที่ดูแลในหน้าพาร์ตเนอร์</p></li>
+    </ol>
+  </div></section>
+  <section class="band"><div class="wrap g2" style="gap:24px">
+    <div class="card"><h3>ค่าตอบแทน</h3><p class="muted" style="margin-top:10px">พาร์ตเนอร์ได้ค่าตอบแทนต่อเนื่องตามร้านที่ดูแลและยังใช้งานอยู่ รายละเอียดอยู่ในข้อตกลงพาร์ตเนอร์ ทีมงานอธิบายให้ตอนคุยกัน</p><p class="muted" style="margin-top:10px">เราไม่รับประกันรายได้ ผลขึ้นกับจำนวนร้านที่คุณช่วยให้ใช้งานได้จริง</p></div>
+    <div class="card"><h3>กติกาที่เราถือร่วมกัน</h3>
+      <ul class="checks" style="margin-top:14px">
+        <li>${ic('check')}<span>ร้านจ่ายเงินให้ SLUXPOP โดยตรงเท่านั้น พาร์ตเนอร์ไม่รับเงินแทน</span></li>
+        <li>${ic('check')}<span>ไม่มีค่าสมัคร ไม่ต้องซื้อสินค้าหรือแพ็กใดๆ</span></li>
+        <li>${ic('check')}<span>ไม่มีการชวนพาร์ตเนอร์ต่อเป็นทอด และไม่มีค่าตอบแทนจากการชวนคน</span></li>
+        <li>${ic('check')}<span>ไม่สัญญาผลลัพธ์เกินจริงกับร้าน</span></li>
+      </ul></div>
+  </div></section>
+  <section class="band white" id="pform"><div class="wrap" style="max-width:720px">
+    <form class="card" id="pForm" novalidate>
+      <h2 style="font-size:26px">สมัครเป็น SLUXPOP Partner</h2><p class="muted" style="margin:6px 0 24px">ทีมงานติดต่อกลับภายใน 3 วันทำการ</p>
+      <div class="fg2">${fld('pn','ชื่อ นามสกุล','text','name')}${fld('pp','เบอร์โทร','tel','tel','inputmode="numeric"')}</div>
+      <div class="fg2">${fld('pe','อีเมล','email','email')}<div class="field"><label for="pv">จังหวัดที่ดูแล</label><select id="pv">${PROV.map(p=>`<option>${p}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="pk">คุณรู้จักเจ้าของร้านในพื้นที่ประมาณกี่ร้าน</label><select id="pk"><option>ยังไม่รู้จัก</option><option>1–10 ร้าน</option><option>11–50 ร้าน</option><option>มากกว่า 50 ร้าน</option></select></div>
+      <div class="field"><label for="px">ประสบการณ์ที่เกี่ยวข้อง <span class="opt-l">(ไม่บังคับ)</span></label><textarea id="px" placeholder="เช่น เคยขาย POS ให้ร้านอาหาร หรือดูแลร้านค้าในห้าง"></textarea></div>
+      <label class="opt" style="margin-bottom:18px"><input type="checkbox" id="pc"><span>ยอมรับ<a href="#/legal/partner">ข้อตกลงพาร์ตเนอร์</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a></span></label>
+      <div class="err" id="e-pc" style="margin:-10px 0 16px"></div>
+      <button class="btn block lg" type="submit">สมัครเป็น SLUXPOP Partner</button>
+    </form>
+  </div></section>`;
+}
+const PROV = ['กรุงเทพมหานคร','นนทบุรี','ปทุมธานี','สมุทรปราการ','ชลบุรี','เชียงใหม่','เชียงราย','ขอนแก่น','นครราชสีมา','อุดรธานี','ภูเก็ต','สงขลา','สุราษฎร์ธานี','จังหวัดอื่น'];
+
+function pageAbout(){
+  return `<section class="phead"><div class="wrap" style="max-width:820px"><h1>เกี่ยวกับ SLUXPOP</h1>
+    <p class="lead">เราสร้าง SLUXPOP เพื่อให้ร้านที่มีหน้าร้านจริง ดึงลูกค้าเข้าร้านได้ด้วยสิทธิพิเศษที่วัดผลได้ และไม่ต้องลดราคาจนอยู่ไม่ได้</p></div></section>
+  <section class="band" style="padding-top:40px"><div class="wrap" style="max-width:820px">
+    <div class="g3" style="grid-template-columns:1fr">
+      <div class="card"><h3>หน้าร้านยังสำคัญ</h3><p class="muted" style="margin-top:8px">การได้ลองสินค้าจริงและบริการจริงเป็นสิ่งที่ออนไลน์แทนไม่ได้ เราออกแบบทุกอย่างให้ลูกค้าเดินมาที่ร้าน</p></div>
+      <div class="card"><h3>โตไปพร้อมร้าน</h3><p class="muted" style="margin-top:8px">ราคาที่ร้านจ่ายไหวในระยะยาว กติกาน้อยและชัด ไม่บังคับให้ลดราคาหรือผูกขาด</p></div>
+      <div class="card"><h3>ยุติธรรมกับทุกฝ่าย</h3><p class="muted" style="margin-top:8px">ลูกค้าได้ส่วนลดจริง ร้านจ่ายเฉพาะคนจริงที่กดรับ และทุกการกระทำในระบบตรวจย้อนหลังได้</p></div>
+    </div>
+    <div class="note" style="margin-top:24px">${ic('info')}<span>ข้อมูลบริษัท ที่อยู่ และเลขทะเบียน ใส่ภายหลัง</span></div>
+  </div></section>`;
+}
+function pageLegal(slug){
+  const T = {terms:'ข้อตกลงร้านค้า', privacy:'นโยบายความเป็นส่วนตัว', billing:'การต่ออายุ ยกเลิก และคืนเงิน', partner:'ข้อตกลงพาร์ตเนอร์'};
+  return `<section class="phead"><div class="wrap legal" style="max-width:820px"><h1>${T[slug]||'ข้อตกลง'}</h1>
+    <div class="note warn" style="margin-top:20px">${ic('alert')}<span>ร่างหัวข้อสำหรับ Prototype เนื้อหาจริงต้องให้ทนายตรวจก่อนเผยแพร่</span></div>
+    <h2>หัวข้อที่ต้องมี</h2><ul>${({
+      terms:['คุณสมบัติร้านและการตรวจร้าน','สิ่งที่ร้านต้องทำเมื่อลูกค้ามาใช้สิทธิ์','การนับสิทธิ์และการคิดเงิน','การระงับบัญชีเมื่อใช้ผิดข้อตกลง'],
+      privacy:['ข้อมูลที่เก็บจากร้านและลูกค้า','วัตถุประสงค์และระยะเวลาเก็บ','สิทธิของเจ้าของข้อมูลตาม PDPA','การไม่ขายหรือส่งต่อข้อมูลลูกค้า'],
+      billing:['รอบบิลและการต่ออายุอัตโนมัติ','อัปเกรด ดาวน์เกรด และยกเลิก','ค่าส่วนเกินและ Best Price Protection','เงื่อนไขและระยะเวลาคืนเงิน','การชำระเงินกับบริษัทโดยตรงเท่านั้น'],
+      partner:['บทบาทและสิ่งที่ห้ามทำ','การผูกร้านกับพาร์ตเนอร์และการเปลี่ยนผู้ดูแล','ค่าตอบแทนและเงื่อนไข','การไม่รับเงินจากร้านแทนบริษัท']
+    }[slug]||[]).map(x=>`<li>${x}</li>`).join('')}</ul>
+  </div></section><div style="height:80px"></div>`;
+}
+
+
+/* ---------- campaign page (what customers see) ---------- */
+const SLIDES = [
+  { k:'1212', to:'#rail1', kicker:'SLUXPOP', big:'12.12', ribbon:'ดีลใหญ่ส่งท้ายปี', sub:'คูปอง · บัตรกิจกรรม · สิทธิพิเศษ · ของจำนวนจำกัด', cta:'ดูแคมเปญทั้งหมด', art:'podium' },
+  { k:'live', kicker:'บัตรกิจกรรม', big:'LIVE', ribbon:'คอนเสิร์ต อีเวนต์ เวิร์กช็อป', sub:'จองและรับบัตรใน LINE โชว์ QR เข้างานได้เลย', cta:'ดูกิจกรรม', art:'ticket', soon:true },
+  { k:'flash', kicker:'Flash Friday', big:'18:00', ribbon:'ลดสูงสุด 50% แค่ 1 ชั่วโมง', sub:'ทุกวันศุกร์ ร้านที่ร่วมรายการเปิดสิทธิ์พร้อมกัน', cta:'ตั้งเตือนใน LINE', art:'clock', soon:true },
+  { k:'near', to:'#/deals/cafe-ari', kicker:'ใกล้ฉัน', big:'1 กม.', ribbon:'ส่วนลดรอบตัวคุณ', sub:'เปิดตำแหน่งแล้วเจอร้านที่มีสิทธิ์ใกล้ที่สุดก่อน', cta:'ดูร้านใกล้ฉัน', art:'radar' },
+];
+function slideArt(a){
+  if (a==='podium') return `<div class="arch"></div><div class="podium"></div>
+    <div class="gift" style="left:14%;bottom:58px"></div><div class="gift orange" style="left:30%;bottom:46px;width:84px;height:72px"></div>
+    <svg class="bag-svg" viewBox="0 0 120 130" style="left:46%;bottom:46px;width:min(200px,42%)" aria-hidden="true"><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4D9D"/><stop offset=".55" stop-color="#E6157A"/><stop offset="1" stop-color="#F0532F"/></linearGradient></defs>
+      <path d="M40 38c0-14 9-24 20-24s20 10 20 24" fill="none" stroke="#FFC2DD" stroke-width="7" stroke-linecap="round"/><path d="M14 38h92l-8 88H22z" fill="url(#bg1)"/><path d="M14 38h92l-2 16H16z" fill="rgba(255,255,255,.18)"/>
+      <text x="60" y="98" text-anchor="middle" font-family="IBM Plex Sans Thai" font-style="italic" font-weight="700" font-size="40" fill="#fff">%</text></svg>
+    <div class="tkt" style="--r:-14deg;left:8%;top:10%">%</div>
+    <div class="tkt" style="--r:-18deg;left:18%;bottom:18px;--d:-1.5s">TICKET ♪</div>
+    <div class="tkt" style="--r:-12deg;right:2%;top:30%;--d:-3s">COUPON %</div>`;
+  if (a==='ticket') return `<div class="beams"></div><div class="big-ticket"><div class="bt-main"><small>บัตรเข้างาน</small><b>LIVE</b><small>ประตู B แถว 12 (ตัวอย่าง)</small></div><div class="bt-side">${qrSvg(5,'')}</div></div>
+    <div class="tkt" style="--r:10deg;right:4%;top:6%">♪ LIVE</div>`;
+  if (a==='clock') return `<div class="clock"><i></i><i></i><b></b></div><svg class="zap" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${I.zap}"/></svg>
+    <div class="tkt" style="--r:-10deg;left:6%;bottom:22%">-50%</div><div class="tkt" style="--r:8deg;right:6%;bottom:10%;--d:-2s">1 ชม.</div>`;
+  if (a==='radar') return `<div class="radar"></div><svg class="pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${I.pin}"/></svg>
+    <div class="chip-f" style="left:4%;top:16%">คาเฟ่ <b>ลด 20%</b> 350 ม.</div><div class="chip-f" style="right:2%;top:44%;--d:-2s">สปา <b>฿399</b> 600 ม.</div><div class="chip-f" style="left:10%;bottom:10%;--d:-3.5s">ราเมน <b>ลด 25%</b> 900 ม.</div>`;
+  return '';
+}
+const CARDS = [
+  { id:'cafe-ari', tag:'คาเฟ่', t:'คาเฟ่ย่านอารีย์', p:'12 ร้านร่วมรายการ', pct:'30%', pre:'ลดสูงสุด', art:'art-cafe', deco:'cafe',
+    shop:'ร้านกาแฟตัวอย่าง สาขาอารีย์', offer:'ลด 30% เครื่องดื่มทุกเมนู', total:300, claimed:212, valid:7, ends:'31 ธ.ค.',
+    conds:['ลด 30% สูงสุด 60 บาทต่อบิล','ใช้ได้ทุกวัน 08:00–20:00','1 คนรับได้ 1 สิทธิ์','ใช้ร่วมกับโปรโมชันอื่นไม่ได้'],
+    branches:[['สาขาอารีย์ ซอย 1','350 ม.'],['สาขาสะพานควาย','1.8 กม.']] },
+  { id:'live-bkk', tag:'บัตรกิจกรรม', t:'LIVE IN BANGKOK', p:'รอบพิเศษสมาชิก LINE', pct:'จองเลย', pre:'', art:'art-live', deco:'ticket', soon:true,
+    shop:'ผู้จัดงานตัวอย่าง', offer:'บัตรเข้างานรอบพิเศษ', total:500, claimed:0, valid:0, ends:'เปิดให้จองเร็วๆ นี้',
+    conds:['1 บัญชี LINE จองได้ 1 ที่นั่ง','โชว์ QR ที่ประตูเข้างาน','เปลี่ยนชื่อผู้ถือบัตรไม่ได้'], branches:[['ฮอลล์ตัวอย่าง กรุงเทพฯ','12 กม.']] },
+  { id:'limited-q', tag:'จำนวนจำกัด', t:'สินค้า Limited', p:'กดรับสิทธิ์ตามคิว', pct:'', pre:'', art:'art-limited', phone:true, soon:true,
+    shop:'ร้านค้าปลีกตัวอย่าง', offer:'สิทธิ์ซื้อสินค้ารุ่นพิเศษ', total:200, claimed:0, valid:0, ends:'เปิดคิวเร็วๆ นี้',
+    conds:['รับคิวตามลำดับการกด','ชำระเงินที่ร้านภายในเวลาที่กำหนด','1 คนต่อ 1 สิทธิ์'], branches:[['สาขาตัวอย่าง','4.2 กม.']] },
+  { id:'cnx-trip', tag:'ดีลท่องเที่ยว', t:'เที่ยวเชียงใหม่', p:'ที่พักและคาเฟ่ในเมือง', pct:'25%', pre:'ลดสูงสุด', art:'art-trip', deco:'mountain', light:true,
+    shop:'ที่พักตัวอย่าง นิมมาน', offer:'ลด 25% ค่าห้องพัก', total:120, claimed:64, paused:true, valid:30, ends:'28 ก.พ.',
+    conds:['จองตรงกับที่พักเท่านั้น','ใช้ได้วันอาทิตย์–พฤหัสบดี','แจ้งรหัสก่อนเช็กอิน'], branches:[['นิมมานซอย 9','ห่างจากคุณ 690 กม.']] },
+  { id:'spa-60', tag:'Beauty', t:'สปาทดลอง 60 นาที', p:'ลูกค้าใหม่เท่านั้น', pct:'฿399', pre:'เหลือเพียง', art:'art-spa', deco:'beauty',
+    shop:'สปาตัวอย่าง ทองหล่อ', offer:'นวดอโรมา 60 นาที เหลือ ฿399 (ปกติ ฿1,200)', total:50, claimed:48, valid:14, ends:'15 ม.ค.',
+    conds:['สำหรับลูกค้าใหม่เท่านั้น','โทรจองคิวล่วงหน้า 1 วัน','1 คนรับได้ 1 สิทธิ์'], branches:[['ทองหล่อ ซอย 13','2.4 กม.']] },
+  { id:'mall-20', tag:'ห้าง', t:'สิทธิ์ร่วม 20 ร้าน', p:'ในห้างตัวอย่าง', pct:'฿500', pre:'รวมส่วนลดถึง', art:'art-mall', deco:'mall',
+    shop:'ห้างตัวอย่าง', offer:'สมุดสิทธิ์ 20 ร้าน รวมส่วนลดถึง ฿500', total:1000, claimed:1000, valid:30, ends:'31 ธ.ค.',
+    conds:['ใช้ได้ร้านละ 1 ครั้ง','แสดง QR ที่ร้านที่ร่วมรายการ'], branches:[['ห้างตัวอย่าง ชั้น 1–4','5.1 กม.']] },
+];
+const cardById = id => CARDS.find(c => c.id === id);
+function campCard(c){
+  return `<a class="cc${c.light?' light':''}" href="#/deals/${c.id}" aria-label="${esc(c.t)}: ${esc(c.offer)}">
+    <span class="cc-art ${c.art}"></span>
+    ${c.deco?`<svg class="deco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d="${I[c.deco]}"/></svg>`:''}
+    ${c.phone?`<span class="mini-phone">SLUXPOP<br>คิวของคุณ<b>#1,268</b><i></i></span>`:''}
+    <span class="tag${c.light?' light':''}">${c.tag}</span>
+    ${c.soon?`<span class="soon-tag">เร็วๆ นี้</span>`:''}
+    <h3>${c.t}</h3><p>${c.p}</p>
+    ${c.pct?`<span class="pct">${c.pre?`<small>${c.pre}</small>`:''}${c.pct}</span>`:''}
+    <span class="go">${ic('arrowR')}</span>
+  </a>`;
+}
+function railHtml(id, title, more){
+  return `<div class="rail-head"><h2>${ic('fire')}${title}</h2><div class="row">${more?`<a href="${more}">ดูทั้งหมด${ic('chevR')}</a>`:''}
+    <button class="rail-arrow" type="button" data-rail="${id}" data-dir="-1" aria-label="เลื่อนกลับ">${ic('chevL')}</button><button class="rail-arrow" type="button" data-rail="${id}" data-dir="1" aria-label="เลื่อนต่อ">${ic('chevR')}</button></div></div>
+    <div class="rail-wrap"><div class="rail" id="${id}">${CARDS.filter(c=>!c.paused).map(campCard).join('')}</div></div>`;
+}
+function pageDeals(){
+  const cats = [['pct','Deals & Coupons','คูปองและดีลพิเศษ'],['ticket','Tickets & Events','บัตรคอนเสิร์ต / กิจกรรม',1],['crown','Privileges & Rewards','สิทธิพิเศษและของรางวัล'],['retail','Exclusive Sale','สินค้าจำนวนจำกัด'],['users','Digital Queue','รับสิทธิ์ตามคิว',1]];
+  return `<section class="deals-top"><div class="wrap">
+    <div class="top-row"><p class="demo-tag">ตัวอย่างหน้าที่ลูกค้าเห็นใน LINE Mini App ข้อมูลแคมเปญเป็นของจำลอง</p>${myLink()}</div>
+    <div class="car" id="car" role="region" aria-roledescription="carousel" aria-label="แคมเปญเด่น">
+      <div class="car-track" id="carTrack">${SLIDES.map((sl,i)=>`<div class="slide" role="group" aria-roledescription="slide" aria-label="${i+1} จาก ${SLIDES.length}" ${i?'aria-hidden="true"':''}>
+        <div class="s-copy"><div class="s-kicker">${sl.kicker}${sl.soon?' <span class="badge warn soon">เร็วๆ นี้</span>':''}</div><div class="s-big">${sl.big}</div>
+          <div class="s-ribbon"><span>${sl.ribbon}</span></div><p class="s-sub">${sl.sub}</p>
+          <button class="btn lg" type="button" ${sl.to?`data-to="${sl.to}"`:'data-deal'} ${i?'tabindex="-1"':''}>${sl.cta}${ic('chevR')}</button></div>
+        <div class="s-art" aria-hidden="true">${slideArt(sl.art)}</div></div>`).join('')}</div>
+      <button class="car-arrow prev" type="button" aria-label="แคมเปญก่อนหน้า">${ic('chevL')}</button><button class="car-arrow next" type="button" aria-label="แคมเปญถัดไป">${ic('chevR')}</button>
+      <div class="car-dots">${SLIDES.map((_,i)=>`<button type="button" aria-label="ไปแคมเปญที่ ${i+1}" ${i?'':'aria-current="true"'}></button>`).join('')}</div>
+    </div>
+    <nav class="cats" aria-label="ประเภทสิทธิ์">${cats.map(([i,en,th,soon])=>`<a href="#/deals" data-deal><span>${ic(i)}</span><b>${en}</b><small>${th}</small>${soon?'<span class="badge warn soon">เร็วๆ นี้</span>':''}</a>`).join('')}</nav>
+    ${railHtml('rail1','แคมเปญแนะนำ')}
+    <p class="hint" style="margin-top:12px">Prototype: คูปองของร้านที่วงเงินเต็มจะไม่ขึ้นในหน้านี้ <a href="#/deals/cnx-trip">ดูหน้าที่ลูกค้าเห็นเมื่อสแกน QR หน้าร้าน</a></p>
+    <div class="merchant-cta"><div><h3>อยากให้แคมเปญของร้านคุณอยู่ตรงนี้?</h3><p>สร้างคูปองแรกได้วันนี้ ทดลองใช้ฟรี ${RULE.trialDays} วัน</p></div><div class="row"><a class="btn ghost" href="#/pricing">ดูแพ็กเกจ</a><a class="btn" href="#/signup">เริ่มทดลองใช้ฟรี</a></div></div>
+    <div style="height:72px"></div>
+  </div></section>`;
+}
+let carTimer;
+function bindDeals(){
+  $$('[data-deal]').forEach(b=>b.addEventListener('click',e=>{ e.preventDefault(); toast('เปิดให้ใช้เร็วๆ นี้'); }));
+  $$('[data-to]').forEach(b=>b.addEventListener('click',()=>{ const t=b.dataset.to; if (t.startsWith('#/')) location.hash=t; else $(t)?.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'}); }));
+  bindRails();
+  const car = $('#car'); if(!car) return;
+  const track = $('#carTrack'), slides = $$('.slide', track), dots = $$('.car-dots button', car); let i = 0;
+  const go = n => { i = (n + slides.length) % slides.length; track.style.transform = `translateX(-${i*100}%)`;
+    slides.forEach((s,k)=>{ s.setAttribute('aria-hidden', k!==i); $$('button',s).forEach(b=>b.tabIndex = k===i?0:-1); });
+    dots.forEach((d,k)=>d.setAttribute('aria-current', k===i)); };
+  dots.forEach((d,k)=>d.addEventListener('click',()=>{ go(k); stop(); }));
+  $('.car-arrow.prev',car).onclick = () => { go(i-1); stop(); };
+  $('.car-arrow.next',car).onclick = () => { go(i+1); stop(); };
+  let x0 = null; car.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  car.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40){ go(i + (dx < 0 ? 1 : -1)); stop(); } });
+  const start = () => { if (reduce) return; clearInterval(carTimer); carTimer = setInterval(() => { if(!car.isConnected) return clearInterval(carTimer); go(i+1); }, 6000); };
+  const stop = () => clearInterval(carTimer);
+  car.addEventListener('mouseenter', stop); car.addEventListener('mouseleave', start); car.addEventListener('focusin', stop);
+  start();
+}
+function bindRails(){
+  $$('[data-rail]').forEach(b=>b.addEventListener('click',()=>{ const r = $('#'+b.dataset.rail); const card = r.firstElementChild; r.scrollBy({left:(card.offsetWidth+16)*Number(b.dataset.dir), behavior:reduce?'auto':'smooth'}); }));
+}
+
+
+/* ---------- coupon detail (what a customer sees after tapping a card) ---------- */
+const CANCEL_MIN = 5;
+function claimOf(id){ S.mine = S.mine || {}; return S.mine[id]; }
+function leftOf(c){ return Math.max(0, c.total - c.claimed - (claimOf(c.id) && !claimOf(c.id).cancelled ? 1 : 0)); }
+function claimState(c){
+  const k = claimOf(c.id);
+  if (c.soon) return 'soon';
+  if (c.paused && !(k && !k.cancelled)) return 'paused';
+  if (k && !k.cancelled){
+    if (k.used) return 'used';
+    if (Date.now() > k.exp) return 'expired';
+    return 'claimed';
+  }
+  return leftOf(c) <= 0 ? 'out' : 'open';
+}
+function claimPanel(c){
+  const st = claimState(c), k = claimOf(c.id), left = leftOf(c), pct = Math.round((c.total-left)/c.total*100);
+  const stock = `<div class="left-row"><span>กดรับแล้ว ${(c.total-left).toLocaleString()} จาก ${c.total.toLocaleString()} สิทธิ์</span><b class="${left>0&&left<=5?'low':''}">${st==='soon'?'ยังไม่เปิด':left>0?`เหลือ ${left.toLocaleString()}`:'หมดแล้ว'}</b></div>
+    <div class="meter${pct>=90?' warn':''}" role="img" aria-label="กดรับไปแล้ว ${pct}%"><i style="width:${st==='soon'?0:pct}%"></i></div>`;
+  if (st==='paused') return `<div class="cc-top"><span class="status-pill warn">${ic('clock')}สิทธิ์เต็มชั่วคราว</span><h2 style="font-size:22px;margin:12px 0 4px">${esc(c.offer)}</h2><p class="small muted">ร้านจะเปิดรับเพิ่มเร็วๆ นี้</p></div>
+    <div class="stub"></div><div class="cc-bot"><button class="btn lg" type="button" id="notify">${ic('bell')}${S.nt?.[c.id]?'จะแจ้งเตือนใน LINE แล้ว':'แจ้งเตือนเมื่อเปิดอีกครั้ง'}</button>
+    <p class="fine">เราส่งข้อความใน LINE ครั้งเดียวตอนร้านเปิดรับอีกครั้ง</p><a class="btn ghost" href="#/deals" style="margin-top:10px">ดูคูปองอื่น</a></div>`;
+  if (st==='soon') return `<div class="cc-top"><span class="status-pill warn">${ic('clock')}เร็วๆ นี้</span><h2 style="font-size:22px;margin:12px 0 4px">${esc(c.offer)}</h2><p class="small muted">${esc(c.ends)}</p></div>
+    <div class="stub"></div><div class="cc-bot">${stock}<button class="btn lg" type="button" id="notify" style="margin-top:14px">${ic('bell')}${S.nt?.[c.id]?'จะแจ้งเตือนใน LINE แล้ว':'แจ้งเตือนฉันเมื่อเปิด'}</button>
+    <p class="fine">เราส่งข้อความใน LINE ครั้งเดียวตอนเปิดให้กดรับ</p></div>`;
+  if (st==='open' || st==='out') return `<div class="cc-top"><span class="status-pill ${st==='out'?'bad':'ok'}">${st==='out'?ic('x')+'สิทธิ์หมดแล้ว':ic('check')+'กดรับได้'}</span>
+      <h2 style="font-size:22px;margin:12px 0 4px">${esc(c.offer)}</h2><p class="small muted">ใช้ได้ ${c.valid} วันหลังกดรับ · แคมเปญถึง ${esc(c.ends)}</p></div>
+    <div class="stub"></div><div class="cc-bot">${stock}
+      ${st==='out' ? `<a class="btn ghost lg" href="#/deals" style="margin-top:14px">ดูคูปองอื่น</a><p class="fine">สิทธิ์ถูกกดรับครบแล้ว ร้านอาจเปิดรอบใหม่ภายหลัง</p>`
+        : `<button class="btn lg" type="button" id="claim" style="margin-top:14px">${ic('ticket')}กดรับสิทธิ์</button>
+           <p class="fine">${S.cv?'ยืนยันเบอร์แล้ว กดครั้งเดียวรับได้เลย':'ครั้งแรกยืนยันเบอร์โทรด้วย OTP ครั้งเดียว'} · 1 คนรับได้ 1 สิทธิ์</p>`}</div>`;
+  const used = st==='used', exp = st==='expired';
+  const canCancel = st==='claimed' && Date.now() - k.at < CANCEL_MIN*60000;
+  return `<div class="cc-top" style="text-align:center"><span class="status-pill ${used?'mute':exp?'bad':'ok'}">${used?ic('check')+'ใช้สิทธิ์แล้ว':exp?ic('clock')+'หมดอายุแล้ว':ic('check')+'รับสิทธิ์แล้ว'}</span>
+      <h2 style="font-size:20px;margin:12px 0 0">${esc(c.offer)}</h2></div>
+    <div class="stub"></div><div class="cc-bot">
+      <div class="qr-wrap${used||exp?' used':''}">${qrSvg(k.seed,'qr')}<div class="code-txt" aria-label="รหัส ${k.code.split('').join(' ')}">${k.code}</div>
+        <p class="small muted" style="margin:0">${used?`ใช้เมื่อ ${thDate(k.used)} ${new Date(k.used).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}`:exp?'สิทธิ์นี้หมดอายุแล้ว':`ให้พนักงานสแกน QR ที่เคาน์เตอร์ · ใช้ได้ถึง ${thDate(k.exp)}`}</p></div>
+      ${canCancel?`<p class="timer" id="ctimer" style="margin-top:12px"></p><button class="btn ghost" type="button" id="cancel" style="margin-top:8px">ยกเลิกสิทธิ์</button>`:''}
+      ${st==='claimed'?`<div class="sim"><small>จำลองฝั่งร้าน (Prototype)</small><button class="btn ghost sm" type="button" id="simUse">พนักงานสแกนแล้ว</button><button class="btn ghost sm" type="button" id="simExp">ข้ามไปวันหมดอายุ</button></div>`:''}
+      ${used||exp?`<a class="btn ghost" href="#/deals" style="margin-top:14px">ดูคูปองอื่น</a>`:`<a class="btn ghost" href="#/me" style="margin-top:10px">ไปที่คูปองของฉัน</a>`}
+    </div>`;
+}
+function pageDeal(id){
+  const c = cardById(id);
+  if (!c) return `<section class="cd"><div class="wrap"><div class="result"><h1>ไม่พบคูปองนี้</h1><p class="muted">คูปองอาจหมดอายุหรือร้านปิดแคมเปญแล้ว</p><a class="btn" href="#/deals" style="margin-top:16px">ดูคูปองทั้งหมด</a></div></div></section>`;
+  const st = claimState(c);
+  const others = CARDS.filter(x => x.id !== c.id && !x.paused).slice(0, 4);
+  return `<section class="cd"><div class="wrap">
+    <nav class="crumb" aria-label="ตำแหน่งหน้า"><span class="l"><a href="#/deals">${ic('chevL')}แคมเปญ</a><span aria-hidden="true">/</span><span>${esc(c.tag)}</span></span><span id="myl">${myLink()}</span></nav>
+    <div class="cd-grid">
+      <div>
+        <div class="cd-art${c.light?' light':''}"><span class="cc-art ${c.art}"></span>
+          ${c.deco?`<svg class="deco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d="${I[c.deco]}"/></svg>`:''}
+          <span class="tag${c.light?' light':''}">${esc(c.tag)}</span>
+          ${c.pct?`<span class="off">${c.pre?`<small>${c.pre}</small>`:''}${c.pct}</span>`:''}</div>
+        <div class="shop-row"><span class="shop-av">${ic(c.deco||'retail')}</span><div><b>${esc(c.shop)}</b><span>ร้านค้าที่ทีมงานตรวจแล้ว</span></div></div>
+        <h1>${esc(c.offer)}</h1>
+        <div class="facts">
+          <div><small>ใช้ได้</small><b>${c.valid?c.valid+' วันหลังรับ':'—'}</b></div>
+          <div><small>แคมเปญถึง</small><b>${esc(c.ends)}</b></div>
+          <div><small>ใกล้สุด</small><b>${esc(c.branches[0][1])}</b></div>
+        </div>
+        <div class="claim-card only-m" id="cardM">${claimPanel(c)}</div>
+        <div class="cd-sec"><h2>เงื่อนไข</h2><ul>${c.conds.map(t=>`<li>${ic('check')}<span>${esc(t)}</span></li>`).join('')}
+          <li>${ic('info')}<span>ร้านอาจปิดรับสิทธิ์ก่อนกำหนดเมื่อสิทธิ์หมด</span></li></ul></div>
+        <div class="cd-sec"><h2>ใช้ได้ที่</h2>${c.branches.map(([n,d])=>`<div class="branch"><div><b>${esc(n)}</b><br><span>${esc(d)}</span></div><a href="#/deals/${c.id}" data-map>${ic('pin')}ดูแผนที่</a></div>`).join('')}</div>
+        <div class="cd-sec"><h2>วิธีใช้</h2><ol class="steps" style="margin:0">
+          <li><b>กดรับสิทธิ์</b><p class="muted">ครั้งแรกยืนยันเบอร์โทรครั้งเดียว</p></li>
+          <li><b>ไปที่ร้าน</b><p class="muted">เปิดคูปองนี้ใน LINE ก่อนชำระเงิน</p></li>
+          <li><b>ให้พนักงานสแกน QR</b><p class="muted">ส่วนลดถูกใช้ทันที ใช้ซ้ำไม่ได้</p></li></ol></div>
+      </div>
+      <aside class="claim-card only-d" id="cardD" aria-label="กดรับสิทธิ์">${claimPanel(c)}</aside>
+    </div>
+    <div class="rail-head"><h2>${ic('fire')}คูปองอื่นที่น่าสนใจ</h2><a href="#/deals">ดูทั้งหมด${ic('chevR')}</a></div>
+    <div class="rail">${others.map(campCard).join('')}</div>
+  </div></section>
+  <div class="claimbar${st==='open'?' show':''}" id="claimbar"><div class="grow"><b>${esc(c.offer)}</b><small>เหลือ ${leftOf(c).toLocaleString()} สิทธิ์</small></div><button class="btn" type="button" data-claim>กดรับสิทธิ์</button></div>`;
+}
+let cdTimer;
+function bindDeal(id){
+  const c = cardById(id); if (!c) return;
+  document.body.classList.toggle('has-claimbar', claimState(c)==='open');
+  const rerender = () => { const h = claimPanel(c); $$('.claim-card').forEach(x => x.innerHTML = h); wire(); const bar=$('#claimbar'); const o = claimState(c)==='open'; bar.classList.toggle('show', o); document.body.classList.toggle('has-claimbar', o); };
+  const doClaim = () => {
+    if (!S.cv) return verifyPhone(() => doClaim());
+    const seed = 3 + Math.floor(Math.random()*90);
+    S.mine[c.id] = { at: Date.now(), exp: Date.now() + c.valid*864e5, code: String(Math.floor(100000+Math.random()*900000)), seed };
+    save(); rerender(); $('#myl').innerHTML = myLink(); toast('รับสิทธิ์แล้ว เก็บไว้ใน "คูปองของฉัน"');
+    (window.innerWidth<=860 ? $('#cardM') : $('#cardD'))?.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});
+  };
+  function wire(){
+    $$('#claim,[data-claim]').forEach(b => b.onclick = doClaim);
+    $$('#notify').forEach(b => b.onclick = () => { S.nt = S.nt || {}; S.nt[c.id] = !S.nt[c.id]; save(); rerender(); toast(S.nt[c.id]?'จะแจ้งเตือนใน LINE เมื่อเปิด':'ยกเลิกการแจ้งเตือนแล้ว'); });
+    $$('#cancel').forEach(b => b.onclick = () => { S.mine[c.id].cancelled = true; save(); rerender(); $('#myl').innerHTML = myLink(); toast('ยกเลิกสิทธิ์แล้ว สิทธิ์กลับไปให้คนอื่น'); });
+    $$('#simUse').forEach(b => b.onclick = () => { S.mine[c.id].used = Date.now(); save(); rerender(); toast('ร้านสแกนแล้ว ใช้สิทธิ์สำเร็จ'); });
+    $$('#simExp').forEach(b => b.onclick = () => { S.mine[c.id].exp = Date.now() - 1; save(); rerender(); });
+    clearInterval(cdTimer);
+    const k = claimOf(c.id);
+    if (k && !k.cancelled && !k.used && $('#ctimer')){
+      const tick = () => { if (!$('#ctimer')) return clearInterval(cdTimer); const ms = CANCEL_MIN*60000 - (Date.now()-k.at);
+        if (ms <= 0){ clearInterval(cdTimer); return rerender(); }
+        $$('#ctimer').forEach(t => t.textContent = `กดรับผิด? ยกเลิกได้ภายใน ${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')} นาที`); };
+      tick(); cdTimer = setInterval(tick, 1000);
+    }
+  }
+  wire();
+  $$('[data-map]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toast('ระบบจริง: เปิดแผนที่ของสาขา'); }));
+  bindRails();
+}
+function verifyPhone(done){
+  const d = $('#dlg');
+  d.innerHTML = `<form class="dlg" id="vf" novalidate><h2>ยืนยันเบอร์โทรครั้งแรก</h2>
+    <p class="muted small" style="margin:6px 0 18px">ทำครั้งเดียว ครั้งต่อไปกดรับคูปองได้ทันที เราใช้เบอร์เพื่อกันการรับสิทธิ์ซ้ำ ไม่ส่งให้ร้าน</p>
+    <div id="vstep">${fld('vp','เบอร์โทรศัพท์','tel','tel','inputmode="numeric" placeholder="08x-xxx-xxxx"')}</div>
+    <div class="actions"><button class="btn ghost" type="button" id="vx">ยกเลิก</button><button class="btn grow" type="submit" id="vgo">ส่งรหัส OTP</button></div></form>`;
+  d.showModal(); let sent = false;
+  $('#vx').onclick = () => d.close();
+  $('#vf').addEventListener('submit', e => { e.preventDefault();
+    if (!sent){ const ph = $('#vp').value.replace(/\D/g,''); if (!setErr('vp', /^0[689]\d{8}$/.test(ph)?'':'ใส่เบอร์มือถือ 10 หลัก')) return;
+      sent = true; $('#vstep').innerHTML = fld('vo','รหัส OTP 6 หลัก (ส่งไปที่ '+ph.slice(0,3)+'-xxx-'+ph.slice(6)+')','text','one-time-code','inputmode="numeric" maxlength="6"') + `<p class="small muted">Prototype: ใส่เลข 6 หลักอะไรก็ได้ ยกเว้น 000000</p>`;
+      $('#vgo').textContent = 'ยืนยัน'; $('#vo').focus(); return; }
+    const o = $('#vo').value.trim(); if (!setErr('vo', /^\d{6}$/.test(o) ? (o==='000000'?'รหัสไม่ถูกต้อง ลองอีกครั้ง':'') : 'ใส่รหัส 6 หลัก')) return;
+    S.cv = true; save(); d.close(); toast('ยืนยันเบอร์แล้ว'); done(); });
+}
+
+
+/* ---------- my coupons ---------- */
+function myItems(){
+  S.mine = S.mine || {};
+  return Object.entries(S.mine).filter(([id,k]) => !k.cancelled && cardById(id)).map(([id,k]) => {
+    const c = cardById(id); const st = k.used ? 'used' : Date.now() > k.exp ? 'expired' : 'ready';
+    return { c, k, st };
+  });
+}
+const readyCount = () => myItems().filter(x => x.st==='ready').length;
+function myLink(){ const n = readyCount(); return `<a class="my-link" href="#/me">${ic('ticket')}คูปองของฉัน${n?`<span class="n" aria-label="${n} ใบพร้อมใช้">${n}</span>`:''}</a>`; }
+function daysLeft(ms){ const d = Math.ceil((ms - Date.now())/864e5); return d; }
+function myCard(x){
+  const {c,k,st} = x, past = st!=='ready', d = daysLeft(k.exp);
+  const meta = st==='ready' ? `<span class="${d<=2?'soon-exp':''}">${ic('clock')} ${d<=0?'หมดอายุวันนี้':d<=2?`หมดอายุใน ${d} วัน`:`ใช้ได้ถึง ${thDate(k.exp)}`}</span><span>${ic('pin')} ${esc(c.branches[0][1])}</span>`
+    : st==='used' ? `<span>${ic('check')} ใช้เมื่อ ${thDate(k.used)}</span>` : `<span>${ic('clock')} หมดอายุ ${thDate(k.exp)}</span>`;
+  return `<article class="mc${past?' past':''}">
+    <div class="mc-art${c.light?' light':''}"><span class="cc-art ${c.art}"></span><b>${esc(c.pct||'สิทธิ์')}</b></div>
+    <div class="mc-body"><b>${esc(c.offer)}</b><div class="shop">${esc(c.shop)}</div><div class="mc-meta">${meta}</div></div>
+    <div class="mc-act">${st==='ready' ? `<button class="btn sm" type="button" data-qr="${c.id}">${ic('qr')}ใช้สิทธิ์</button>` : `<a class="mc-link" href="#/deals/${c.id}">ดูรายละเอียด${ic('chevR')}</a>`}</div>
+  </article>`;
+}
+let meTab = 'ready';
+function pageMe(){
+  const items = myItems(), by = t => items.filter(x => x.st===t);
+  const ready = by('ready').sort((a,b) => a.k.exp - b.k.exp), used = by('used').sort((a,b) => b.k.used - a.k.used), exp = by('expired').sort((a,b) => b.k.exp - a.k.exp);
+  const tabs = [['ready','พร้อมใช้',ready],['used','ใช้แล้ว',used],['expired','หมดอายุ',exp]];
+  if (!tabs.find(t=>t[0]===meTab)) meTab = 'ready';
+  const list = tabs.find(t => t[0]===meTab)[2];
+  const empty = {
+    ready: [`ยังไม่มีคูปองที่พร้อมใช้`, `กดรับสิทธิ์จากหน้าแคมเปญ แล้วคูปองจะมาอยู่ที่นี่`, `<a class="btn" href="#/deals">ดูแคมเปญ</a>`],
+    used: [`ยังไม่ได้ใช้คูปองใบไหน`, `คูปองที่พนักงานสแกนแล้วจะย้ายมาอยู่ที่นี่`, ''],
+    expired: [`ไม่มีคูปองหมดอายุ`, `คูปองที่เลยวันใช้ได้จะย้ายมาอยู่ที่นี่`, ''],
+  }[meTab];
+  const alerts = Object.entries(S.nt||{}).filter(([id,on]) => on && cardById(id)).map(([id]) => cardById(id));
+  return `<section class="me"><div class="wrap me-wrap">
+    <nav class="crumb" aria-label="ตำแหน่งหน้า"><span class="l"><a href="#/deals">${ic('chevL')}แคมเปญ</a></span></nav>
+    <h1>คูปองของฉัน</h1><p class="me-sub">เปิดคูปองแล้วให้พนักงานสแกน QR ที่เคาน์เตอร์</p>
+    <div class="seg" role="tablist" aria-label="สถานะคูปอง">${tabs.map(([k,t,l])=>`<button type="button" role="tab" id="tab-${k}" aria-controls="me-list" aria-selected="${k===meTab}" data-tab="${k}">${t}<span class="n">${l.length}</span></button>`).join('')}</div>
+    <div id="me-list" role="tabpanel" aria-labelledby="tab-${meTab}">
+      ${list.length ? list.map(myCard).join('') : `<div class="empty">${ic('ticket')}<h2 style="font-size:20px">${empty[0]}</h2><p>${empty[1]}</p>${empty[2]}</div>`}
+    </div>
+    ${alerts.length ? `<div class="cd-sec"><h2>รอแจ้งเตือนใน LINE</h2>${alerts.map(c=>`<div class="branch"><div><b>${esc(c.offer)}</b><br><span>${esc(c.ends)}</span></div><a href="#/deals/${c.id}">ดู${ic('chevR')}</a></div>`).join('')}</div>` : ''}
+    <div class="note me-note">${ic('info')}<span>1 คนรับได้ 1 สิทธิ์ต่อคูปอง คูปองที่ยกเลิกภายใน 5 นาทีหลังกดรับจะไม่แสดงที่นี่</span></div>
+  </div></section>`;
+}
+function bindMe(){
+  $$('[data-tab]').forEach(b => b.onclick = () => { meTab = b.dataset.tab; render(); $(`#tab-${meTab}`)?.focus(); });
+  $('.seg')?.addEventListener('keydown', e => { if (!['ArrowLeft','ArrowRight'].includes(e.key)) return; const ks=['ready','used','expired']; let i = ks.indexOf(meTab) + (e.key==='ArrowRight'?1:-1); meTab = ks[(i+3)%3]; render(); $(`#tab-${meTab}`)?.focus(); });
+  $$('[data-qr]').forEach(b => b.onclick = () => openQr(b.dataset.qr));
+}
+function openQr(id){
+  const c = cardById(id), k = claimOf(id), d = $('#dlg');
+  d.innerHTML = `<div class="qr-sheet"><span class="status-pill ok">${ic('check')}พร้อมใช้</span>
+    <h2 style="font-size:20px;margin-top:12px">${esc(c.offer)}</h2><p class="small muted" style="margin:4px 0 0">${esc(c.shop)}</p>
+    ${qrSvg(k.seed,'qr')}<div class="code-txt">${k.code}</div>
+    <p class="bright">ให้พนักงานสแกน QR หรือพิมพ์รหัส · ใช้ได้ถึง ${thDate(k.exp)}</p>
+    <div class="actions" style="margin-top:18px"><button class="btn ghost" type="button" id="qx">ปิด</button><button class="btn ghost grow" type="button" id="qs">จำลอง: พนักงานสแกนแล้ว</button></div></div>`;
+  d.showModal();
+  $('#qx').onclick = () => d.close();
+  $('#qs').onclick = () => { k.used = Date.now(); save(); d.close(); render(); toast('ใช้สิทธิ์สำเร็จ ย้ายไปแท็บ "ใช้แล้ว"'); };
+}
+
+/* ---------- signup (5 steps) ---------- */
+const SU_STEPS = ['บัญชี','ข้อมูลร้าน','ประเมินการใช้งาน','พาร์ตเนอร์','เริ่มทดลองใช้'];
+const TYPES = ['ร้านอาหารและเครื่องดื่ม','คาเฟ่','ร้านค้าปลีก','Beauty & Wellness','โรงแรมและบริการ','Franchise','Shopping Mall','อื่นๆ'];
+function stepper(steps, cur){
+  return `<p class="step-of">ขั้น ${cur} จาก ${steps.length}: ${steps[cur-1]}</p><ol class="stepper" aria-label="ขั้นตอน">${steps.map((t,i)=>`<li class="${i+1<cur?'done':i+1===cur?'cur':''}" ${i+1===cur?'aria-current="step"':''}><i></i><span>${t}</span></li>`).join('')}</ol>`;
+}
+function suAside(){
+  const d = S.su.d, ref = S.refCode && PARTNERS[S.refCode];
+  return `<aside class="card"><h3>สิ่งที่ได้ระหว่างทดลอง</h3>
+    <ul class="checks" style="margin-top:14px;font-size:15px">
+      <li>${ic('check')}<span>${RULE.trialDays} วันเต็ม เริ่มนับเมื่อแคมเปญแรกเปิด</span></li>
+      <li>${ic('check')}<span>ลูกค้ากดรับได้สูงสุด ${RULE.trialCap} สิทธิ์</span></li>
+      <li>${ic('check')}<span>ทุกฟีเจอร์ที่พร้อมใช้ ไม่ต้องใช้บัตรเครดิต</span></li>
+    </ul>
+    ${d.plan?`<p class="small muted" style="margin-top:16px">แพ็กที่เลือกไว้: <b style="color:var(--text)">${planById(d.plan).name}</b> เปลี่ยนได้ทุกเมื่อ</p>`:''}
+    ${ref?`<p class="chip" style="margin-top:16px">${ic('users')}สมัครผ่าน ${esc(ref)}</p>`:''}
+    <p class="small muted" style="margin-top:16px">ติดขัดตรงไหน โทร 02-000-0000 (ตัวอย่าง) หรือแชตกับทีมงานใน LINE</p></aside>`;
+}
+function pageSignup(){
+  const st = S.su.step, d = S.su.d;
+  let body = '';
+  if (st === 1){
+    body = `<h1>สร้างบัญชีร้าน</h1><p class="muted intro">ใช้เวลาประมาณ 3 นาที ระบบบันทึกให้ทุกขั้น ปิดแล้วกลับมาทำต่อได้</p>
+    ${fld('n','ชื่อผู้สมัคร','text','name',`value="${esc(d.name)}"`)}
+    <div class="fg2">${fld('ph','เบอร์มือถือ','tel','tel',`inputmode="numeric" value="${esc(d.phone)}" ${S.su.otpSent?'readonly':''}`)}${fld('em','อีเมล','email','email',`value="${esc(d.email)}"`)}</div>
+    ${S.su.otpSent ? `<div class="field" id="f-otp"><label for="otp">รหัส 6 หลักที่ส่งไปที่ ${esc(d.phone)}</label><input id="otp" class="otp num" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><div class="err" id="e-otp"></div>
+      <div class="row small" style="margin-top:4px"><span class="muted" id="resend">ส่งรหัสใหม่ได้ใน 60 วินาที</span><button type="button" class="linkish" id="chgPhone">เปลี่ยนเบอร์</button></div></div>` : ''}
+    <p class="hint">เข้าสู่ระบบด้วยเบอร์มือถือ อีเมลใช้รับบิล ใบเสร็จ และการแจ้งเตือน</p><p class="hint">Prototype: เบอร์ 0811111111 จำลองเบอร์ที่มีบัญชีแล้ว รหัส OTP ใส่เลขใดก็ได้ 6 หลัก ยกเว้น 000000 ที่จำลองรหัสผิด</p>
+    <div class="actions"><button class="btn lg grow" type="submit">${S.su.otpSent?'ยืนยันรหัสและไปต่อ':'ส่งรหัสยืนยันทาง SMS'}</button></div>`;
+  }
+  if (st === 2){
+    body = `<h1>ข้อมูลร้าน</h1><p class="muted intro">ข้อมูลออกใบกำกับภาษีกรอกทีหลังได้ ตอนซื้อแพ็ก</p>
+    ${fld('sn','ชื่อร้าน','text','organization',`value="${esc(d.shop)}"`)}
+    <div class="fg2"><div class="field" id="f-ty"><label for="ty">ประเภทธุรกิจ</label><select id="ty"><option value="">เลือกประเภท</option>${TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><div class="err" id="e-ty"></div></div>
+      <div class="field" id="f-pv"><label for="pv">จังหวัด</label><select id="pv"><option value="">เลือกจังหวัด</option>${PROV.map(t=>`<option ${d.prov===t?'selected':''}>${t}</option>`).join('')}</select><div class="err" id="e-pv"></div></div></div>
+    <fieldset class="field" id="f-en" style="border:0;padding:0;margin:0 0 18px"><legend class="legend" style="margin-bottom:8px">ร้านจดทะเบียนในนาม</legend>
+      <div class="opts two"><label class="opt"><input type="radio" name="en" value="บุคคลธรรมดา" ${d.entity==='บุคคลธรรมดา'?'checked':''}><span><b>บุคคลธรรมดา</b><small>เจ้าของร้านคนเดียว</small></span></label>
+      <label class="opt"><input type="radio" name="en" value="นิติบุคคล" ${d.entity==='นิติบุคคล'?'checked':''}><span><b>นิติบุคคล</b><small>บริษัท หรือห้างหุ้นส่วน</small></span></label></div><div class="err" id="e-en"></div></fieldset>
+    <div class="fg2">${fld('br','จำนวนสาขา','number','',`min="1" inputmode="numeric" value="${esc(d.branches||1)}"`)}${fld('ct','ช่องทางติดต่อร้าน','text','',`placeholder="LINE ID หรือเบอร์ร้าน" value="${esc(d.contact)}"`)}</div>
+    <div class="field"><label for="lg">โลโก้ร้าน <span class="opt-l">(ไม่บังคับ)</span></label><input id="lg" type="file" accept="image/png,image/jpeg"><span class="hint">PNG หรือ JPG ไม่เกิน 2 MB เพิ่มทีหลังได้</span></div>
+    <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (st === 3){
+    body = `<h1>ประเมินการใช้งาน</h1><p class="muted intro">ช่วยให้เราแนะนำแพ็กที่จ่ายน้อยที่สุด คุณเลือกเองได้เสมอ</p>
+    <div class="fg2"><div class="field"><label for="cu">ลูกค้าต่อเดือนโดยประมาณ</label><select id="cu">${['ต่ำกว่า 500 คน','500–2,000 คน','2,000–10,000 คน','มากกว่า 10,000 คน'].map(t=>`<option ${d.cust===t?'selected':''}>${t}</option>`).join('')}</select></div>
+    <div class="field"><label for="cp">แคมเปญต่อเดือน</label><select id="cp">${['1 แคมเปญ','2–3 แคมเปญ','4–10 แคมเปญ','มากกว่า 10 แคมเปญ'].map(t=>`<option ${d.camps===t?'selected':''}>${t}</option>`).join('')}</select></div></div>
+    ${fld('ex','สิทธิ์ที่คาดว่าจะมีคนกดรับต่อเดือน','number','',`min="0" inputmode="numeric" value="${esc(d.expect ?? 500)}"`)}
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px"><legend class="legend" style="margin-bottom:8px">อยากใช้ SLUXPOP เพื่ออะไร <span class="opt-l">(เลือกได้หลายข้อ)</span></legend>
+      <div class="opts two">${['หาลูกค้าใหม่','ให้ลูกค้าเก่ากลับมา','เติมช่วงเวลาที่คนน้อย','เปิดสาขาหรือสินค้าใหม่'].map(t=>`<label class="opt"><input type="checkbox" name="goal" value="${t}" ${(d.goals||[]).includes(t)?'checked':''}><span>${t}</span></label>`).join('')}</div></fieldset>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="legend" style="margin-bottom:8px">แพ็กหลังทดลองใช้</legend><div class="opts" id="planOpts"></div>
+    <p class="hint" style="margin-top:10px">ช่วงทดลองยังไม่เก็บเงิน และไม่ตัดเงินอัตโนมัติเมื่อทดลองครบ</p></fieldset>
+    <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn quiet" type="button" id="skip3">ข้ามขั้นนี้</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (st === 4){
+    const locked = S.refCode && PARTNERS[S.refCode];
+    body = `<h1>มีพาร์ตเนอร์แนะนำคุณไหม</h1><p class="muted intro">ถ้าไม่มี สมัครต่อได้ตามปกติ ไม่มีผลกับราคา</p>
+    ${locked ? `<div class="card" style="background:var(--ok-soft);border-color:transparent"><p class="chip" style="padding:0;background:none">${ic('check')}คุณสมัครผ่านลิงก์ของ ${esc(locked)}</p>
+      <p class="small" style="margin-top:8px">รหัส ${esc(S.refCode)} ผูกกับร้านแล้ว เปลี่ยนเองไม่ได้ ถ้าไม่ถูกต้อง แจ้งทีมงานได้หลังสมัคร</p></div>` : `
+    <div class="opts" role="radiogroup">
+      <label class="opt"><input type="radio" name="rf" value="none" ${d.refMode!=='code'?'checked':''}><span><b>ไม่มี สมัครเอง</b></span></label>
+      <label class="opt"><input type="radio" name="rf" value="code" ${d.refMode==='code'?'checked':''}><span><b>มีรหัสพาร์ตเนอร์</b><small>ได้จากพาร์ตเนอร์ หรือจาก QR ของพาร์ตเนอร์</small></span></label>
+    </div>
+    <div id="refBox" ${d.refMode==='code'?'':'hidden'} style="margin-top:16px">
+      <div class="field" id="f-rc"><label for="rc">รหัสพาร์ตเนอร์</label><div class="row" style="flex-wrap:nowrap"><input id="rc" value="${esc(d.refTry||'')}" placeholder="เช่น PTN-1024" autocapitalize="characters"><button class="btn ghost" type="button" id="rcCheck">ตรวจรหัส</button></div><div class="err" id="e-rc"></div><div id="rcOk"></div></div>
+      <p class="hint">Prototype: รหัสที่ใช้ได้คือ PTN-1024 และ PTN-2048 หรือเปิดหน้านี้ด้วย ?ref=PTN-1024 เพื่อจำลองการมาจากลิงก์</p>
+    </div>`}
+    <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (st === 5){
+    const dl = Date.now() + RULE.activationDays*DAY; const p = planById(d.plan);
+    body = `<h1>เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</h1><p class="muted intro">ตรวจรายละเอียดก่อนเริ่ม</p>
+    <div class="card"><div class="sum-list">
+      <div><span>ร้าน</span><span>${esc(d.shop)}</span></div>
+      <div><span>ระยะทดลอง</span><span>${RULE.trialDays} วัน นับจากวันที่แคมเปญแรกเปิด</span></div>
+      <div><span>ต้องเปิดแคมเปญแรกภายใน</span><span>${thDate(dl)}</span></div>
+      <div><span>สิทธิ์ระหว่างทดลอง</span><span>สูงสุด ${RULE.trialCap} สิทธิ์</span></div>
+      <div><span>แพ็กหลังทดลอง</span><span>${p.name} ${baht(p.price)}/เดือน (ยังไม่เก็บเงิน)</span></div>
+      ${S.refCode&&PARTNERS[S.refCode]?`<div><span>พาร์ตเนอร์ผู้ดูแล</span><span>${esc(PARTNERS[S.refCode])}</span></div>`:''}
+    </div></div>
+    <div class="note" style="margin-top:16px">${ic('info')}<span>ระบบจริง: กดเริ่มแล้วพาไปหลังบ้านร้านที่ vendor.sluxpop.com สร้างแคมเปญได้ทันที แคมเปญจะขึ้นในแอปลูกค้าหลังทีมงานตรวจร้าน ภายใน 1 วันทำการ ระหว่างรอ ลองสแกนกับมือถือของคุณเองได้</span></div>
+    <label class="opt" style="margin-top:20px"><input type="checkbox" id="acc"><span>ยอมรับ<a href="#/legal/terms">ข้อตกลงร้านค้า</a> <a href="#/legal/billing">การต่ออายุและคืนเงิน</a> และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a></span></label>
+    <div class="err" id="e-acc" style="margin-top:8px"></div>
+    <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">เริ่มทดลองใช้ฟรี</button></div>`;
+  }
+  return `<div class="wrap flow"><div class="flow-main">${stepper(SU_STEPS, st)}<form id="su" novalidate>${body}</form></div>${suAside()}</div>`;
+}
+function renderPlanOpts(){
+  const box = $('#planOpts'); if(!box) return;
+  const n = Number($('#ex').value)||0; const rec = n >= RULE.enterpriseFrom ? null : bestPlan(n).plan.id;
+  const d = S.su.d; if(!d.planTouched) d.plan = rec || 'pro';
+  box.innerHTML = RULE.plans.map(p=>`<label class="opt"><input type="radio" name="pl" value="${p.id}" ${d.plan===p.id?'checked':''}><span><b>${p.name} ${p.id===rec?'<span class="badge" style="margin-left:6px">แนะนำสำหรับคุณ</span>':''}</b><small>${fmt(p.quota)} สิทธิ์ต่อเดือน</small></span><span class="opt-r">${baht(p.price)}<small>/เดือน</small></span></label>`).join('')
+    + (n >= RULE.enterpriseFrom ? `<div class="note rose">${ic('info')}<span>ปริมาณนี้เหมาะกับแพ็กองค์กร <a href="#/enterprise">คุยกับทีมธุรกิจ</a> หรือเลือก Professional ไปก่อน</span></div>` : '');
+  $$('input[name=pl]', box).forEach(r => r.addEventListener('change', () => { d.plan = r.value; d.planTouched = true; save(); }));
+}
+let resendTimer;
+function bindSignup(){
+  const f = $('#su'); if(!f) return; const d = S.su.d;
+  $$('[data-back]', f).forEach(b => b.addEventListener('click', () => { S.su.step--; save(); render(); }));
+  if (S.su.step === 1 && S.su.otpSent){
+    let t = 60; clearInterval(resendTimer); const el = $('#resend');
+    resendTimer = setInterval(() => { t--; if(!el.isConnected){clearInterval(resendTimer);return}
+      if (t <= 0){ clearInterval(resendTimer); el.innerHTML = `<button type="button" class="linkish" id="rs">ส่งรหัสใหม่</button>`; $('#rs').onclick = () => toast('ส่งรหัสใหม่แล้ว (จำลอง)'); }
+      else el.textContent = `ส่งรหัสใหม่ได้ใน ${t} วินาที`; }, 1000);
+    $('#chgPhone').onclick = () => { S.su.otpSent = false; save(); render(); };
+    setTimeout(()=>$('#otp')?.focus(), 50);
+  }
+  if (S.su.step === 3){ renderPlanOpts(); $('#ex').addEventListener('input', renderPlanOpts);
+    $('#skip3').onclick = () => { if(!d.plan) d.plan = 'business'; S.su.step = 4; save(); render(); }; }
+  if (S.su.step === 4 && !(S.refCode && PARTNERS[S.refCode])){
+    $$('input[name=rf]').forEach(r => r.addEventListener('change', () => { d.refMode = r.value; $('#refBox').hidden = r.value !== 'code'; if(r.value==='code') $('#rc').focus(); }));
+    $('#rcCheck').onclick = () => { const c = $('#rc').value.trim().toUpperCase(); d.refTry = c;
+      if (PARTNERS[c]){ setErr('rc',''); $('#rcOk').innerHTML = `<p class="chip" style="margin-top:4px">${ic('check')}${esc(PARTNERS[c])}</p>`; d.refOk = c; }
+      else { $('#rcOk').innerHTML=''; d.refOk = null; setErr('rc', c ? 'ไม่พบรหัสนี้ ตรวจตัวสะกดอีกครั้ง หรือเลือก "ไม่มี สมัครเอง" เพื่อสมัครต่อ' : 'ใส่รหัสพาร์ตเนอร์'); } save(); };
+    if (d.refOk) $('#rcOk').innerHTML = `<p class="chip" style="margin-top:4px">${ic('check')}${esc(PARTNERS[d.refOk])}</p>`;
+  }
+  f.addEventListener('submit', e => {
+    e.preventDefault(); const st = S.su.step;
+    if (st === 1){
+      const name = $('#n').value.trim(), phone = $('#ph').value.replace(/\D/g,''), email = $('#em').value.trim();
+      const ok = [setErr('n', reqText(name)?'':'ใส่ชื่อผู้สมัคร'), setErr('ph', /^0\d{9}$/.test(phone)?'':'ใส่เบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0'), setErr('em', reqEmail(email)?'':'ใส่อีเมลให้ถูกรูปแบบ เช่น shop@example.com')];
+      Object.assign(d, {name, phone, email}); save();
+      if (ok.includes(false)){ f.querySelector('.bad input')?.focus(); return; }
+      if (!S.su.otpSent){
+        if (phone === DEMO_PHONE){ setErr('ph', `เบอร์นี้มีบัญชีร้านแล้ว <a href="#/login">เข้าสู่ระบบ</a> แทน`); LG = {phone, sent:false}; return; }
+        S.su.otpSent = true; save(); render(); toast('ส่งรหัสไปที่ ' + phone + ' แล้ว (จำลอง)'); return;
+      }
+      const otp = $('#otp').value.trim();
+      if (!/^\d{6}$/.test(otp)) return setErr('otp','ใส่รหัส 6 หลักจาก SMS');
+      if (otp === '000000') return setErr('otp','รหัสไม่ถูกต้อง ตรวจอีกครั้ง หรือกดส่งรหัสใหม่');
+      S.su.verified = true; S.su.step = 2; save(); render(); toast('ยืนยันเบอร์แล้ว ส่งลิงก์ยืนยันไปที่อีเมลด้วย (จำลอง)'); return;
+    }
+    if (st === 2){
+      const en = f.querySelector('input[name=en]:checked');
+      Object.assign(d, {shop:$('#sn').value.trim(), type:$('#ty').value, prov:$('#pv').value, entity:en?.value, branches:$('#br').value, contact:$('#ct').value.trim(), logo:$('#lg').files[0]?.name||d.logo});
+      const ok = [setErr('sn', reqText(d.shop)?'':'ใส่ชื่อร้าน'), setErr('ty', d.type?'':'เลือกประเภทธุรกิจ'), setErr('pv', d.prov?'':'เลือกจังหวัด'), setErr('en', en?'':'เลือกว่าร้านจดทะเบียนในนามอะไร'), setErr('br', Number(d.branches)>=1?'':'อย่างน้อย 1 สาขา')];
+      save(); if (ok.includes(false)){ f.querySelector('.bad input, .bad select')?.focus(); return; }
+      S.su.step = 3; save(); render(); return;
+    }
+    if (st === 3){
+      Object.assign(d, {cust:$('#cu').value, camps:$('#cp').value, expect:Number($('#ex').value)||0, goals:$$('input[name=goal]:checked').map(x=>x.value)});
+      S.su.step = 4; save(); render(); return;
+    }
+    if (st === 4){
+      if (!(S.refCode && PARTNERS[S.refCode])){
+        if (d.refMode === 'code' && !d.refOk){ setErr('rc','ตรวจรหัสให้ผ่านก่อน หรือเลือก "ไม่มี สมัครเอง"'); $('#rc').focus(); return; }
+        if (d.refMode === 'code' && d.refOk) S.refCode = d.refOk;
+      }
+      S.su.step = 5; save(); render(); return;
+    }
+    if (st === 5){
+      if (!$('#acc').checked){ $('#e-acc').innerHTML = ic('alert')+'<span>ต้องยอมรับข้อตกลงก่อนเริ่มทดลองใช้</span>'; return; }
+      const ref = S.refCode && PARTNERS[S.refCode] ? {code:S.refCode, name:PARTNERS[S.refCode]} : null;
+      S.acct = {...d, ref, created:Date.now(), emailOk:false}; S.su = {step:1, d:{}, otpSent:false, verified:false};
+      save(); location.hash = '#/app'; toast('สมัครเรียบร้อย ขั้นต่อไปคือสร้างแคมเปญแรก');
+    }
+  });
+}
+
+const DEMO_PHONE = '0811111111';
+let LG = {phone:'', sent:false};
+function pageLogin(){
+  return `<div class="wrap" style="max-width:480px;padding:56px 20px 96px"><form class="card" id="lf" novalidate>
+    <h1 style="font-size:28px">เข้าสู่ระบบบัญชีร้าน</h1><p class="note" style="margin:10px 0 0">${ic('info')}<span>บนเว็บจริงหน้านี้อยู่ที่ <b class="nw">${ACCOUNT_HOST}</b> ใช้เบอร์เดียวกับหลังบ้านร้านและแอป LINE ล็อกอินครั้งเดียวเข้าได้ทั้งสองที่</span></p><p class="muted" style="margin:6px 0 24px">${LG.sent?`ใส่รหัส 6 หลักที่ส่งไปที่ ${esc(LG.phone)}`:'ใช้เบอร์ที่สมัครไว้ เราจะส่งรหัสยืนยันทาง SMS'}</p>
+    ${LG.sent
+      ? `<div class="field" id="f-lo"><label for="lo">รหัสยืนยัน</label><input id="lo" class="otp num" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><div class="err" id="e-lo"></div></div>
+         <button class="btn block lg" type="submit">เข้าสู่ระบบ</button>
+         <div class="row small" style="margin-top:14px;justify-content:space-between"><button type="button" class="linkish" id="lgBack">เปลี่ยนเบอร์</button><button type="button" class="linkish" id="lgResend">ส่งรหัสใหม่</button></div>`
+      : `${fld('lp','เบอร์มือถือ','tel','tel',`inputmode="numeric" value="${esc(LG.phone)}"`)}<button class="btn block lg" type="submit">ส่งรหัสยืนยัน</button>`}
+    <p class="small muted" style="margin-top:20px">ยังไม่มีบัญชี? <a href="#/signup">เริ่มทดลองใช้ฟรี</a></p>
+    <p class="hint" style="margin-top:8px">Prototype: เบอร์ ${DEMO_PHONE} เข้าร้านตัวอย่างที่ใช้แพ็ก Business อยู่ หรือใช้เบอร์ที่คุณสมัครไว้ในเครื่องนี้ รหัสใส่เลขใดก็ได้ 6 หลัก ยกเว้น 000000</p></form></div>`;
+}
+function seedDemoShop(){
+  const now = Date.now();
+  S.acct = {name:'วิภา', phone:DEMO_PHONE, email:'demo@example.com', emailOk:true, shop:'ร้านกาแฟตัวอย่าง', type:'คาเฟ่', prov:'กรุงเทพมหานคร', entity:'นิติบุคคล', branches:3, plan:'business', ref:{code:'PTN-2048', name:PARTNERS['PTN-2048']}, created:now-60*DAY};
+  S.trial = {started:now-55*DAY, ended:true};
+  S.sub = {plan:'business', status:'active', start:now-50*DAY, renew:now+10*DAY};
+  S.campaigns = [
+    {id:1, name:'ลูกค้าใหม่ลด 20%', offer:'ลด 20% ทุกเมนู', qty:1500, status:'live', claims:1240, used:598},
+    {id:2, name:'บ่ายวันธรรมดา', offer:'แก้วที่สองครึ่งราคา', qty:1000, status:'live', claims:1110, used:702},
+    {id:3, name:'เปิดสาขาสยาม', offer:'เค้กฟรีเมื่อสั่ง 2 แก้ว', qty:300, status:'review', claims:0, used:0},
+  ];
+  S.claims = 2350; S.used = 1300; S.cl = {branch:true, team:true, scan:true};
+  S.payments = [
+    {at:now-50*DAY, plan:'business', total:3490*(1+RULE.vat), status:'paid', methodName:'PromptPay'},
+    {at:now-20*DAY, plan:'business', total:3490*(1+RULE.vat), status:'paid', methodName:'PromptPay'},
+  ];
+  S.refunds = []; S.co = null; S.cap = null; S.refCode = 'PTN-2048';
+}
+function bindLogin(){
+  const f = $('#lf'); if(!f) return;
+  $('#lgBack')?.addEventListener('click', () => { LG.sent = false; render(); });
+  $('#lgResend')?.addEventListener('click', () => toast('ส่งรหัสใหม่แล้ว (จำลอง)'));
+  if (LG.sent) setTimeout(()=>$('#lo')?.focus(), 50);
+  f.addEventListener('submit', e => { e.preventDefault();
+    if (!LG.sent){
+      const ph = $('#lp').value.replace(/\D/g,''); LG.phone = ph;
+      if (!/^0\d{9}$/.test(ph)) return setErr('lp','ใส่เบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0');
+      if (ph !== DEMO_PHONE && !(S.acct && S.acct.phone === ph)) return setErr('lp','ยังไม่มีบัญชีร้านกับเบอร์นี้ <a href="#/signup">สมัครใหม่</a>');
+      LG.sent = true; render(); toast('ส่งรหัสไปที่ ' + ph + ' แล้ว (จำลอง)'); return;
+    }
+    const otp = $('#lo').value.trim();
+    if (!/^\d{6}$/.test(otp)) return setErr('lo','ใส่รหัส 6 หลักจาก SMS');
+    if (otp === '000000') return setErr('lo','รหัสไม่ถูกต้อง ตรวจอีกครั้ง หรือกดส่งรหัสใหม่');
+    if (LG.phone === DEMO_PHONE && !(S.acct && S.acct.phone === DEMO_PHONE)) seedDemoShop();
+    LG = {phone:'', sent:false}; save(); location.hash = '#/app'; toast('เข้าสู่ระบบแล้ว');
+  });
+}
+
+/* ---------- merchant dashboard ---------- */
+function trialInfo(){
+  if (S.sub && S.sub.status === 'active') return {mode:'paid'};
+  if (!S.trial.started) return {mode:'waiting', deadline:(S.acct?.created||Date.now()) + RULE.activationDays*DAY};
+  const left = Math.max(0, RULE.trialDays - Math.floor((Date.now() - S.trial.started)/DAY));
+  if (S.trial.ended || left === 0) return {mode:'ended'};
+  return {mode:'running', left};
+}
+const pendingPay = () => S.payments.filter(p=>p.status==='pending').pop();
+function quotaNow(){ return S.sub && S.sub.status === 'active' ? planById(S.sub.plan).quota : RULE.trialCap; }
+function pageApp(){
+  if (!S.acct) return `<div class="wrap"><div class="card empty" style="margin:56px auto;max-width:560px">${ic('ticket')}<h2 style="font-size:24px">ยังไม่มีร้านในเครื่องนี้</h2><p>สมัครร้านก่อน เพื่อดูหน้าภาพรวมของร้าน</p><a class="btn" href="#/signup">เริ่มทดลองใช้ฟรี</a></div></div>`;
+  const a = S.acct, ti = trialInfo(), q = quotaNow(), pct = Math.round(S.claims / q * 100);
+  const plan = planById(S.sub?.plan || a.plan), paid = ti.mode === 'paid';
+  const live = S.campaigns.filter(c=>c.status==='live').length;
+  const alerts = [];
+  const pp = pendingPay(); if (pp) alerts.push(['warn','clock',`รอยืนยันการชำระเงินแพ็ก ${planById(pp.plan).name} แพ็กจะเปิดเมื่อยืนยันยอดแล้ว`, `<a class="btn ghost sm" href="#/checkout/${pp.plan}?pending=1">ดูสถานะ</a>`]);
+  if (ti.mode === 'ended') alerts.push(['bad','alert','ช่วงทดลองจบแล้ว แคมเปญหยุดรับลูกค้าใหม่ ลูกค้าที่กดรับไปแล้วยังใช้ได้จนคูปองหมดเวลา', `<a class="btn sm" href="#/checkout/${plan.id}">เลือกแพ็กเพื่อเปิดต่อ</a>`]);
+  else if (!paid && S.claims >= q) alerts.push(['bad','alert',`ครบ ${q} สิทธิ์ทดลองแล้ว แคมเปญหยุดรับลูกค้าใหม่`, `<a class="btn sm" href="#/checkout/${plan.id}">ซื้อแพ็กเพื่อเปิดต่อ</a>`]);
+  else if (paid && overInfo().full) alerts.push(['bad','alert',`วงเงินส่วนเกินเต็มแล้ว แคมเปญหยุดรับคนกดรับใหม่ ลูกค้าที่กดรับไปแล้วยังใช้ได้`, limitBtns(false)]);
+  else if (paid && overInfo().pct >= RULE.limitAlerts[0]) alerts.push(['warn','alert',`ใช้วงเงินส่วนเกินไป ${overInfo().pct}% แล้ว ถ้าเต็ม แคมเปญจะหยุดรับคนใหม่`, limitBtns(true)]);
+  else if (paid && pct >= 100) alerts.push(['warn','alert',`ใช้ครบโควตาแล้ว แคมเปญยังเปิดอยู่ ส่วนเกินที่ยังไม่จ่าย ${baht(overInfo().overBaht)}${overInfo().bill.protectedBy?` (ราคาไม่เกินแพ็ก ${overInfo().bill.protectedBy.name})`:''} รวมในบิลวันที่ ${thDate(S.sub.renew)}`, upBtn()]);
+  else if (pct >= 80) alerts.push(['warn','bell',`ใช้ไป ${pct}% ของโควตาแล้ว`, paid ? upBtn() : '']);
+  const est = paid ? billFor(planIdx(plan.id), S.claims) : null;
+  const statusPill = paid ? '<span class="badge ok">ใช้งาน</span>' : ti.mode==='waiting' ? '<span class="badge gray">ทดลอง ยังไม่เริ่มนับ</span>' : ti.mode==='running' ? `<span class="badge">ทดลอง เหลือ ${ti.left} วัน</span>` : '<span class="badge bad">ทดลองจบแล้ว</span>';
+  const meterCls = pct >= 100 ? 'full' : pct >= 80 ? 'warn' : '';
+  return `<div class="wrap">
+    <div class="app-head"><div><h1 style="font-size:clamp(26px,3.4vw,32px)">สวัสดี ${esc(a.name.split(' ')[0])}</h1><p class="muted">${esc(a.shop)} ${esc(a.prov)}</p></div>
+</div>
+    ${billCard(paid, plan, est, ti)}
+    ${alerts.length?`<div class="alerts">${alerts.map(([k,i,t,b])=>`<div class="note ${k}">${ic(i)}<span>${t}</span>${b}</div>`).join('')}</div>`:''}
+    <div class="dgrid two">
+      <div class="card"><div class="kpi-label"><span>แพ็กเกจ</span>${statusPill}</div><div class="kpi-big">${paid?plan.name:'ทดลองใช้ฟรี'}</div>
+        <p class="small muted" style="margin-top:6px">${paid?`ต่ออายุ ${thDate(S.sub.renew)}`: ti.mode==='waiting'?`เริ่มนับเมื่อแคมเปญแรกเปิด ต้องเปิดภายใน ${thDate(ti.deadline)}`: ti.mode==='running'?`หลังทดลอง: ${plan.name} ${baht(plan.price)}/เดือน ถ้าคุณซื้อ`:'เลือกแพ็กเพื่อเปิดแคมเปญต่อ'}</p></div>
+      <div class="tk" style="--stub-bg:var(--bg)"><div class="tk-top" style="padding-bottom:16px"><div class="kpi-label"><span>${paid?'โควตาเดือนนี้':'สิทธิ์ทดลอง'}</span><span class="num">${fmt(S.claims)} / ${fmt(q)}</span></div><div class="meter ${meterCls}" style="margin-top:12px"><i style="width:${Math.min(100,pct)}%"></i></div></div>
+        <div class="stub"></div><div class="tk-bot" style="padding-top:16px"><div class="use-split"><div><b>${fmt(S.claims)}</b><span>กดรับแล้ว</span></div><div><b>${fmt(Math.max(0,q-S.claims))}</b><span>${S.claims>q?`เกิน ${fmt(S.claims-q)}`:'เหลือ'}</span></div></div>${limitBlock()}${forecast(paid, plan)}</div></div>
+    </div>
+    <div class="dgrid kpis" style="margin-top:16px">
+      <div class="card"><div class="kpi-label">ต้นทุนต่อสิทธิ์เดือนนี้</div><div class="kpi-big">${paid&&S.claims?baht2(est.total/S.claims):'—'}</div><p class="small muted">${paid?(S.claims?'ก่อน VAT':'ยังไม่มีคนกดรับ'):'ช่วงทดลองไม่มีค่าใช้จ่าย'}</p></div>
+      <div class="card"><div class="kpi-label">กดรับสำเร็จเดือนนี้</div><div class="kpi-big">${fmt(S.claims)}</div></div>
+      <div class="card"><div class="kpi-label">ใช้ที่ร้านเดือนนี้</div><div class="kpi-big">${fmt(S.used)}</div><p class="small muted">${S.claims?`มาใช้จริง ${Math.round(S.used/S.claims*100)}%`:'ยังไม่มีข้อมูล'}</p></div>
+    </div>
+    <div class="split side" style="margin-top:16px">
+      <div class="card"><div class="sec-title"><h3>การใช้สิทธิ์แยกตามแคมเปญ</h3></div>${campTable()}</div>
+      <div style="display:grid;gap:16px">${manageCard()}${contactCard()}</div>
+    </div>
+    ${simPanel()}
+    <div style="height:64px"></div>
+  </div>`;
+}
+const upBtn = () => { const i = planIdx(S.sub.plan); const nx = RULE.plans[i+1]; return nx ? `<a class="btn ghost sm" href="#/checkout/${nx.id}">อัปเกรดเป็น ${nx.name}</a>` : '<a class="btn ghost sm" href="#/enterprise">คุยกับทีมธุรกิจ</a>'; };
+function campTable(){
+  if (!S.campaigns.length) return `<div class="empty">${ic('ticket')}<h4>ยังไม่มีแคมเปญ</h4><p>สร้างแคมเปญที่หลังบ้านร้าน แล้วจำนวนกดรับจะขึ้นที่นี่</p><a class="btn ghost" href="${VENDOR_URL}">${ic('store')}ไปหลังบ้านร้าน</a></div>`;
+  const st = {review:'<span class="badge warn">รอตรวจร้าน</span>', live:'<span class="badge ok">เปิดอยู่</span>', paused:'<span class="badge gray">หยุดรับคนใหม่</span>'};
+  const stopped = trialInfo().mode==='ended' || (trialInfo().mode!=='paid' && S.claims>=RULE.trialCap) || !!overInfo()?.full;
+  return `<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>แคมเปญ</th><th>สถานะ</th><th class="r">กดรับ</th><th class="r">ใช้ที่ร้าน</th><th class="r">มาใช้จริง</th></tr></thead><tbody>
+    ${S.campaigns.map(c=>`<tr><td><b>${esc(c.name)}</b><div class="small muted">${esc(c.offer)} จำนวน ${fmt(c.qty)} สิทธิ์</div></td><td>${stopped&&c.status==='live'?st.paused:st[c.status]}</td><td class="r" data-l="กดรับ">${fmt(c.claims)}</td><td class="r" data-l="ใช้ที่ร้าน">${fmt(c.used)}</td><td class="r" data-l="มาใช้จริง">${c.claims?Math.round(c.used/c.claims*100)+'%':'–'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+function emailNote(){
+  const a = S.acct; if (!a || a.emailOk) return '';
+  return `<div class="note warn em-note" style="margin-bottom:16px">${ic('mail')}<span>ยืนยันอีเมล <b>${esc(a.email)}</b> เพื่อรับบิล ใบเสร็จ และการเตือนก่อนครบกำหนด เราส่งลิงก์ไปแล้ว</span><span class="row" style="gap:6px;margin-left:auto"><button class="btn ghost sm" type="button" data-email="resend">ส่งอีกครั้ง</button><button class="btn ghost sm" type="button" data-email="ok">จำลอง: กดลิงก์แล้ว</button></span></div>`;
+}
+function bindEmail(){
+  $$('[data-email]').forEach(b => b.onclick = () => { if (b.dataset.email==='ok'){ S.acct.emailOk = true; save(); render(); toast('ยืนยันอีเมลแล้ว'); } else toast('ส่งลิงก์ยืนยันไปที่ '+S.acct.email+' อีกครั้งแล้ว (จำลอง)'); });
+}
+function billCard(paid, plan, est, ti){
+  const pp = pendingPay();
+  if (pp) return '';
+  if (!paid){
+    const txt = ti.mode==='ended' ? 'ช่วงทดลองจบแล้ว ซื้อแพ็กเพื่อให้แคมเปญกลับมารับลูกค้าใหม่' : ti.mode==='running' ? `ทดลองใช้ฟรี เหลือ ${ti.left} วัน ยังไม่มีบิล` : 'ทดลองใช้ฟรี เริ่มนับเมื่อแคมเปญแรกเปิด ยังไม่มีบิล';
+    return `${emailNote()}<div class="bill-card${ti.mode==='ended'?' due':''}"><div class="grow"><div class="lbl">บิล</div><div class="amt">฿0</div><p class="small muted" style="margin:6px 0 0">${txt}</p></div>
+      <div class="row"><a class="btn ghost" href="#/pricing">ดูแพ็ก</a><a class="btn" href="#/checkout/${plan.id}">ซื้อแพ็ก</a></div></div>`;
+  }
+  const days = Math.ceil((S.sub.renew - Date.now())/DAY), due = days <= 3;
+  const auto = S.sub.autopay !== false;
+  return `${emailNote()}<div class="bill-card${due?' due':''}"><div class="grow"><div class="lbl">บิลรอบถัดไป · ยอดถึงวันนี้ ${due?`<span class="badge warn">ครบกำหนดใน ${Math.max(0,days)} วัน</span>`:''}</div>
+      <div class="amt">${baht2((plan.price + overInfo().overBaht)*(1+RULE.vat))}</div>
+      <p class="small muted" style="margin:6px 0 0">ค่าแพ็ก ${plan.name} รอบหน้า ${baht(plan.price)}${overInfo().overBaht?` + ส่วนเกินเดือนนี้ ${baht(overInfo().overBaht)}`:''} + VAT 7% · ครบกำหนด ${thDate(S.sub.renew)} · ${auto?'ตัดอัตโนมัติ':'ต้องชำระเอง'}</p></div>
+    <div class="row"><a class="btn ghost" href="#/app/billing">ดูบิล</a>${due&&!auto?`<a class="btn" href="#/checkout/${plan.id}">ชำระบิล</a>`:''}</div></div>`;
+}
+/* re-confirm the phone before money moves (plan change, payment) */
+function reauth(done){
+  const a = S.acct, d = $('#dlg'), masked = a.phone.slice(0,3)+'-xxx-'+a.phone.slice(6);
+  d.innerHTML = `<form class="dlg" id="ra" novalidate><h2>ยืนยันว่าเป็นเจ้าของร้าน</h2>
+    <p class="muted small" style="margin:6px 0 18px">ก่อนชำระเงินหรือเปลี่ยนแพ็ก เราส่งรหัสไปที่ ${masked} อีกครั้ง กันคนอื่นใช้เครื่องที่ล็อกอินค้างไว้</p>
+    ${fld('rao','รหัส OTP 6 หลัก','text','one-time-code','inputmode="numeric" maxlength="6"')}
+    <p class="hint">Prototype: เลข 6 หลักอะไรก็ได้ ยกเว้น 000000</p>
+    <div class="actions"><button class="btn ghost" type="button" id="rax">ยกเลิก</button><button class="btn grow" type="submit">ยืนยัน</button></div></form>`;
+  d.showModal(); $('#rao').focus();
+  $('#rax').onclick = () => d.close();
+  $('#ra').addEventListener('submit', e => { e.preventDefault(); const o = $('#rao').value.trim();
+    if (!setErr('rao', /^\d{6}$/.test(o) ? (o==='000000'?'รหัสไม่ถูกต้อง ลองอีกครั้ง':'') : 'ใส่รหัส 6 หลัก')) return;
+    d.close(); done(); });
+}
+function notifCard(){
+  const n = S.notif = S.notif || {email:true, line:true};
+  const a = S.acct;
+  return `<div class="card" style="margin-top:16px"><div class="sec-title"><h3>การแจ้งเตือนบิล</h3></div>
+    <p class="small muted">เตือนก่อนครบกำหนด 3 วัน และเมื่อใช้ถึง 80% / 100% / 120% ของโควตา</p>
+    <div style="margin-top:8px">
+      <label class="notif-row"><span><b>อีเมล</b><small>${esc(n.billEmail || a.email)} ${n.billEmail && n.billEmail!==a.email ? '· อีเมลรับบิล' : a.emailOk?'· ยืนยันแล้ว':'· <span style="color:var(--warn)">ยังไม่ยืนยัน</span>'}</small></span><span class="sw"><input type="checkbox" data-n="email" ${n.email?'checked':''} aria-label="แจ้งเตือนทางอีเมล"><i></i></span></label>
+      <label class="notif-row"><span><b>LINE</b><small>ส่งเข้า LINE ของเจ้าของร้าน</small></span><span class="sw"><input type="checkbox" data-n="line" ${n.line?'checked':''} aria-label="แจ้งเตือนทาง LINE"><i></i></span></label>
+    </div>
+    <div class="field" style="margin-top:12px" id="f-bem"><label for="bem">อีเมลรับบิลและใบเสร็จ</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="bem" type="email" autocomplete="email" value="${esc(n.billEmail || a.email)}"><button class="btn ghost" type="button" id="bemSave">บันทึก</button></div><div class="err" id="e-bem"></div>
+      <p class="hint">ใส่อีเมลฝ่ายบัญชีได้ อีเมลนี้รับบิลอย่างเดียว ไม่ใช้เข้าสู่ระบบ</p></div></div>`;
+}
+function bindNotif(){
+  $$('[data-n]').forEach(x => x.onchange = () => { S.notif[x.dataset.n] = x.checked; save(); toast(x.checked?'เปิดการแจ้งเตือนแล้ว':'ปิดการแจ้งเตือนแล้ว'); });
+  $('#bemSave')?.addEventListener('click', () => { const v = $('#bem').value.trim(); if (!setErr('bem', reqEmail(v)?'':'ใส่อีเมลให้ถูกต้อง')) return; S.notif.billEmail = v; save(); render(); toast('บันทึกอีเมลรับบิลแล้ว'); });
+}
+
+
+/* ---------- overage: billed next bill, limited per plan ---------- */
+function overInfo(){
+  if (!S.sub || S.sub.status !== 'active') return null;
+  const p = planById(S.sub.plan), bill = billFor(planIdx(p.id), S.claims);
+  const overRights = Math.max(0, S.claims - p.quota);
+  const used = Math.max(0, overRights - (S.overPaid||0));
+  const limit = Math.round(p.quota * (S.limitPct || RULE.overLimitPct) / 100);
+  const overBaht = Math.max(0, bill.total - p.price - (S.overPaidBaht||0));
+  return { p, bill, overRights, used, limit, pct: limit ? Math.round(used/limit*100) : 0, full: used >= limit, overBaht };
+}
+function limitBtns(soft){
+  const nx = RULE.plans[planIdx(S.sub.plan)+1];
+  return `<span class="row">${nx?`<a class="btn sm" href="#/checkout/${nx.id}">อัปเกรดเป็น ${nx.name}</a>`:`<a class="btn sm" href="#/enterprise">คุยเรื่องแพ็กองค์กร</a>`}
+    <button class="btn ghost sm" type="button" data-payover>จ่ายส่วนเกินตอนนี้</button>
+    ${soft?'':`<button class="btn ghost sm" type="button" data-raise ${S.raiseReq?'disabled':''}>${S.raiseReq?'ส่งคำขอเพิ่มวงเงินแล้ว':'ขอเพิ่มวงเงิน'}</button>`}</span>`;
+}
+function bindLimit(){
+  $$('[data-payover]').forEach(b => b.onclick = () => payOverNow());
+  $$('[data-raise]').forEach(b => b.onclick = () => { S.raiseReq = Date.now(); save(); render(); toast('ส่งคำขอเพิ่มวงเงินแล้ว ทีมงานตอบภายใน 1 วันทำการ'); });
+  $$('[data-autoup]').forEach(x => x.onchange = () => { S.sub.autoUp = x.checked; save(); toast(x.checked?'เปิดอัปเกรดอัตโนมัติเมื่อวงเงินเต็มแล้ว':'ปิดอัปเกรดอัตโนมัติแล้ว'); });
+}
+function payOverNow(){
+  const oi = overInfo(); if (!oi || oi.overBaht <= 0) return toast('ยังไม่มียอดส่วนเกินที่ต้องจ่าย');
+  reauth(() => {
+    const d = $('#dlg'), amt = oi.overBaht * (1 + RULE.vat);
+    d.innerHTML = `<div class="dlg"><h2>จ่ายส่วนเกินตอนนี้</h2>
+      <div class="sum-list" style="margin-top:14px"><div><span>ส่วนเกิน ${fmt(oi.used)} สิทธิ์</span><span>${baht2(oi.overBaht)}</span></div><div><span>VAT 7%</span><span>${baht2(oi.overBaht*RULE.vat)}</span></div><div><b>รวม</b><b>${baht2(amt)}</b></div></div>
+      <p class="small muted" style="margin-top:12px">จ่ายแล้ววงเงินส่วนเกินกลับมาเต็ม แคมเปญที่หยุดไว้เปิดรับคนใหม่ทันที ยอดนี้ไม่ไปอยู่ในบิลรอบหน้าอีก</p>
+      <div class="actions"><button class="btn ghost" type="button" id="px">ยกเลิก</button><button class="btn grow" type="button" id="py">ชำระ ${baht2(amt)}</button></div></div>`;
+    d.showModal(); $('#px').onclick = () => d.close();
+    $('#py').onclick = () => {
+      S.payments.push({at:Date.now(), plan:oi.p.id, label:`ส่วนเกิน ${fmt(oi.used)} สิทธิ์ (จ่ายก่อนครบรอบ)`, total:amt, status:'paid', methodName:'บัตรเครดิต/เดบิต'});
+      S.overPaidBaht = (S.overPaidBaht||0) + oi.overBaht; S.overPaid = oi.overRights;
+      S.campaigns.forEach(x=>{ if(x.status==='paused') x.status='live'; });
+      save(); d.close(); render(); toast('ชำระส่วนเกินแล้ว แคมเปญเปิดรับคนใหม่อีกครั้ง');
+    };
+  });
+}
+function autoUpgrade(){
+  const p = planById(S.sub.plan), nx = RULE.plans[planIdx(p.id)+1]; if (!nx) return false;
+  const left = Math.max(0, (S.sub.renew - Date.now())/DAY), diff = (nx.price - p.price) * left / 30;
+  S.payments.push({at:Date.now(), plan:nx.id, label:`อัปเกรดอัตโนมัติเป็น ${nx.name} (ส่วนต่าง ${Math.ceil(left)} วัน)`, total:diff*(1+RULE.vat), status:'paid', methodName:'ตัดบัตรอัตโนมัติ'});
+  S.sub.plan = nx.id; return nx;
+}
+function limitBlock(){
+  const oi = overInfo(); if (!oi) return '';
+  return `<div class="lim"><div class="kpi-label"><span>วงเงินส่วนเกิน</span><span class="num">${fmt(oi.used)} / ${fmt(oi.limit)}</span></div>
+    <div class="meter ${oi.full?'full':oi.pct>=RULE.limitAlerts[0]?'warn':''}" style="margin-top:8px" role="img" aria-label="ใช้วงเงินส่วนเกิน ${oi.pct}%"><i style="width:${Math.min(100,oi.pct)}%"></i></div>
+    <p class="small muted" style="margin:6px 0 0">${oi.used?`ส่วนเกินที่ยังไม่จ่าย ${baht(oi.overBaht)}${oi.bill.protectedBy?` (ไม่เกินราคาแพ็ก ${oi.bill.protectedBy.name})`:''} รวมในบิลวันที่ ${thDate(S.sub.renew)}`:'เกินโควตาได้อีกเท่านี้ ส่วนเกินรวมในบิลรอบหน้า'}</p></div>`;
+}
+function limitCard(){
+  const oi = overInfo(); if (!oi) return '';
+  const raised = (S.limitPct||RULE.overLimitPct) > RULE.overLimitPct;
+  return `<div class="card" style="margin-top:16px"><div class="sec-title"><h3>วงเงินส่วนเกิน</h3>${oi.full?'<span class="badge bad">เต็ม</span>':''}</div>
+    <div class="sum-list">
+      <div><span>เกินโควตาได้</span><span>${fmt(oi.limit)} สิทธิ์ (${S.limitPct||RULE.overLimitPct}% ของโควตา)</span></div>
+      <div><span>ใช้ไปแล้ว</span><span>${fmt(oi.used)} สิทธิ์ · ${baht(oi.overBaht)} ก่อน VAT${oi.bill.protectedBy?` (ไม่เกินราคาแพ็ก ${oi.bill.protectedBy.name})`:''}</span></div>
+      <div><span>เรียกเก็บ</span><span>รวมในบิลวันที่ ${thDate(S.sub.renew)}</span></div>
+    </div>
+    <p class="small muted" style="margin-top:12px">${raised?'วงเงินเพิ่มแล้วจากประวัติจ่ายตรงเวลา':`จ่ายตรงเวลา ${RULE.raiseAfterOnTime} รอบติด วงเงินขึ้นเป็น ${RULE.overLimitRaisedPct}% อัตโนมัติ`} ถ้าวงเงินเต็ม แคมเปญหยุดรับคนกดรับใหม่ ลูกค้าที่กดรับแล้วยังใช้ได้</p>
+    <label class="notif-row" style="margin-top:8px"><span><b>อัปเกรดอัตโนมัติเมื่อวงเงินเต็ม</b><small>ไปแพ็กถัดไป คิดส่วนต่างตามวันที่เหลือ ใช้ได้กับการตัดบัตรอัตโนมัติ</small></span><span class="sw"><input type="checkbox" data-autoup ${S.sub.autoUp?'checked':''} aria-label="อัปเกรดอัตโนมัติเมื่อวงเงินเต็ม"><i></i></span></label>
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn ghost" type="button" data-payover ${oi.overBaht>0?'':'disabled'}>จ่ายส่วนเกินตอนนี้</button>${oi.full?`<button class="btn ghost" type="button" data-raise ${S.raiseReq?'disabled':''}>${S.raiseReq?'ส่งคำขอแล้ว':'ขอเพิ่มวงเงิน'}</button>`:''}</div></div>`;
+}
+function forecast(paid, plan){
+  if (!paid || !S.claims) return '';
+  const cycleStart = S.sub.renew - 30*DAY, days = Math.min(30, Math.max(1, (Date.now() - cycleStart)/DAY));
+  const proj = Math.round(S.claims / days * 30), best = bestPlan(proj), cur = billFor(planIdx(plan.id), proj);
+  const oi = overInfo(), maxC = plan.quota + (S.overPaid||0) + oi.limit;
+  if (oi.full) return '';
+  if (proj > maxC){
+    const perDay = S.claims / days, fullAt = Date.now() + (maxC - S.claims) / perDay * DAY;
+    const fit = RULE.plans.find(x => x.quota * (1 + (S.limitPct||RULE.overLimitPct)/100) >= proj && x.quota > plan.quota);
+    return `<div class="note warn" style="margin-top:14px">${ic('alert')}<span>ถ้าใช้แบบนี้ วงเงินส่วนเกินจะเต็มประมาณ <b>${thDate(fullAt)}</b> แล้วแคมเปญหยุดรับคนใหม่ก่อนครบรอบ${fit?` แพ็ก <b>${fit.name}</b> รองรับการใช้ระดับนี้`:''}</span>${fit?`<a class="btn sm" href="#/checkout/${fit.id}">ดูแพ็ก ${fit.name}</a>`:''}</div>`;
+  }
+  const better = best.plan.id !== plan.id && best.total < cur.total - 0.5;
+  return `<p class="small" style="margin:14px 0 0;color:var(--text-2)">ถ้าใช้แบบนี้ทั้งเดือน คาดว่า <b>${fmt(proj)}</b> สิทธิ์${proj>plan.quota?` (เกินโควตาประมาณ ${fmt(proj-plan.quota)})`:''} ส่วนเกินทั้งเดือนประมาณ <b>${baht(cur.total-plan.price)}</b> ก่อน VAT</p>
+    ${better?`<div class="note rose" style="margin-top:10px">${ic('bell')}<span>แพ็ก <b>${best.plan.name}</b> ถูกกว่า ${baht(cur.total-best.total)} สำหรับการใช้ระดับนี้</span><a class="btn sm" href="#/checkout/${best.plan.id}">เปลี่ยนแพ็ก</a></div>`:''}`;
+}
+function manageCard(){
+  return `<div class="card"><h3>งานในร้าน</h3><p class="small muted" style="margin-top:8px">สร้างแคมเปญ ชวนพนักงาน ตั้งสาขา และสแกน QR ทำที่หลังบ้านร้าน หน้านี้ดูการใช้งานและบิลอย่างเดียว</p>
+    <a class="btn ghost" href="${VENDOR_URL}" style="margin-top:14px;width:100%">${ic('store')}ไปหลังบ้านร้าน</a></div>`;
+}
+function checklist(){
+  const items = [['profile','กรอกข้อมูลร้าน',true],['branch','เพิ่มสาขาและตำแหน่งร้าน',S.cl.branch],['campaign','สร้างแคมเปญแรก',S.campaigns.length>0],['team','ชวนพนักงานมาช่วยสแกน',S.cl.team],['scan','ลองสแกนกับมือถือของคุณเอง',S.cl.scan]];
+  const done = items.filter(x=>x[2]).length;
+  if (done === items.length) return `<div class="card"><h3>เริ่มต้นใช้งาน</h3><p class="note ok" style="margin-top:12px">${ic('check')}ครบทุกขั้นแล้ว รายการนี้จะซ่อนในวันถัดไป</p></div>`;
+  return `<div class="card"><h3>เริ่มต้นใช้งาน</h3><div class="progress-t"><span>ทำแล้ว ${done} จาก ${items.length}</span></div><div class="meter"><i style="width:${done/items.length*100}%"></i></div>
+    <ul class="cl" style="margin-top:12px">${items.map(([k,t,ok])=>`<li class="${ok?'done':''}"><span class="dot">${ok?ic('check'):''}</span><span class="t">${t}</span>${ok?'':`<button class="btn ghost sm" type="button" data-cl="${k}">ทำเลย</button>`}</li>`).join('')}</ul></div>`;
+}
+function contactCard(){
+  const r = S.acct.ref;
+  return `<div class="card"><h3>${r?'พาร์ตเนอร์ผู้ดูแลร้าน':'ทีมดูแลร้าน'}</h3><div class="contact-card" style="margin-top:14px"><div class="avatar" style="width:44px;height:44px">${r?'พ':'S'}</div><div><b>${esc(r?r.name:'ทีมงาน SLUXPOP')}</b><div class="small muted">${r?'ดูแลร้านคุณตั้งแต่เริ่มต้น':'ตอบทุกวัน 9:00–18:00'}</div></div></div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost sm" type="button" data-toast="ในระบบจริงจะเปิดแชต LINE">แชตใน LINE</button><button class="btn ghost sm" type="button" data-toast="ในระบบจริงจะโทรออก">โทร</button></div></div>`;
+}
+function simPanel(){
+  return `<div class="sim"><h4>แผงจำลองสำหรับ Prototype (ไม่มีในระบบจริง)</h4><div class="row">
+    <button class="btn ghost sm" type="button" data-sim="camp">ร้านสร้างแคมเปญที่หลังบ้าน</button>
+    <button class="btn ghost sm" type="button" data-sim="approve">ทีมงานอนุมัติแคมเปญ</button>
+    <button class="btn ghost sm" type="button" data-sim="claim">ลูกค้ากดรับ +40</button>
+    <button class="btn ghost sm" type="button" data-sim="claim400">ลูกค้ากดรับ +400</button>
+    <button class="btn ghost sm" type="button" data-sim="use">ลูกค้าใช้ที่ร้าน +20</button>
+    <button class="btn ghost sm" type="button" data-sim="end">ข้ามไปวันทดลองหมด</button>
+  </div></div>`;
+}
+function bindApp(){
+
+  $$('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));
+  $$('[data-cl]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.cl;
+    if (k==='campaign') return openCampaign();
+    S.cl[k]=true; save(); render(); toast({branch:'ในระบบจริงจะพาไปหน้าสาขาและตำแหน่งร้าน',team:'ในระบบจริงจะพาไปหน้าทีม เพื่อส่งลิงก์ชวนพนักงาน',scan:'ในระบบจริงจะเปิดกล้องสแกนพร้อมคูปองทดสอบ'}[k]); }));
+  $$('[data-sim]').forEach(b=>b.addEventListener('click',()=>sim(b.dataset.sim)));
+}
+function sim(k){
+  const ti = trialInfo();
+  if (k==='camp') return openCampaign();
+  if (k==='approve'){
+    const r = S.campaigns.filter(c=>c.status==='review'); if(!r.length) return toast('ไม่มีแคมเปญที่รอตรวจ');
+    r.forEach(c=>c.status='live');
+    if (ti.mode==='waiting'){ S.trial.started = Date.now(); toast(`แคมเปญขึ้นแอปลูกค้าแล้ว เริ่มนับวันทดลอง ${RULE.trialDays} วัน`); } else toast('แคมเปญขึ้นแอปลูกค้าแล้ว');
+  }
+  if (k==='claim' || k==='claim400'){
+    const live = S.campaigns.filter(c=>c.status==='live'); if(!live.length) return toast('ยังไม่มีแคมเปญที่เปิดอยู่');
+    if (ti.mode==='ended') return toast('ช่วงทดลองจบแล้ว แคมเปญไม่รับลูกค้าใหม่');
+    let add = k==='claim'?40:400;
+    if (ti.mode!=='paid'){ add = Math.min(add, RULE.trialCap - S.claims); if(add<=0) return toast(`ครบ ${RULE.trialCap} สิทธิ์ทดลองแล้ว`); }
+    if (S.cap){ add = Math.min(add, S.cap - S.claims); if(add<=0) return toast('ถึงเพดานกดรับที่ร้านตั้งไว้แล้ว'); }
+    if (ti.mode==='paid'){
+      let oi = overInfo();
+      if (oi.full && S.sub.autoUp){ const nx = autoUpgrade(); if (nx){ toast(`วงเงินเต็ม อัปเกรดอัตโนมัติเป็น ${nx.name} แล้ว`); oi = overInfo(); } }
+      const room = oi.p.quota + (S.overPaid||0) + oi.limit - S.claims;
+      add = Math.min(add, room); if (add <= 0) { save(); render(); return toast('วงเงินส่วนเกินเต็ม แคมเปญหยุดรับคนใหม่'); }
+    }
+    S.claims += add; live.forEach((c,i)=>{ c.claims += Math.floor(add/live.length) + (i < add%live.length ? 1:0); });
+  }
+  if (k==='use'){
+    const room = S.claims - S.used; if(room<=0) return toast('ยังไม่มีลูกค้าที่กดรับแล้วรอใช้');
+    const add = Math.min(20, room); S.used += add; let left = add;
+    S.campaigns.forEach(c=>{ const m = Math.min(left, c.claims - c.used); c.used += m; left -= m; });
+  }
+  if (k==='end'){ if (ti.mode==='paid') return toast('ร้านนี้ใช้แพ็กจ่ายเงินแล้ว'); if (!S.trial.started) S.trial.started = Date.now(); S.trial.ended = true; }
+  save(); render();
+}
+function openCampaign(){
+  const d = $('#dlg');
+  d.innerHTML = `<form class="dlg" id="cf" method="dialog" novalidate><h2>สร้างแคมเปญ (จำลองหลังบ้านร้าน)</h2><p class="muted small" style="margin-bottom:20px">ในระบบจริงทำที่หลังบ้านร้าน ไม่ใช่หน้าบัญชีร้าน ฉบับย่อสำหรับ Prototype ระบบจริงใช้หน้าสร้างแคมเปญแบบทีละขั้น</p>
+    ${fld('cn1','ชื่อแคมเปญ','text','','value="ส่วนลดลูกค้าใหม่"')}${fld('co1','สิทธิ์ที่ลูกค้าได้','text','','value="ลด 20% ทุกเมนู"')}
+    <div class="fg2">${fld('cq1','จำนวนสิทธิ์','number','','min="1" value="100" inputmode="numeric"')}<div class="field"><label for="cx1">ใช้ได้ถึง</label><select id="cx1"><option>7 วันหลังกดรับ</option><option>14 วันหลังกดรับ</option><option>สิ้นเดือนนี้</option></select></div></div>
+    <div class="note">${ic('info')}<span>แคมเปญจะขึ้นในแอปลูกค้าหลังทีมงานตรวจร้าน ภายใน 1 วันทำการ</span></div>
+    <div class="actions"><button class="btn ghost" type="button" id="cfx">ยกเลิก</button><button class="btn grow" type="submit">สร้างแคมเปญ</button></div></form>`;
+  d.showModal();
+  $('#cfx').onclick = () => d.close();
+  $('#cf').addEventListener('submit', e => { e.preventDefault();
+    const n=$('#cn1').value.trim(), o=$('#co1').value.trim(), q=Number($('#cq1').value);
+    const ok=[setErr('cn1',reqText(n)?'':'ใส่ชื่อแคมเปญ'),setErr('co1',reqText(o)?'':'บอกว่าลูกค้าได้อะไร'),setErr('cq1',q>=1?'':'อย่างน้อย 1 สิทธิ์')];
+    if (ok.includes(false)) return;
+    S.campaigns.push({id:Date.now(), name:n, offer:o, qty:q, status:'review', claims:0, used:0}); save(); d.close(); render();
+    toast('สร้างแล้ว รอทีมงานตรวจร้าน');
+  });
+}
+
+/* ---------- billing ---------- */
+function pageBilling(){
+  if (!S.acct) return pageApp();
+  const ti = trialInfo(), sub = S.sub;
+  const st = sub ? ({active:'<span class="badge ok">ใช้งาน</span>', pending:'<span class="badge warn">รอยืนยันการชำระเงิน</span>', cancelled:'<span class="badge gray">ยกเลิกแล้ว ใช้ได้ถึงสิ้นรอบ</span>'}[sub.status]) : '<span class="badge gray">ทดลองใช้</span>';
+  const pay = S.payments.slice().reverse();
+  const pst = {paid:'<span class="badge ok">ชำระแล้ว</span>', failed:'<span class="badge bad">ไม่สำเร็จ</span>', pending:'<span class="badge warn">รอยืนยัน</span>'};
+  return `<div class="wrap">
+    <div class="app-head"><div><h1 style="font-size:clamp(26px,3.4vw,32px)">แพ็กเกจและการชำระเงิน</h1><p class="muted">ชำระให้ SLUXPOP โดยตรงเท่านั้น พาร์ตเนอร์ไม่มีสิทธิ์รับเงินแทน</p></div></div>
+    ${emailNote()}${pendingPay()?`<div class="alerts"><div class="note warn">${ic('clock')}<span>รอยืนยันการชำระเงินแพ็ก ${planById(pendingPay().plan).name} แพ็กจะเปิดหลังยืนยันยอดเท่านั้น</span><a class="btn ghost sm" href="#/checkout/${pendingPay().plan}?pending=1">ดูสถานะการชำระเงิน</a></div></div>`:''}
+    <div class="split even">
+      <div class="card"><div class="kpi-label"><span>แพ็กปัจจุบัน</span>${st}</div>
+        <div class="kpi-big">${sub?planById(sub.plan).name:'ทดลองใช้ฟรี'}</div>
+        <div class="sum-list" style="margin-top:12px">
+          ${sub?`<div><span>ราคา</span><span>${baht(planById(sub.plan).price)}/เดือน ก่อน VAT</span></div><div><span>${sub.status==='cancelled'?'ใช้ได้ถึง':'ต่ออายุอัตโนมัติ'}</span><span>${thDate(sub.renew)}</span></div><div><span>ล็อกราคาถึง</span><span>${thDate(sub.start + RULE.priceLockMonths*30*DAY)}</span></div>`
+               :`<div><span>สถานะทดลอง</span><span>${ti.mode==='waiting'?'ยังไม่เริ่มนับ':ti.mode==='running'?`เหลือ ${ti.left} วัน`:'จบแล้ว'}</span></div><div><span>แพ็กที่เลือกไว้</span><span>${planById(S.acct.plan).name}</span></div>`}
+          ${S.cap?`<div><span>เพดานกดรับต่อเดือน</span><span>${fmt(S.cap)} สิทธิ์</span></div>`:''}
+        </div>
+        <div class="row" style="margin-top:18px">
+          ${sub && sub.status==='active' ? `<a class="btn ghost" href="#/checkout/${sub.plan}">เปลี่ยนแพ็ก</a><button class="btn quiet" type="button" id="cancelSub">ยกเลิกการต่ออายุ</button>` : sub && sub.status==='pending' ? `<a class="btn" href="#/checkout/${sub.plan}?pending=1">ดูสถานะการชำระเงิน</a>` : `<a class="btn" href="#/checkout/${S.acct.plan}">ซื้อแพ็ก</a>`}
+        </div>
+        <p class="small muted" style="margin-top:14px">อัปเกรดมีผลทันที คิดส่วนต่างตามวันที่เหลือ ดาวน์เกรดและยกเลิกมีผลรอบถัดไป</p>
+      </div>
+      <div class="card"><div class="sec-title"><h3>ขอคืนเงิน</h3></div><p class="muted small">ทีมงานตอบภายใน 3 วันทำการ ทุกคำขอบันทึกไว้ตรวจย้อนหลังได้</p>
+        ${S.refunds.length?`<div class="sum-list" style="margin-top:12px">${S.refunds.map(r=>`<div><span>${thDate(r.at)} ${esc(r.reason)}</span><span><span class="badge warn">รอทีมงานตอบ</span></span></div>`).join('')}</div>`:''}
+        <div class="row" style="margin-top:14px"><button class="btn ghost" type="button" id="refund" ${S.payments.some(p=>p.status==='paid')?'':'disabled'}>ส่งคำขอคืนเงิน</button></div>
+        ${S.payments.some(p=>p.status==='paid')?'':'<p class="hint" style="margin-top:8px">ยังไม่มีรายการที่ชำระแล้ว</p>'}
+      </div>
+    </div>
+    ${limitCard()}${notifCard()}
+    <div class="card" style="margin-top:16px"><div class="sec-title"><h3>ประวัติการชำระเงิน</h3></div>
+      ${pay.length?`<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>วันที่</th><th>รายการ</th><th>วิธีชำระ</th><th class="r">ยอด</th><th>สถานะ</th><th>เอกสาร</th></tr></thead><tbody>
+        ${pay.map(p=>`<tr><td>${thDate(p.at)}</td><td>${p.label ? esc(p.label) : 'แพ็ก '+planById(p.plan).name}</td><td data-l="วิธี">${p.methodName}</td><td class="r" data-l="ยอด">${baht2(p.total)}</td><td>${pst[p.status]}</td><td>${p.status==='paid'?`<button class="linkish" type="button" data-toast="ในระบบจริงจะดาวน์โหลด PDF">ใบเสร็จ / ใบกำกับภาษี</button>`:p.status==='pending'?'<span class="small muted">ออกหลังยืนยันยอด</span>':'<span class="small muted">ไม่มี</span>'}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="empty">${ic('receipt')}<h4>ยังไม่มีรายการชำระเงิน</h4><p>ใบเสร็จและใบกำกับภาษีจะอยู่ที่นี่หลังซื้อแพ็กครั้งแรก</p></div>`}
+    </div><div style="height:64px"></div></div>`;
+}
+function bindBilling(){
+  $$('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));
+  $('#cancelSub')?.addEventListener('click', () => {
+    const d = $('#dlg'), sub = S.sub;
+    d.innerHTML = `<div class="dlg"><h2>ยกเลิกการต่ออายุ</h2><p class="muted" style="margin-top:8px">แพ็ก ${planById(sub.plan).name} ยังใช้ได้ถึง ${thDate(sub.renew)} หลังจากนั้นแคมเปญจะหยุดรับลูกค้าใหม่ ลูกค้าที่กดรับไปแล้วยังใช้ได้จนคูปองหมดเวลา</p>
+      <p class="small muted" style="margin-top:10px">ถ้ากลับมาซื้อใหม่หลังสิ้นรอบ ราคาที่ล็อกไว้จะไม่ติดมาด้วย</p>
+      <div class="actions"><button class="btn ghost" type="button" id="kx">ใช้ต่อ</button><button class="btn grow" type="button" id="ky" style="background:var(--bad)">ยืนยันยกเลิกการต่ออายุ</button></div></div>`;
+    d.showModal(); $('#kx').onclick=()=>d.close(); $('#ky').onclick=()=>{ S.sub.status='cancelled'; save(); d.close(); render(); toast('ยกเลิกการต่ออายุแล้ว'); };
+  });
+  $('#refund')?.addEventListener('click', () => {
+    const d = $('#dlg');
+    d.innerHTML = `<form class="dlg" id="rf" novalidate><h2>ส่งคำขอคืนเงิน</h2>
+      <div class="field" style="margin-top:16px"><label for="rr">เหตุผล</label><select id="rr"><option>ตัดเงินซ้ำ</option><option>ระบบใช้งานไม่ได้ตามที่ตกลง</option><option>ซื้อแพ็กผิด</option><option>อื่นๆ</option></select></div>
+      <div class="field"><label for="rd">รายละเอียด <span class="opt-l">(ไม่บังคับ)</span></label><textarea id="rd"></textarea></div>
+      <div class="actions"><button class="btn ghost" type="button" id="rx">ยกเลิก</button><button class="btn grow" type="submit">ส่งคำขอ</button></div></form>`;
+    d.showModal(); $('#rx').onclick=()=>d.close();
+    $('#rf').addEventListener('submit', e=>{ e.preventDefault(); S.refunds.push({at:Date.now(), reason:$('#rr').value}); save(); d.close(); render(); toast('ส่งคำขอแล้ว ทีมงานตอบภายใน 3 วันทำการ'); });
+  });
+}
+
+/* ---------- checkout ---------- */
+const CO_STEPS = ['แพ็กเกจ','ข้อมูลออกบิล','ค่าส่วนเกิน','วิธีชำระ','ยืนยัน'];
+const METHODS = [ {id:'card', n:'บัตรเครดิต / เดบิต', i:'card', d:'ตัดเงินทันที ต่ออายุอัตโนมัติ'}, {id:'pp', n:'PromptPay', i:'qr', d:'สแกน QR จากแอปธนาคาร'}, {id:'bank', n:'โอนผ่านธนาคาร', i:'bank', d:'ยืนยันยอดภายใน 1 วันทำการ'}, {id:'inv', n:'ใบแจ้งหนี้องค์กร', i:'receipt', d:'เครดิต 30 วัน สำหรับ Professional ขึ้นไป'} ];
+function coState(planId){
+  if (!S.co || S.co.plan !== planId && !S.co.touched) S.co = {plan:planId, step:1, bill:{}, agree:false, method:'pp', sim:'ok', phase:'form'};
+  return S.co;
+}
+function pageCheckout(planId, q){
+  if (!S.acct) return pageApp();
+  const c = coState(planId); c.bill = c.bill || {};
+  if (q.get('pending') && pendingPay()){ c.phase = 'pending'; c.plan = pendingPay().plan; c.method = METHODS.find(m=>m.n===pendingPay().methodName)?.id || 'bank'; c.bill.email = c.bill.email || S.acct.email; }
+  const p = planById(c.plan), a = S.acct;
+  if (c.phase !== 'form') return coResult(c);
+  let body = '';
+  if (c.step === 1){
+    const cur = S.sub?.status === 'active' ? S.sub.plan : null;
+    body = `<h1>เลือกแพ็กเกจ</h1><p class="muted intro">ราคายังไม่รวม VAT 7% รอบบิลเริ่มวันที่ชำระสำเร็จ</p>
+      <div class="opts">${RULE.plans.map(x=>`<label class="opt"><input type="radio" name="cp" value="${x.id}" ${x.id===c.plan?'checked':''}><span><b>${x.name} ${x.id===cur?'<span class="badge gray" style="margin-left:6px">แพ็กปัจจุบัน</span>':''}</b><small>${fmt(x.quota)} สิทธิ์ต่อเดือน เกินคิด ${baht2(x.over)}/สิทธิ์</small></span><span class="opt-r">${baht(x.price)}<small>/เดือน</small></span></label>`).join('')}</div>
+      ${cur?`<p class="hint" style="margin-top:12px">${planIdx(c.plan)>planIdx(cur)?'อัปเกรดมีผลทันที คิดส่วนต่างตามวันที่เหลือในรอบนี้':planIdx(c.plan)<planIdx(cur)?'ดาวน์เกรดมีผลรอบบิลถัดไป':'นี่คือแพ็กปัจจุบันของคุณ'}</p>`:''}
+      <div class="actions"><a class="btn ghost lg" href="#/app/billing">ยกเลิก</a><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (c.step === 2){
+    const b = c.bill;
+    body = `<h1>ข้อมูลออกบิล</h1><p class="muted intro">ใช้ออกใบเสร็จและใบกำกับภาษี แก้ไขได้ภายหลัง</p>
+      ${fld('bn', a.entity==='นิติบุคคล'?'ชื่อบริษัทตามทะเบียน':'ชื่อผู้ซื้อ','text','organization',`value="${esc(b.name ?? (a.entity==='นิติบุคคล'?a.shop:a.name))}"`)}
+      ${fld('bt','เลขประจำตัวผู้เสียภาษี <span class="opt-l">(ไม่บังคับ ถ้าต้องการใบกำกับภาษีเต็มรูป)</span>','text','',`inputmode="numeric" maxlength="13" value="${esc(b.tax||'')}"`)}
+      <div class="field" id="f-ba"><label for="ba">ที่อยู่ออกบิล</label><textarea id="ba" autocomplete="street-address">${esc(b.addr||'')}</textarea><div class="err" id="e-ba"></div></div>
+      ${fld('be','อีเมลรับบิลและใบเสร็จ','email','email',`value="${esc(b.email ?? S.notif?.billEmail ?? a.email)}"`)}
+      <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (c.step === 3){
+    const nx = RULE.plans[planIdx(p.id)+1];
+    body = `<h1>ข้อตกลงค่าส่วนเกิน</h1><p class="muted intro">อ่านก่อนยืนยัน เพื่อไม่มีบิลที่ไม่คาดคิด</p>
+      <div class="card"><div class="sum-list">
+        <div><span>โควตาต่อเดือน</span><span>${fmt(p.quota)} สิทธิ์</span></div>
+        <div><span>เกินโควตา</span><span>${baht2(p.over)} ต่อสิทธิ์ (ค่าตัวอย่าง)</span></div>
+        <div><span>Best Price Protection</span><span>${nx?`ไม่เกินราคา ${nx.name} ${baht(nx.price)}`:'ราคาส่วนเกินคงที่'}</span></div>
+        <div><span>แจ้งเตือน</span><span>เมื่อใช้ถึง ${RULE.alerts.join('%, ')}%</span></div>
+      </div></div>
+      ${nx?`<p class="hint" style="margin-top:12px">ตัวอย่าง: เดือนที่มีคนกดรับ ${fmt(p.quota + 500)} สิทธิ์ จ่าย ${baht(billFor(planIdx(p.id), p.quota+500).total)} ก่อน VAT</p>`:''}
+      <div class="field" style="margin-top:20px"><label for="cap">ตั้งเพดานกดรับต่อเดือน <span class="opt-l">(ไม่บังคับ)</span></label><input id="cap" type="number" min="${p.quota}" max="${p.quota*(1+(S.limitPct||RULE.overLimitPct)/100)}" inputmode="numeric" placeholder="ไม่ตั้งเพดาน" value="${esc(c.cap||'')}"><span class="hint">ตั้งได้ ${fmt(p.quota)}–${fmt(p.quota*(1+(S.limitPct||RULE.overLimitPct)/100))} สิทธิ์ (โควตา + วงเงินส่วนเกิน) ถึงเพดานแล้วแคมเปญหยุดรับลูกค้าใหม่ บิลจะไม่เกินตัวเลขที่คุณคุมได้</span><div class="err" id="e-cap"></div></div>
+      <label class="opt"><input type="checkbox" id="agr" ${c.agree?'checked':''}><span>เข้าใจและยอมรับการคิดค่าส่วนเกินตาม<a href="#/legal/billing">นโยบายการต่ออายุและคืนเงิน</a></span></label><div class="err" id="e-agr" style="margin-top:8px"></div>
+      <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (c.step === 4){
+    const pi = planIdx(p.id);
+    body = `<h1>วิธีชำระเงิน</h1><p class="muted intro">ทุกช่องทางชำระให้ SLUXPOP โดยตรง</p>
+      <div class="opts">${METHODS.map(m=>{ const dis = m.id==='inv' && !p.invoice; return `<label class="opt"><input type="radio" name="pm" value="${m.id}" ${c.method===m.id?'checked':''} ${dis?'disabled':''}><span style="display:flex;gap:12px">${ic(m.i)}<span><b>${m.n}</b><small>${dis?'ใช้ได้กับแพ็ก Professional ขึ้นไป':m.d}</small></span></span></label>`; }).join('')}</div>
+      <p class="hint" style="margin-top:12px">ระบบจริงจะพาไปหน้าชำระเงินของผู้ให้บริการ SLUXPOP ไม่เก็บเลขบัตรของคุณ</p>
+      <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">ไปต่อ</button></div>`;
+  }
+  if (c.step === 5){
+    const vat = p.price * RULE.vat, total = p.price + vat, m = METHODS.find(x=>x.id===c.method);
+    const instant = c.method==='card' || c.method==='pp';
+    body = `<h1>ตรวจและยืนยัน</h1><p class="muted intro">แพ็กจะเปิดเมื่อยืนยันการชำระเงินแล้วเท่านั้น</p>
+      <div class="card"><div class="sum-list">
+        <div><span>แพ็ก</span><span>${p.name} ${fmt(p.quota)} สิทธิ์/เดือน</span></div>
+        <div><span>รอบบิล</span><span>${thDate(Date.now())} ถึง ${thDate(Date.now()+30*DAY)}</span></div>
+        <div><span>ราคา</span><span>${baht2(p.price)}</span></div>
+        <div><span>VAT 7%</span><span>${baht2(vat)}</span></div>
+        <div class="total"><span>ชำระวันนี้</span><span>${baht2(total)}</span></div>
+      </div></div>
+      ${S.sub?.status==='active' && planIdx(c.plan)>planIdx(S.sub.plan)?`<p class="hint" style="margin-top:8px">อัปเกรดกลางรอบ: ระบบจริงหักส่วนที่จ่ายไปแล้วตามวันที่เหลือ Prototype แสดงราคาเต็ม</p>`:''}
+      <div class="sum-list small muted" style="margin-top:12px">
+        <div><span>วิธีชำระ</span><span>${m.n}</span></div>
+        <div><span>ต่ออายุ</span><span>${c.method==='card'?'ตัดบัตรอัตโนมัติทุกเดือน':'ส่งใบแจ้งชำระล่วงหน้า 7 วัน'}</span></div>
+        <div><span>ใบเสร็จส่งไปที่</span><span>${esc(c.bill.email)}</span></div>
+      </div>
+      ${instant?`<fieldset class="sim" style="margin-top:20px"><h4>จำลองผลการชำระเงิน (Prototype)</h4><div class="opts two">
+        <label class="opt"><input type="radio" name="sm" value="ok" ${c.sim==='ok'?'checked':''}><span>สำเร็จ</span></label><label class="opt"><input type="radio" name="sm" value="fail" ${c.sim==='fail'?'checked':''}><span>ไม่สำเร็จ</span></label></div></fieldset>`
+        :`<div class="note warn" style="margin-top:16px">${ic('clock')}<span>${m.n}ต้องรอทีมการเงินยืนยันยอด แพ็กจะเปิดหลังยืนยัน</span></div>`}
+      <div class="actions"><button class="btn ghost lg" type="button" data-back>ย้อนกลับ</button><button class="btn lg grow" type="submit">${c.method==='inv'?'ขอใบแจ้งหนี้':c.method==='bank'?'รับข้อมูลการโอน':'ชำระ '+baht2(total)}</button></div>`;
+  }
+  return `<div class="wrap flow"><div class="flow-main">${stepper(CO_STEPS, c.step)}<form id="co" novalidate>${body}</form></div>
+    <aside class="card"><h3>สรุปคำสั่งซื้อ</h3><div class="sum-list" style="margin-top:12px"><div><span>แพ็ก</span><span>${p.name}</span></div><div><span>โควตา</span><span>${fmt(p.quota)} สิทธิ์/เดือน</span></div><div><span>ราคา</span><span>${baht(p.price)}/เดือน</span></div><div><span>รวม VAT</span><span>${baht2(p.price*(1+RULE.vat))}</span></div></div>
+      <p class="small muted" style="margin-top:14px">ยกเลิกการต่ออายุได้ทุกเมื่อในหลังบ้านร้าน มีผลรอบถัดไป</p></aside></div>`;
+}
+function coResult(c){
+  const p = planById(c.plan), total = p.price*(1+RULE.vat);
+  if (c.phase === 'pp') return `<div class="wrap"><div class="result"><h1>สแกนเพื่อชำระ ${baht2(total)}</h1><p>เปิดแอปธนาคาร สแกน QR นี้ภายใน 15 นาที</p>
+    <div class="card" style="text-align:center">${qrSvg(99,'pp-qr')}<p class="small muted" style="margin-top:12px">PromptPay ของ SLUXPOP (ตัวอย่าง)</p></div>
+    <div class="row"><button class="btn ghost" type="button" data-co="back">เปลี่ยนวิธีชำระ</button><button class="btn" type="button" data-co="scanned">จำลอง: สแกนจ่ายแล้ว</button></div></div></div>`;
+  if (c.phase === 'processing') return `<div class="wrap"><div class="result" role="status"><div class="spinner"></div><h1>กำลังรอผลการชำระเงิน</h1><p>อย่าปิดหน้านี้ ใช้เวลาไม่เกิน 1 นาที</p></div></div>`;
+  if (c.phase === 'ok') return `<div class="wrap"><div class="result ok"><div class="big-ic">${ic('check')}</div><h1>เปิดแพ็ก ${p.name} แล้ว</h1><p>ชำระ ${baht2(total)} เรียบร้อย ใบเสร็จส่งไปที่ ${esc(c.bill.email)}</p>
+    <div class="card"><div class="sum-list"><div><span>โควตา</span><span>${fmt(p.quota)} สิทธิ์/เดือน</span></div><div><span>ต่ออายุ</span><span>${thDate(S.sub.renew)}</span></div><div><span>ล็อกราคาถึง</span><span>${thDate(S.sub.start+RULE.priceLockMonths*30*DAY)}</span></div></div></div>
+    <div class="row"><a class="btn lg" href="#/app">ไปหน้าภาพรวม</a></div><p class="small muted" style="margin-top:12px" id="redir">พาไปหน้าภาพรวมใน 5 วินาที</p></div></div>`;
+  if (c.phase === 'fail') return `<div class="wrap"><div class="result bad"><div class="big-ic">${ic('x')}</div><h1>ชำระเงินไม่สำเร็จ</h1><p>ธนาคารปฏิเสธรายการ ยังไม่มีการตัดเงิน ${S.sub?.status==='active'?'แพ็กเดิมยังใช้ได้ตามปกติ':'ช่วงทดลองยังใช้ได้ตามเดิม'}</p>
+    <div class="row"><button class="btn ghost" type="button" data-co="method">เปลี่ยนวิธีชำระ</button><button class="btn" type="button" data-co="retry">ลองอีกครั้ง</button></div></div></div>`;
+  if (c.phase === 'pending') return `<div class="wrap"><div class="result wait"><div class="big-ic">${ic('clock')}</div><h1>รอยืนยันการชำระเงิน</h1><p>${c.method==='inv'?`ส่งใบแจ้งหนี้ไปที่ ${esc(c.bill.email)} แล้ว ครบกำหนดชำระใน 30 วัน`:'โอนตามข้อมูลด้านล่าง ทีมการเงินยืนยันยอดภายใน 1 วันทำการ'} แพ็กจะเปิดหลังยืนยันยอดเท่านั้น</p>
+    <div class="card"><div class="sum-list"><div><span>ยอดชำระ</span><span>${baht2(total)}</span></div><div><span>บัญชีรับเงิน</span><span>บริษัท SLUXPOP (เลขบัญชีแสดงในระบบจริง)</span></div><div><span>อ้างอิง</span><span class="num">INV-${String(S.payments.length).padStart(5,'0')}</span></div></div>
+      ${c.method==='bank'?`<div class="field" style="margin:16px 0 0"><label for="slip">แนบสลิป <span class="opt-l">(ไม่บังคับ ช่วยให้ยืนยันเร็วขึ้น)</span></label><input id="slip" type="file" accept="image/*"></div>`:''}</div>
+    <div class="row"><a class="btn ghost" href="#/app">กลับหน้าภาพรวม</a><button class="btn" type="button" data-co="confirm">จำลอง: ทีมการเงินยืนยันยอดแล้ว</button></div></div></div>`;
+  return '';
+}
+function activate(c, method){
+  const p = planById(c.plan);
+  const last = pendingPay(); if (last) last.status = 'paid';
+  else S.payments.push({at:Date.now(), plan:p.id, total:p.price*(1+RULE.vat), status:'paid', methodName:METHODS.find(m=>m.id===method).n});
+  const keepStart = S.sub && S.sub.status!=='pending' && S.sub.start;
+  S.sub = {plan:p.id, status:'active', start: keepStart || Date.now(), renew: Date.now()+30*DAY};
+  if (c.cap) S.cap = Number(c.cap); S.trial.ended = true;
+  if (!keepStart){ S.claims = 0; S.used = 0; S.overPaid = 0; S.overPaidBaht = 0; S.raiseReq = null; } // new paid month starts its own count
+  S.campaigns.forEach(x=>{ if(x.status==='paused') x.status='live'; });
+}
+let redirTimer;
+function bindCheckout(){
+  const c = S.co; if(!c) return;
+  if (c.phase !== 'form'){
+    $$('[data-co]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.co;
+      if (k==='back'||k==='method'){ c.phase='form'; c.step=4; }
+      if (k==='retry'){ c.phase='form'; c.step=5; }
+      if (k==='scanned'){ c.phase='processing'; save(); render(); return setTimeout(()=>{ finish(c); }, 1600); }
+      if (k==='confirm'){ activate(c, c.method); c.phase='ok'; }
+      save(); render(); }));
+    if (c.phase==='ok'){ let t=5; clearInterval(redirTimer); redirTimer=setInterval(()=>{ t--; const el=$('#redir'); if(!el){clearInterval(redirTimer);return} if(t<=0){clearInterval(redirTimer); S.co=null; save(); location.hash='#/app';} else el.textContent=`พาไปหน้าภาพรวมใน ${t} วินาที`; },1000); }
+    return;
+  }
+  const f = $('#co');
+  $$('[data-back]', f).forEach(b=>b.addEventListener('click',()=>{ c.step--; save(); render(); }));
+  f.addEventListener('submit', e => { e.preventDefault();
+    if (c.step===1){ c.plan = f.querySelector('input[name=cp]:checked').value; c.touched = true; history.replaceState(null,'','#/checkout/'+c.plan); }
+    if (c.step===2){ const b={name:$('#bn').value.trim(), tax:$('#bt').value.replace(/\D/g,''), addr:$('#ba').value.trim(), email:$('#be').value.trim()}; c.bill=b;
+      const ok=[setErr('bn',reqText(b.name)?'':'ใส่ชื่อผู้ซื้อ'),setErr('bt',!b.tax||b.tax.length===13?'':'เลขผู้เสียภาษีต้องมี 13 หลัก'),setErr('ba',b.addr.length>=10?'':'ใส่ที่อยู่สำหรับออกบิล'),setErr('be',reqEmail(b.email)?'':'ใส่อีเมลให้ถูกรูปแบบ')];
+      save(); if(ok.includes(false)){ f.querySelector('.bad input, .bad textarea')?.focus(); return; } }
+    if (c.step===3){ const p=planById(c.plan); c.cap=$('#cap').value; c.agree=$('#agr').checked;
+      const capMax = p.quota*(1+(S.limitPct||RULE.overLimitPct)/100); const okCap = setErr('cap', !c.cap ? '' : Number(c.cap)<p.quota ? `เพดานต้องไม่น้อยกว่าโควตา ${fmt(p.quota)} สิทธิ์` : Number(c.cap)>capMax ? `ตั้งได้ไม่เกิน ${fmt(capMax)} สิทธิ์ (โควตา + วงเงินส่วนเกิน)` : '');
+      if (!c.agree){ $('#e-agr').innerHTML = ic('alert')+'<span>ต้องยอมรับข้อตกลงค่าส่วนเกินก่อน</span>'; save(); return; } if(!okCap) return; }
+    if (c.step===4){ c.method = f.querySelector('input[name=pm]:checked')?.value || 'pp'; }
+    if (c.step===5){ const sm = f.querySelector('input[name=sm]:checked'); if (sm) c.sim = sm.value;
+      if (!c.reauth){ return reauth(() => { c.reauth = true; save(); f.requestSubmit(); }); }
+      if (c.method==='bank'||c.method==='inv'){ const p=planById(c.plan); S.payments.push({at:Date.now(), plan:p.id, total:p.price*(1+RULE.vat), status:'pending', methodName:METHODS.find(m=>m.id===c.method).n});
+        if (!S.sub || S.sub.status!=='active') S.sub = {plan:p.id, status:'pending', start:Date.now(), renew:Date.now()+30*DAY};
+        c.phase='pending'; save(); render(); return; }
+      if (c.method==='pp'){ c.phase='pp'; save(); render(); return; }
+      c.phase='processing'; save(); render(); setTimeout(()=>finish(c), 1600); return; }
+    c.step++; save(); render();
+  });
+}
+function finish(c){
+  const p = planById(c.plan);
+  if (c.sim === 'fail'){ S.payments.push({at:Date.now(), plan:p.id, total:p.price*(1+RULE.vat), status:'failed', methodName:METHODS.find(m=>m.id===c.method).n}); c.phase='fail'; }
+  else { activate(c, c.method); c.phase='ok'; }
+  save(); if (location.hash.startsWith('#/checkout')) render();
+}
+
+/* ---------- toast ---------- */
+let tt; function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('show'),2600); }
+
+/* ---------- hero motion (one moment) ---------- */
+function heroMotion(){
+  const nums = $$('[data-count]'), btn = $('#phBtn'), top = $('#cTop');
+  const done = () => { if(btn){ btn.classList.add('got'); btn.innerHTML = ic('check') + 'รับสิทธิ์แล้ว'; } };
+  if (reduce){ done(); return; }
+  nums.forEach(el => { const to = Number(el.dataset.count), suf = el.dataset.suffix||''; const t0 = performance.now();
+    const step = now => { const k = Math.min(1,(now-t0)/1000), e = 1-Math.pow(1-k,3); el.textContent = fmt(Math.round(to*e)) + suf; if(k<1) requestAnimationFrame(step); };
+    el.textContent = '0'+suf; requestAnimationFrame(step); });
+  setTimeout(() => { top?.classList.add('tear'); done(); }, 1300);
+}
+
+/* ---------- router ---------- */
+function parse(){
+  const h = location.hash.slice(1) || '/'; const [path, qs] = h.split('?'); const q = new URLSearchParams(qs||'');
+  return { path: path || '/', parts: path.split('/').filter(Boolean), q };
+}
+function render(){
+  const {path, parts, q} = parse();
+  const ref = (q.get('ref')||'').toUpperCase();
+  if (ref && PARTNERS[ref] && !S.refCode && !S.acct){ S.refCode = ref; save(); toast('บันทึกพาร์ตเนอร์ผู้แนะนำแล้ว'); }
+  if (parts[0]==='signup' && q.get('plan')){ S.su.d.plan = q.get('plan'); S.su.d.planTouched = true; save(); }
+  const hdr = $('#hdr'), view = $('#view'), ftr = $('#ftr'), m = $('#mcta');
+  const isApp = parts[0]==='app' || parts[0]==='checkout', isFlow = parts[0]==='signup' || parts[0]==='login';
+  hdr.classList.remove('open'); document.body.classList.remove('has-claimbar'); clearInterval(cdTimer);
+  hdr.innerHTML = isApp ? appHeader(path.replace(/\/$/,'')) : isFlow ? flowHeader(parts[0]==='login') : siteHeader('/'+(parts[0]||''));
+  ftr.innerHTML = isApp || isFlow ? '' : footer(); ftr.hidden = isApp || isFlow;
+  const marketing = !isApp && !isFlow && !(parts[0]==='deals' && parts[1]) && parts[0]!=='me'; m.classList.toggle('show', marketing); document.body.classList.toggle('has-mcta', marketing);
+  let html = '', title = 'SLUXPOP', after = null;
+  switch(parts[0]){
+    case undefined: html = pageHome(); title = 'SLUXPOP แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ'; after = () => { heroMotion(); bindRails();  }; break;
+    case 'solutions': html = pageSolutions(parts[1]); title = 'โซลูชัน | SLUXPOP'; break;
+    case 'pricing': html = pagePricing(); title = 'แพ็กเกจและราคา | SLUXPOP'; after = () => bindCalc(); break;
+    case 'enterprise': html = pageEnterprise(); title = 'สำหรับองค์กร | SLUXPOP'; after = () => bindSimpleForm('entForm', [['en',reqText,'ใส่ชื่อผู้ติดต่อ'],['ec',reqText,'ใส่ชื่อบริษัท'],['ee',reqEmail,'ใส่อีเมลบริษัท'],['ep',reqPhone,'ใส่เบอร์โทร']], f => { f.innerHTML = `<div class="result ok" style="margin:24px auto"><div class="big-ic">${ic('check')}</div><h2 style="font-size:24px">ส่งข้อมูลแล้ว</h2><p>ทีมธุรกิจจะติดต่อกลับภายใน 1 วันทำการ</p></div>`; }); break;
+    case 'partners': html = pagePartners(); title = 'ร่วมเป็นพาร์ตเนอร์ | SLUXPOP'; after = () => {
+        $$('[data-jump]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();$('#pform').scrollIntoView({behavior:reduce?'auto':'smooth'});setTimeout(()=>$('#pn').focus({preventScroll:true}),400);}));
+        bindSimpleForm('pForm', [['pn',reqText,'ใส่ชื่อ นามสกุล'],['pp',reqPhone,'ใส่เบอร์โทร 10 หลัก'],['pe',reqEmail,'ใส่อีเมลให้ถูกรูปแบบ']], f => {
+          if (!$('#pc').checked){ $('#e-pc').innerHTML = ic('alert')+'<span>ต้องยอมรับข้อตกลงก่อนสมัคร</span>'; return; }
+          f.innerHTML = `<div class="result ok" style="margin:24px auto"><div class="big-ic">${ic('check')}</div><h2 style="font-size:24px">ส่งใบสมัครแล้ว</h2><p>ทีมงานจะติดต่อกลับภายใน 3 วันทำการ เพื่อคุยรายละเอียดและข้อตกลง</p></div>`; }); }; break;
+    case 'me': html = pageMe(); title = 'คูปองของฉัน | SLUXPOP'; after = bindMe; break;
+    case 'deals': if (parts[1]){ const c = cardById(parts[1]); html = pageDeal(parts[1]); title = (c?c.t:'ไม่พบคูปอง')+' | SLUXPOP'; after = () => bindDeal(parts[1]); } else { html = pageDeals(); title = 'แคมเปญ | SLUXPOP'; after = bindDeals; } break;
+    case 'about': html = pageAbout(); title = 'เกี่ยวกับเรา | SLUXPOP'; break;
+    case 'legal': html = pageLegal(parts[1]); title = 'ข้อตกลงและนโยบาย | SLUXPOP'; break;
+    case 'signup': html = pageSignup(); title = 'เริ่มทดลองใช้ฟรี | SLUXPOP'; after = bindSignup; break;
+    case 'login': html = pageLogin(); title = 'เข้าสู่ระบบร้าน | SLUXPOP'; after = bindLogin; break;
+    case 'app': if (parts[1]==='billing'){ html = pageBilling(); after = () => { bindBilling(); bindNotif(); bindEmail(); bindLimit(); }; title='แพ็กเกจและการชำระเงิน | SLUXPOP'; } else { html = pageApp(); after = () => { bindApp(); bindEmail(); bindLimit(); }; title='ภาพรวมร้าน | SLUXPOP'; } break;
+    case 'checkout': html = pageCheckout(parts[1]||'business', q); title = 'ซื้อแพ็กเกจ | SLUXPOP'; after = bindCheckout; break;
+    default: html = `<div class="wrap"><div class="result"><h1>ไม่พบหน้านี้</h1><div class="row"><a class="btn" href="#/">กลับหน้าแรก</a></div></div></div>`;
+  }
+  view.innerHTML = html; document.title = title;
+  const mb = $('#menuBtn'); if (mb) mb.onclick = () => { const o = hdr.classList.toggle('open'); mb.setAttribute('aria-expanded', o); mb.innerHTML = ic(o?'x':'menu'); };
+  if (after) after();
+}
+let lastPath = null;
+addEventListener('hashchange', () => { const p = parse().path; const changed = p !== lastPath; lastPath = p; render(); if (changed){ scrollTo(0,0); $('#view').focus({preventScroll:true}); } });
+$('#reset').onclick = () => { localStorage.removeItem(KEY); S = fresh(); location.hash = '#/'; render(); toast('ล้างข้อมูลจำลองแล้ว'); };
+lastPath = parse().path; render();
+</script>
+</body>
+</html>

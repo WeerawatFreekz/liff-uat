@@ -116,7 +116,6 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/vendor/invites/preview", s.requireUser(s.vendorInvitePreview))
 	mux.HandleFunc("POST /v1/vendor/invites/accept", s.requireUser(s.vendorInviteAccept))
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))
-	mux.HandleFunc("GET /v1/shop/link-name", s.requireUser(s.shopLinkName))
 	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.shopPhoto))
 	mux.HandleFunc("GET /v1/shop/invite", s.requireUser(s.shopInvite))
 	mux.HandleFunc("POST /v1/shop/invite", s.requireUser(s.act("shop.invite_open", "site_application", "", s.claimShopInvite)))

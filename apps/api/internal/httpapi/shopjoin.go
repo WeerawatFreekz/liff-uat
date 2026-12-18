@@ -32,7 +32,6 @@ const (
 // shopDetails is what the shop fills in.
 type shopDetails struct {
 	ShopName    string   `json:"shopName"`
-	LinkName    string   `json:"linkName"` // wished for; "" = later
 	Category    string   `json:"category"`
 	InPlace     bool     `json:"inPlace"`    // in a mall or market; false = on the street
 	PlaceID     string   `json:"placeId"`    // "" = not in the list: placeOther
@@ -59,7 +58,8 @@ type shopApplication struct {
 	shopDetails
 	Status      string    `json:"status"` // pending | changes | approved | rejected
 	Rev         int       `json:"rev"`
-	Note        string    `json:"note"` // from SLUXPOP: what to change, or why not
+	LinkName    string    `json:"linkName"` // given by SLUXPOP; "" = none yet
+	Note        string    `json:"note"`     // from SLUXPOP: what to change, or why not
 	SubmittedAt time.Time `json:"submittedAt"`
 	PlaceName   string    `json:"placeName"` // of placeId
 	AreaName    string    `json:"areaName"`  // of areaId, or the place's
@@ -82,7 +82,6 @@ func (d *shopDetails) clean(photos bool) string {
 			return "มีตัวอักษรที่ใช้ไม่ได้"
 		}
 	}
-	d.LinkName = strings.ToLower(strings.TrimSpace(d.LinkName))
 	d.LineOA = strings.ToLower(strings.TrimSpace(d.LineOA))
 	if d.LineOA != "" && !strings.HasPrefix(d.LineOA, "@") {
 		d.LineOA = "@" + d.LineOA
@@ -90,17 +89,17 @@ func (d *shopDetails) clean(photos bool) string {
 	long := func(s string, n int) bool { return utf8.RuneCountInString(s) > n }
 	switch {
 	case d.ShopName == "" || long(d.ShopName, 60):
-		return "กรุณาใส่ชื่อร้าน ไม่เกิน 60 ตัวอักษร"
+		return "กรุณาใส่ชื่อร้านหรือธุรกิจ ไม่เกิน 60 ตัวอักษร"
 	case d.Category == "" || !campaignCategories[d.Category]:
-		return "กรุณาเลือกประเภทร้าน"
+		return "กรุณาเลือกประเภทธุรกิจ"
 	case long(d.PlaceOther, 80) || long(d.AreaOther, 80) || long(d.Floor, 40):
-		return "ข้อความเรื่องที่ตั้งร้านยาวเกินไป"
+		return "ข้อความเรื่องที่ตั้งยาวเกินไป"
 	case d.Hours == "" || long(d.Hours, 100):
 		return "กรุณาใส่เวลาเปิดปิด ไม่เกิน 100 ตัวอักษร"
 	case d.LineOA != "" && !lineOARe.MatchString(d.LineOA):
 		return "LINE OA ต้องเป็น ID เช่น @padaeng"
 	case photos && d.PhotoURL == "":
-		return "กรุณาใส่รูปหน้าร้าน"
+		return "กรุณาใส่รูปหน้าร้านหรืออาคาร"
 	case !photos && d.PhotoURL != "":
 		return "ยังอัปโหลดรูปไม่ได้ในตอนนี้"
 	case d.Province != "" && !isProvince(d.Province):
@@ -108,10 +107,10 @@ func (d *shopDetails) clean(photos bool) string {
 	case badDistrict(d.Province, d.District, d.Tambon) != "":
 		return badDistrict(d.Province, d.District, d.Tambon)
 	case (d.Lat == nil) != (d.Lng == nil) || d.Lat != nil && !inThailand(*d.Lat, *d.Lng):
-		return "ตำแหน่งร้านต้องอยู่ในประเทศไทย"
+		return "ตำแหน่งต้องอยู่ในประเทศไทย"
 	}
 	if _, ok := cleanName(d.ContactName, 60, true); !ok {
-		return "กรุณาใส่ชื่อผู้ดูแลร้าน"
+		return "กรุณาใส่ชื่อผู้ดูแล"
 	}
 	if d.InPlace {
 		d.AreaID, d.AreaOther, d.Lat, d.Lng, d.Stations, d.Tambon, d.NearPlace = "", "", nil, nil, []string{}, "", false
@@ -128,7 +127,7 @@ func (d *shopDetails) clean(photos bool) string {
 	d.PlaceOther, d.Floor = "", ""
 	switch {
 	case d.Lat == nil:
-		return "กรุณาใส่ตำแหน่งร้าน"
+		return "กรุณาใส่ตำแหน่งบนแผนที่"
 	case d.Province == "":
 		return "กรุณาเลือกจังหวัด"
 	case d.District == "":
@@ -159,7 +158,7 @@ func (d *shopDetails) cleanStations() string {
 		case st == nil:
 			return "ไม่พบสถานีนี้ กรุณาเลือกใหม่"
 		case metresBetween(*d.Lat, *d.Lng, st.Lat, st.Lng) > farthestStation:
-			return st.Title + " อยู่ไกลจากตำแหน่งร้านเกินไป กรุณาเลือกใหม่"
+			return st.Title + " อยู่ไกลจากตำแหน่งบนแผนที่เกินไป กรุณาเลือกใหม่"
 		case !slices.Contains(out, id):
 			out = append(out, id)
 		}
@@ -221,36 +220,6 @@ func (s *Server) shopOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// GET /v1/shop/link-name?name=&area= — may a new shop have this link name.
-func (s *Server) shopLinkName(w http.ResponseWriter, r *http.Request) {
-	sess, _ := sessionFrom(r)
-	ctx := r.Context()
-	if !s.allow(ctx, "rl:link:"+sess.UserID, 300, time.Hour) {
-		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
-		return
-	}
-	name := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
-	c, err := checkLink(ctx, s.DB, name, "")
-	if err == nil && c.State == "taken" {
-		var area string
-		if id := r.URL.Query().Get("area"); uuidRe.MatchString(id) {
-			err = s.DB.QueryRow(ctx, `SELECT name FROM link_names WHERE area_id = $1`, id).Scan(&area)
-			if errors.Is(err, pgx.ErrNoRows) {
-				err = nil
-			}
-		}
-		if err == nil {
-			c.Suggest, err = suggestLink(ctx, s.DB, name, area)
-		}
-	}
-	if err != nil {
-		s.internal(w, "shop link name", err)
-		return
-	}
-	c.Warn = nil // for the approver only
-	writeJSON(w, http.StatusOK, c)
 }
 
 // POST /v1/shop/photo {"data": "<base64 of the picture>"} — the shopfront.
@@ -335,23 +304,12 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.PhotoURL != "" && !s.Images.Owns(d.PhotoURL) {
-		bad("กรุณาอัปโหลดรูปหน้าร้านใหม่")
+		bad("กรุณาอัปโหลดรูปใหม่")
 		return
 	}
 	if !in.Terms {
 		bad("กรุณายอมรับข้อตกลงร้านค้า")
 		return
-	}
-	if d.LinkName != "" {
-		c, err := checkLink(ctx, s.DB, d.LinkName, "")
-		if err != nil {
-			s.internal(w, "check link name", err)
-			return
-		}
-		if c.State != "free" {
-			bad("ชื่อลิงก์: " + c.Message)
-			return
-		}
 	}
 	if d.PlaceID != "" {
 		var ok bool
@@ -378,34 +336,34 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "encrypt contact", err)
 		return
 	}
-	args := []any{sess.UserID, d.ShopName, d.LinkName, d.Category, d.InPlace, d.PlaceID, d.PlaceOther, d.Floor, d.AreaID, d.AreaOther,
+	args := []any{sess.UserID, d.ShopName, d.Category, d.InPlace, d.PlaceID, d.PlaceOther, d.Floor, d.AreaID, d.AreaOther,
 		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion,
 		d.District, d.Tambon, d.Stations, d.NearPlace}
 	var id string
 	if r.PathValue("id") == "" {
 		err = s.useInvite(ctx, in.InviteID, sess.UserID, func(tx pgx.Tx) (string, error) {
 			err := tx.QueryRow(ctx, `
-			INSERT INTO shop_applications (user_id, shop_name, link_name, category, in_place, place_id, place_other, floor, area_id, area_other,
+			INSERT INTO shop_applications (user_id, shop_name, category, in_place, place_id, place_other, floor, area_id, area_other,
 				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version,
 				district, tambon, stations, near_place)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, $8, NULLIF($9, '')::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+			VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, $6, $7, NULLIF($8, '')::uuid, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 			RETURNING id::text`, args...).Scan(&id)
 			return id, err
 		})
 	} else {
 		err = s.DB.QueryRow(ctx, `
-			UPDATE shop_applications SET shop_name = $2, link_name = $3, category = $4, in_place = $5, place_id = NULLIF($6, '')::uuid, place_other = $7,
-				floor = $8, area_id = NULLIF($9, '')::uuid, area_other = $10, province = $11, lat = $12, lng = $13, photo_url = $14, hours = $15,
-				line_oa = $16, contact_name_enc = $17, terms_version = $18, terms_at = now(),
-				district = $19, tambon = $20, stations = $21, near_place = $22,
+			UPDATE shop_applications SET shop_name = $2, category = $3, in_place = $4, place_id = NULLIF($5, '')::uuid, place_other = $6,
+				floor = $7, area_id = NULLIF($8, '')::uuid, area_other = $9, province = $10, lat = $11, lng = $12, photo_url = $13, hours = $14,
+				line_oa = $15, contact_name_enc = $16, terms_version = $17, terms_at = now(),
+				district = $18, tambon = $19, stations = $20, near_place = $21,
 				status = 'pending', rev = rev + 1, submitted_at = now()
-			WHERE id = $23 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
+			WHERE id = $22 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
 	}
 	switch {
 	case errors.Is(err, errInviteGone):
 		writeErr(w, http.StatusForbidden, "invite_gone", shopInviteGone)
 	case isUniqueViolation(err):
-		writeErr(w, http.StatusConflict, "exists", "มีร้านที่รอตรวจอยู่แล้ว")
+		writeErr(w, http.StatusConflict, "exists", "มีคำขอที่รอตรวจอยู่แล้ว")
 	case pgCode(err) == "23503":
 		bad("ไม่พบจุดหรือสถานที่นี้ กรุณาเลือกใหม่")
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):

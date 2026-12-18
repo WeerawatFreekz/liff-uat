@@ -3,7 +3,7 @@
 // opened with the invitation they were sent ("?shop=..."). Also
 // the spots people know shops by, and the link names. Only SLUXPOP says
 // where a shop is and what its link is called: docs/shop-links-rules.md.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   api,
   categories,
@@ -184,6 +184,7 @@ function Desk({
   const detail = useProvince(province);
   const [branch, setBranch] = useState('');
   const [link, setLink] = useState(a.linkName);
+  const linkTyped = useRef(false);
   const [brand, setBrand] = useState(false); // saw proof that the brand is theirs
   const [asking, setAsking] = useState<'' | 'changes' | 'rejected'>('');
   const [note, setNote] = useState('');
@@ -195,7 +196,11 @@ function Desk({
   useEffect(() => {
     let on = true;
     api.applicationChecks(a.id).then(
-      (c) => on && setChecks(c),
+      (c) => {
+        if (!on) return;
+        setChecks(c);
+        if (!linkTyped.current) setLink((v) => v || c.linkName);
+      },
       (e) => on && !onAuthError(e) && setErr((e as Error).message),
     );
     return () => {
@@ -258,7 +263,7 @@ function Desk({
       </>,
     ],
     ['LINE OA', a.lineOa || 'ไม่มี'],
-    ['ชื่อลิงก์ที่ขอ', a.linkName ? `/s/${a.linkName}` : 'ไม่ได้ขอ'],
+    ...(a.linkName ? [['ชื่อลิงก์', `/s/${a.linkName}`] as [string, React.ReactNode]] : []),
   ];
   // As the API makes it (approvedWhere): what the shop said holds while its district does.
   const same = province === a.province && district === a.district;
@@ -338,7 +343,7 @@ function Desk({
               <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
                 <option value="">เลือกห้างหรือตลาด</option>
                 <option value={STREET} disabled={a.lat == null}>
-                  ไม่มี อยู่ริมถนน{a.lat == null ? ' (ร้านไม่ได้ให้ตำแหน่ง)' : ''}
+                  นอกห้าง{a.lat == null ? ' (ยังไม่มีตำแหน่งบนแผนที่)' : ''}
                 </option>
                 {places.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -389,7 +394,13 @@ function Desk({
               </span>
               <input value={branch} onChange={(e) => setBranch(e.target.value)} maxLength={80} placeholder={branchHint} />
             </label>
-            <LinkField value={link} onChange={setLink} check={name} proven={brand} setProven={setBrand} />
+            <LinkField
+              value={link}
+              onChange={(v) => {
+                linkTyped.current = true;
+                setLink(v);
+              }}
+              check={name} proven={brand} setProven={setBrand} />
           </div>
           {asking && (
             <label className="field">
@@ -496,7 +507,7 @@ function LinkField({
   return (
     <div className="field">
       <label htmlFor={id}>
-        ชื่อลิงก์ <span className="hint">/s/… ไม่ใส่ก็ได้ ตั้งทีหลังได้</span>
+        ชื่อลิงก์ <span className="hint">/s/… ทีมงานตั้งให้ร้าน เช่น padaeng ไม่ใส่ = ตั้งทีหลัง</span>
       </label>
       <input
         id={id}

@@ -714,7 +714,7 @@ export interface LinkCheck {
   warn?: string[]; // malls' and brands' names inside it
 }
 export interface ApplicationChecks {
-  link: LinkCheck;
+  linkName: string; // one to give it, from its name; '' = none to be made
   ownerShops: number;
   similar: { name: string; place: string; metres: number | null }[];
   stations: { id: string; title: string; district: string; metres: number }[]; // within 1 km, and those it named

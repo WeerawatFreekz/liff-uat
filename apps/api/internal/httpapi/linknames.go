@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -66,8 +67,7 @@ type querier interface {
 type linkCheck struct {
 	State   string   `json:"state"` // free | bad | special | brand | taken
 	Message string   `json:"message"`
-	Suggest string   `json:"suggest,omitempty"` // taken: one that is free
-	Warn    []string `json:"warn,omitempty"`    // for the approver: malls' and brands' names inside it
+	Warn    []string `json:"warn,omitempty"` // for the approver: malls' and brands' names inside it
 }
 
 // likeLink: names that stand out inside another: as whole words between
@@ -97,7 +97,7 @@ func checkLink(ctx context.Context, db querier, name, ws string) (linkCheck, err
 	if err != nil {
 		return linkCheck{}, err
 	}
-	out := linkCheck{State: "free", Message: "ว่างอยู่ ใช้ได้หลังอนุมัติ"}
+	out := linkCheck{State: "free", Message: "ว่างอยู่ ใช้ได้"}
 	for _, h := range hits {
 		switch {
 		case h.Kind == "shop" && h.Shop == ws:
@@ -117,22 +117,27 @@ func checkLink(ctx context.Context, db querier, name, ws string) (linkCheck, err
 	return out, nil
 }
 
-// suggestLink: a free name near the one that is taken.
-func suggestLink(ctx context.Context, db querier, name, area string) (string, error) {
-	var tries []string
-	if area != "" {
-		tries = append(tries, name+"-"+area)
+// linkFor: a free link name for a new shop, made of its name; "" = the approver
+// thinks of one, as for a name in Thai.
+func linkFor(ctx context.Context, db querier, shop string) (string, error) {
+	name := linkSlug(shop)
+	if !strings.ContainsFunc(name, unicode.IsLetter) {
+		return "", nil
 	}
-	for i := 2; i <= 9; i++ {
-		tries = append(tries, fmt.Sprintf("%s-%d", name, i))
-	}
-	for _, t := range tries {
-		c, err := checkLink(ctx, db, t, "")
+	for i := 1; i <= 9; i++ {
+		try := name
+		if i > 1 {
+			try = fmt.Sprintf("%s-%d", name, i)
+		}
+		c, err := checkLink(ctx, db, try, "")
 		if err != nil {
 			return "", err
 		}
-		if c.State == "free" {
-			return t, nil
+		if c.State == "free" && c.Warn == nil {
+			return try, nil
+		}
+		if c.State != "taken" {
+			break // a brand's, a mall's or a reserved one: not to be given by itself
 		}
 	}
 	return "", nil

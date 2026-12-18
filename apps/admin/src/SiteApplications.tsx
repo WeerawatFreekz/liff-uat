@@ -31,9 +31,9 @@ const statusName = (s: Status) => STATUS.find(([k]) => k === s)![1];
 const StatusPill = ({ s }: { s: Status }) => <span className={`pill ${STATUS.find(([k]) => k === s)![2]}`}>{statusName(s)}</span>;
 
 const ROLES: [SiteApplication['role'], string][] = [
-  ['shop', 'ร้านค้า'],
+  ['shop', 'ร้านหรือธุรกิจ'],
   ['partner', 'พาร์ตเนอร์'],
-  ['company', 'ห้างหรือองค์กร'],
+  ['company', 'เชน ห้าง หรือองค์กร'],
 ];
 const KINDS: Record<string, string> = {
   agency: 'เอเจนซี่',
@@ -43,7 +43,7 @@ const KINDS: Record<string, string> = {
   mall: 'ห้างสรรพสินค้า',
   market: 'ตลาด',
   franchise: 'แฟรนไชส์',
-  brand: 'แบรนด์หลายสาขา',
+  brand: 'เชนหลายสาขา',
 };
 const SIZES: Record<string, string> = {
   '6+': '6 ขึ้นไป',
@@ -261,7 +261,7 @@ function One({
     }
   }
   async function copyInvite() {
-    const msg = `ใบสมัครของ ${a.name} (${a.ref}) ผ่านแล้ว\nเปิดลิงก์นี้ในมือถือหรือคอมเพื่อกรอกข้อมูลร้านต่อ\n${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน 7 วัน ไม่ต้องส่งต่อให้คนอื่น`;
+    const msg = `ใบสมัครของ ${a.name} (${a.ref}) ผ่านแล้ว\nเปิดลิงก์นี้ในมือถือหรือคอมเพื่อกรอกข้อมูลต่อ\n${link}\nเข้าสู่ระบบด้วยเบอร์ที่กรอกในใบสมัคร เบอร์อื่นเปิดไม่ได้\nลิงก์ใช้ได้ครั้งเดียว ภายใน 7 วัน ไม่ต้องส่งต่อให้คนอื่น`;
     try {
       await navigator.clipboard.writeText(msg);
       notify('คัดลอกข้อความเชิญแล้ว');
@@ -273,7 +273,7 @@ function One({
   const creator = a.kind === 'creator';
   const facts: [string, ReactNode][] = [
     ['สมัครเป็น', who(a)],
-    ...(a.role === 'shop' ? [['ประเภทร้าน', categories.find(([id]) => id === a.category)?.[1]] as [string, ReactNode]] : []),
+    ...(a.role === 'shop' ? [['ประเภทธุรกิจ', categories.find(([id]) => id === a.category)?.[1]] as [string, ReactNode]] : []),
     ...(creator
       ? ([
           ['ช่องทาง', CHANNELS[a.channel]],

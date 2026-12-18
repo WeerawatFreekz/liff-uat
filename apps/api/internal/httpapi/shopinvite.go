@@ -3,9 +3,9 @@ package httpapi
 // The link between the website's form (siteapply.go) and the shop's full form
 // (shopjoin.go). A shop that passes gets a link that works once, for 7 days.
 //
-// The link belongs to the first account that opens it: passed on, it does
-// nothing, while its owner can close the page and come back. It is used when
-// the form is sent. Only the token's hash is kept.
+// The link works only for the phone number on the application: passed on, it
+// does nothing, while its owner can close the page and come back. It is used
+// when the form is sent. Only the token's hash is kept.
 
 import (
 	"context"
@@ -20,10 +20,12 @@ import (
 
 const (
 	shopInviteLasts = 7 * 24 * time.Hour
-	shopInviteGone  = "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว อาจหมดอายุ ถูกใช้ไปแล้ว หรือเปิดด้วยบัญชีอื่น ขอลิงก์ใหม่จากทีมงาน SLUXPOP"
+	shopInviteGone  = "ลิงก์เชิญนี้ใช้ไม่ได้แล้ว อาจหมดอายุหรือถูกใช้ไปแล้ว ขอลิงก์ใหม่จากทีมงาน SLUXPOP"
 
 	// shopInviteOpen: the invitation a can still be used.
 	shopInviteOpen = `a.status = 'approved' AND a.role = 'shop' AND a.invite_used_at IS NULL AND a.invite_expires_at > now()`
+	// shopInviteOwn: the person $2 has the number on the application a.
+	shopInviteOwn = `EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.phone_hash = a.phone_hash)`
 )
 
 // siteInvite: how far an invitation has come, for the console.
@@ -77,7 +79,7 @@ type shopInvite struct {
 	District    string   `json:"district"`
 	Tambon      string   `json:"tambon"`
 	Stations    []string `json:"stations"`
-	ContactName string   `json:"contactName"` // only to the phone number that gave it
+	ContactName string   `json:"contactName"`
 }
 
 // myInvite is the invitation this person may fill in now; nil = none.
@@ -87,9 +89,9 @@ func (s *Server) myInvite(ctx context.Context, user string) (*shopInvite, error)
 	var name []byte
 	err := s.DB.QueryRow(ctx, `
 		SELECT a.id::text, left(a.name, 60), a.category, COALESCE(p.id::text, ''), COALESCE(a.area_id::text, ''), a.place_other, a.province,
-			CASE WHEN a.phone_hash = u.phone_hash THEN a.contact_name_enc END,
+			a.contact_name_enc,
 			a.near_place AND p.id IS NOT NULL, a.district, a.tambon, array_remove(ARRAY[a.station], '')
-		FROM site_applications a JOIN users u ON u.id = a.invite_user_id
+		FROM site_applications a JOIN users u ON u.id = a.invite_user_id AND u.phone_hash = a.phone_hash
 		LEFT JOIN places p ON p.id = a.place_id AND p.kind IN ('mall', 'market')
 		WHERE a.invite_user_id = $1 AND `+shopInviteOpen+`
 		ORDER BY a.invite_claimed_at DESC LIMIT 1`, user).
@@ -120,7 +122,7 @@ func (s *Server) shopInvite(w http.ResponseWriter, r *http.Request) {
 	s.replyInvite(w, r, sess.UserID)
 }
 
-// POST /v1/shop/invite {token} — opens the link: from now on it is this account's.
+// POST /v1/shop/invite {token} — opens the link, for the phone number on the application.
 func (s *Server) claimShopInvite(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	ctx := r.Context()
@@ -137,12 +139,21 @@ func (s *Server) claimShopInvite(w http.ResponseWriter, r *http.Request) {
 	var ref string
 	err := s.DB.QueryRow(ctx, `
 		UPDATE site_applications a SET invite_user_id = $2, invite_claimed_at = now()
-		WHERE a.invite_hash = $1 AND (a.invite_user_id IS NULL OR a.invite_user_id = $2) AND `+shopInviteOpen+`
+		WHERE a.invite_hash = $1 AND `+shopInviteOwn+` AND `+shopInviteOpen+`
 		RETURNING a.ref`, hashInvite(in.Token), sess.UserID).Scan(&ref)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The same person opening it again after sending: they come to see the answer.
 		err = s.DB.QueryRow(ctx, `SELECT ref FROM site_applications WHERE invite_hash = $1 AND invite_user_id = $2 AND invite_used_at IS NOT NULL`,
 			hashInvite(in.Token), sess.UserID).Scan(&ref)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A good link, but another number: say which one to sign in with.
+		var phone []byte
+		err = s.DB.QueryRow(ctx, `SELECT a.phone_enc FROM site_applications a WHERE a.invite_hash = $1 AND `+shopInviteOpen, hashInvite(in.Token)).Scan(&phone)
+		if err == nil {
+			writeErr(w, http.StatusForbidden, "invite_phone", shopInvitePhone(s.decrypt(phone)))
+			return
+		}
 	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -155,6 +166,15 @@ func (s *Server) claimShopInvite(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// shopInvitePhone gives only the last digits: enough for the owner to know it.
+func shopInvitePhone(phone string) string {
+	end := ""
+	if len(phone) >= 4 {
+		end = " (ลงท้ายด้วย " + phone[len(phone)-4:] + ")"
+	}
+	return "ลิงก์นี้ใช้ได้เฉพาะเบอร์ที่กรอกในใบสมัคร" + end + " เข้าสู่ระบบด้วยเบอร์นั้นเพื่อกรอกข้อมูลต่อ"
+}
+
 var errInviteGone = errors.New("shop invite gone")
 
 // useInvite runs send, which stores the full form and returns its id, and marks
@@ -165,7 +185,7 @@ func (s *Server) useInvite(ctx context.Context, invite, user string, send func(p
 	}
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var ok bool
-		err := tx.QueryRow(ctx, `SELECT true FROM site_applications a WHERE a.id = $1 AND a.invite_user_id = $2 AND `+shopInviteOpen+` FOR UPDATE`,
+		err := tx.QueryRow(ctx, `SELECT true FROM site_applications a WHERE a.id = $1 AND a.invite_user_id = $2 AND `+shopInviteOwn+` AND `+shopInviteOpen+` FOR UPDATE`,
 			invite, user).Scan(&ok)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errInviteGone

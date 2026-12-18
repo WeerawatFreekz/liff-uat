@@ -1,4 +1,4 @@
-// "ร้านอยู่แถวไหน" on the form: the station near the shop where there is a
+// "อยู่แถวไหน" on the form: the station near the shop where there is a
 // railway, else the district; a shop near no station can add a mall or a road
 // people know. The label is made as the API makes it (httpapi/geo.go).
 
@@ -22,7 +22,7 @@ export type Chosen = {
   tambon: string;
   spot: Pick<Spot, 'id' | 'name' | 'kind'> | null;
   inside: boolean | null; // of a mall: in it, or near it; null = not said yet
-  byDistrict: boolean; // "ไม่มีสถานีใกล้ร้าน"
+  byDistrict: boolean; // "ไม่มีสถานีใกล้เคียง"
 };
 const NOTHING: Chosen = { station: '', district: '', tambon: '', spot: null, inside: null, byDistrict: false };
 const BANGKOK = 'กรุงเทพมหานคร';
@@ -169,7 +169,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     };
     const g = make('div', 'inout', one(true, `อยู่ใน${word}`), one(false, 'อยู่ใกล้ๆ'));
     g.setAttribute('role', 'group');
-    g.setAttribute('aria-label', 'ร้านอยู่ในหรืออยู่ใกล้');
+    g.setAttribute('aria-label', 'อยู่ข้างในหรืออยู่ใกล้');
     return [g];
   }
   const preview = () => (label() && !(isMall() && s.inside === null) ? [make('p', 'seen', 'ลูกค้าจะเห็น: ', make('b', '', label()))] : []);
@@ -190,7 +190,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
       const spotNote = s.spot && (s.spot.id ? (s.district ? districtName(s.district) : province) : 'ทีมงานจะตรวจชื่อนี้');
       const note = st ? stationRow(st).note : (spotNote ?? (s.tambon ? `ต.${s.tambon} อ.${s.district}` : `อ.${s.district}`));
       box.append(
-        make('span', 'legend', st ? 'สถานีรถไฟฟ้าใกล้ร้าน' : 'ร้านอยู่แถวไหน'),
+        make('span', 'legend', st ? 'สถานีรถไฟฟ้าใกล้เคียง' : 'อยู่แถวไหน'),
         pickedBox(st?.title ?? s.spot?.name ?? (s.tambon || districtRow(s.district).text), note, st?.lines ?? [], () =>
           choose({ ...NOTHING }, '#aWhere'),
         ),
@@ -199,7 +199,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
       );
       return;
     }
-    box.append(labelled(metro ? 'สถานีรถไฟฟ้าใกล้ร้าน' : 'ร้านอยู่แถวไหน', 'aWhere'));
+    box.append(labelled(metro ? 'สถานีรถไฟฟ้าใกล้เคียง' : 'อยู่แถวไหน', 'aWhere'));
     const list = make('div', 'found tall');
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', metro ? 'สถานี' : 'อำเภอและตำบล');
@@ -245,7 +245,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     box.append(q, list);
     if (metro)
       box.append(
-        button('linkish swap', () => choose({ ...NOTHING, byDistrict: true }, 'select'), 'ไม่มีสถานีใกล้ร้าน'),
+        button('linkish swap', () => choose({ ...NOTHING, byDistrict: true }, 'select'), 'ไม่มีสถานีใกล้เคียง'),
         credit(),
       );
     fill();
@@ -267,14 +267,14 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     sel.value = s.district;
     sel.addEventListener('change', () => choose({ district: sel.value, spot: null, inside: null }, 'select'));
     box.append(
-      labelled(`ร้านอยู่${p!.unit}ไหน`, 'aDistrict'),
+      labelled(`อยู่${p!.unit}ไหน`, 'aDistrict'),
       sel,
       button('linkish swap', () => choose({ ...NOTHING }, '#aWhere'), 'กลับไปเลือกสถานี'),
     );
     if (!s.district) return;
     if (s.spot?.id) {
       box.append(
-        make('span', 'legend', 'จุดใกล้ร้าน'),
+        make('span', 'legend', 'จุดใกล้เคียง'),
         pickedBox(s.spot.name, spotRow({ ...s.spot, province, district: s.district }).note, [], () =>
           choose({ spot: null, inside: null }, '#aNear'),
         ),
@@ -332,10 +332,10 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     },
     chosen: () => s,
     problem(): string {
-      if (isMall() && s.inside === null) return 'เลือกว่าร้านอยู่ข้างใน หรืออยู่ใกล้ๆ';
+      if (isMall() && s.inside === null) return 'เลือกว่าอยู่ข้างใน หรืออยู่ใกล้ๆ';
       if (s.station || s.district || s.spot || typed.trim()) return '';
       if (s.byDistrict) return `กรุณาเลือก${p?.unit ?? 'เขต'}`;
-      return p?.stations.length ? 'เลือกสถานี หรือกด “ไม่มีสถานีใกล้ร้าน”' : 'กรุณาเลือกว่าร้านอยู่แถวไหน';
+      return p?.stations.length ? 'เลือกสถานี หรือกด “ไม่มีสถานีใกล้เคียง”' : 'กรุณาเลือกว่าอยู่แถวไหน';
     },
     // For POST /v1/apply.
     body: () => ({

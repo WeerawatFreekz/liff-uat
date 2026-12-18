@@ -56,8 +56,8 @@
     "texts": [
       {"th": "ยืนยันเบอร์โทรศัพท์", "en": "Verify your phone number", "zh": "验证手机号码"},
       {"th": "ยืนยันครั้งเดียว ใช้รับสิทธิ์ได้ทุกคูปอง และป้องกันการรับสิทธิ์ซ้ำ", "en": "Verify once to get any coupon. This also prevents duplicate claims.", "zh": "只需验证一次，即可领取所有优惠券，并防止重复领取。"},
-      {"th": "กรอกข้อมูลร้านต่อ", "en": "Continue with your shop's details", "zh": "继续填写店铺资料"},
-      {"th": "ยืนยันเบอร์ของเจ้าของร้านด้วยรหัส OTP ก่อน เบอร์นี้จะใช้เข้าจัดการร้านต่อไป", "en": "First verify the shop owner's number with an OTP. This number will be used to manage the shop.", "zh": "请先用 OTP 验证店主的手机号码，以后将用此号码管理店铺。"},
+      {"th": "กรอกข้อมูลต่อ", "en": "Continue with your details", "zh": "继续填写资料"},
+      {"th": "ใช้เบอร์ที่กรอกในใบสมัคร ยืนยันด้วยรหัส OTP ก่อน เบอร์นี้จะใช้เข้าจัดการร้านต่อไป", "en": "Use the number on your application and verify it with an OTP. You will also manage the shop with this number.", "zh": "请使用申请表中填写的手机号码，并通过 OTP 验证。以后将用此号码管理店铺。"},
       {"th": "เข้าสู่ระบบด้วยเบอร์โทรศัพท์", "en": "Log in with your phone number", "zh": "使用手机号码登录"},
       {"th": "เราจะส่งรหัส OTP ไปที่เบอร์นี้ สิทธิ์ที่รับไว้แล้วยังอยู่ครบ (เปลี่ยนเป็นเบอร์อื่นได้วันละ 2 ครั้ง)", "en": "We will send an OTP to this number. The coupons you already have are kept. (You can change to another number twice a day.)", "zh": "我们将向此号码发送验证码。已领取的优惠券会全部保留。（每天最多可更换 2 次号码）"},
       {"th": "เบอร์มือถือ", "en": "Thai mobile number", "zh": "泰国手机号码", "note": "รับเฉพาะเบอร์ไทย คำแปลจึงบอกว่า \"ไทย\""},

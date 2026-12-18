@@ -15,15 +15,15 @@ const CATEGORIES = [
   ['dessert', 'ขนมและของหวาน'],
   ['beauty', 'ความงามและสปา'],
   ['fashion', 'แฟชั่น'],
-  ['travel', 'ท่องเที่ยวและที่พัก'],
+  ['travel', 'โรงแรม ที่พัก และท่องเที่ยว'],
   ['lifestyle', 'ไลฟ์สไตล์และบันเทิง'],
   ['other', 'อื่นๆ'],
 ];
 const TERMS = [
   'ให้ส่วนลดตามคูปองที่เปิดไว้ กับลูกค้าทุกคนที่ทำตามเงื่อนไข',
-  'ข้อมูลร้านถูกต้อง และผู้สมัครมีสิทธิ์ทำแทนร้าน',
-  'SLUXPOP ใช้ชื่อ รูป และที่ตั้งร้าน เพื่อแสดงให้ลูกค้าเห็นและโปรโมตร้านได้',
-  'ชื่อลิงก์เป็นของ SLUXPOP ร้านใช้ได้ระหว่างที่ร่วมกับเรา',
+  'ข้อมูลถูกต้อง และผู้สมัครมีสิทธิ์ทำแทนธุรกิจนี้',
+  'SLUXPOP ใช้ชื่อ รูป และที่ตั้ง เพื่อแสดงให้ลูกค้าเห็นและช่วยโปรโมตได้',
+  'ชื่อลิงก์เป็นของ SLUXPOP ใช้ได้ระหว่างที่ร่วมกับเรา',
 ];
 const OTHER = '-'; // not in the list
 const PHOTO_SIDE = 1600;
@@ -66,14 +66,15 @@ export async function shopView(kit) {
   const { h, render, spinner, api, errorView, state } = kit;
   const shown = render(spinner());
   try {
-    const [{ invite, gone }, list, options, regions] = await Promise.all([
+    const [{ invite, gone, wrongPhone }, list, options, regions] = await Promise.all([
       openInvite(kit),
       api('/shop/applications'),
       api('/shop/options'),
       api('/provinces'),
     ]);
-    state.shopInvite = ''; // answered: from now on the account has it
     if (!shown()) return;
+    if (wrongPhone) return wrongPhoneView(kit, wrongPhone); // the link is kept for the right number
+    state.shopInvite = ''; // answered: from now on the account has it
     const ctx = { ...kit, invite, options, regions, home: () => shopView(kit) };
     const last = list[0];
     const open = last?.status === 'pending' || last?.status === 'changes'; // one at a time
@@ -92,6 +93,7 @@ async function openInvite({ api, state }) {
   try {
     return await api('/shop/invite', { method: 'POST', body: { token: state.shopInvite } });
   } catch (e) {
+    if (e.code === 'invite_phone') return { invite: null, wrongPhone: e.thai || e.message };
     if (e.code !== 'invite_gone') throw e;
     return { invite: null, gone: e.thai || e.message };
   }
@@ -102,7 +104,7 @@ const applyLink = ({ h }, label) => h('a', { class: 'btn secondary', href: APPLY
 // gone: why the link does not work; none = they came without one.
 function needInviteView(ctx, gone) {
   const { h, render, icon } = ctx;
-  const title = h('h1', { tabIndex: -1 }, gone ? 'ลิงก์เชิญใช้ไม่ได้' : 'เปิดร้านด้วยลิงก์เชิญ');
+  const title = h('h1', { tabIndex: -1 }, gone ? 'ลิงก์เชิญใช้ไม่ได้' : 'เริ่มด้วยลิงก์เชิญ');
   render(
     header(ctx),
     h(
@@ -110,9 +112,29 @@ function needInviteView(ctx, gone) {
       { class: `card stack shop-status ${gone ? 'changes' : ''}`, role: 'status' },
       h('div', { class: 'icon' }, icon(gone ? 'alert' : 'search')),
       title,
-      h('p', null, gone || 'กรอกใบสมัครสั้นๆ ก่อน เมื่อผ่านแล้วทีมงาน SLUXPOP จะส่งลิงก์ให้กรอกข้อมูลร้านต่อ'),
+      h('p', null, gone || 'กรอกใบสมัครสั้นๆ ก่อน เมื่อผ่านแล้วทีมงาน SLUXPOP จะส่งลิงก์ให้กรอกข้อมูลต่อ'),
     ),
     gone ? null : applyLink(ctx, 'ไปกรอกใบสมัคร'),
+  );
+  title.focus({ preventScroll: true });
+}
+
+// The link is good, but for another number than the one signed in.
+function wrongPhoneView(ctx, why) {
+  const { h, render, icon, state, busy, switchPhone } = ctx;
+  const title = h('h1', { tabIndex: -1 }, 'เบอร์ไม่ตรงกับใบสมัคร');
+  const btn = h('button', { class: 'btn', type: 'button', onclick: () => (busy(btn, true, 'กำลังออกจากระบบ…'), switchPhone()) }, 'เข้าด้วยเบอร์ในใบสมัคร');
+  render(
+    header(ctx),
+    h(
+      'section',
+      { class: 'card stack shop-status changes', role: 'status' },
+      h('div', { class: 'icon' }, icon('alert')),
+      title,
+      h('p', null, why),
+      state.user?.phone ? h('p', { class: 'muted' }, `ตอนนี้เข้าสู่ระบบด้วยเบอร์ ${state.user.phone}`) : null,
+    ),
+    btn,
   );
   title.focus({ preventScroll: true });
 }
@@ -144,20 +166,20 @@ function summary({ h, framed }, a) {
 function statusView(ctx, a) {
   const { h, render, icon } = ctx;
   const say = {
-    pending: ['pending', 'search', 'ส่งแล้ว รอ SLUXPOP ตรวจ', 'ลูกค้ายังไม่เห็นร้านจนกว่าจะอนุมัติ เปิดหน้านี้อีกครั้งเพื่อดูผล'],
-    changes: ['changes', 'alert', 'มีจุดที่ต้องแก้ก่อนเปิดร้าน', a.note],
-    approved: ['ok', 'check', 'อนุมัติแล้ว ร้านอยู่ใน SLUXPOP แล้ว', 'ขั้นต่อไปคือลงคูปองใบแรก ทีมงาน SLUXPOP จะช่วยลงให้'],
-    rejected: ['no', 'alert', 'ยังเปิดร้านนี้ไม่ได้', a.note],
+    pending: ['pending', 'search', 'ส่งแล้ว รอ SLUXPOP ตรวจ', 'ลูกค้ายังไม่เห็นจนกว่าจะอนุมัติ เปิดหน้านี้อีกครั้งเพื่อดูผล'],
+    changes: ['changes', 'alert', 'มีจุดที่ต้องแก้ก่อนอนุมัติ', a.note],
+    approved: ['ok', 'check', 'อนุมัติแล้ว คุณอยู่ใน SLUXPOP แล้ว', 'ขั้นต่อไปคือลงคูปองใบแรก ทีมงาน SLUXPOP จะช่วยลงให้'],
+    rejected: ['no', 'alert', 'ยังไม่ผ่านการอนุมัติ', a.note],
   }[a.status];
   const [tone, pic, title, text] = say;
   const title2 = h('h1', { tabIndex: -1 }, title);
   render(
     header(ctx),
     h('section', { class: `card stack shop-status ${tone}`, role: 'status' }, h('div', { class: 'icon' }, icon(pic)), title2, h('p', null, text)),
-    a.status === 'changes' ? h('button', { class: 'btn', type: 'button', onclick: () => formView(ctx, a) }, 'แก้ไขข้อมูลร้าน') : null,
+    a.status === 'changes' ? h('button', { class: 'btn', type: 'button', onclick: () => formView(ctx, a) }, 'แก้ไขข้อมูล') : null,
     summary(ctx, a),
     a.status === 'rejected' || a.status === 'approved'
-      ? applyLink(ctx, a.status === 'approved' ? 'สมัครอีกร้าน' : 'สมัครใหม่')
+      ? applyLink(ctx, a.status === 'approved' ? 'สมัครอีกแห่ง' : 'สมัครใหม่')
       : null,
     a.status === 'pending' ? h('button', { class: 'btn secondary', type: 'button', onclick: ctx.home }, 'ดูผลล่าสุด') : null,
   );
@@ -187,15 +209,12 @@ function formView(ctx, old) {
     );
 
   const name = text({ value: v.shopName || '', maxLength: 60, autocomplete: 'organization' });
-  const link = text({ value: v.linkName || '', maxLength: 30, autocapitalize: 'none', spellcheck: false, 'aria-describedby': 'shop-link-hint' });
-  const linkHint = h('p', { class: 'hint', id: 'shop-link-hint', role: 'status' });
-  const linkUse = h('button', { class: 'btn secondary small-btn', type: 'button', hidden: true });
   const category = choose('เลือกประเภท', CATEGORIES.map(([id, label]) => h('option', { value: id }, label)), v.category);
   const place = choose('เลือกห้างหรือตลาด', byProvince(options.places), (!v.nearPlace && v.placeId) || (v.placeOther ? OTHER : ''), 'ไม่มีในรายการ');
   const placeOther = text({ value: v.placeOther || '', maxLength: 80 });
   const floor = text({ value: v.floor || '', maxLength: 40, placeholder: 'เช่น ชั้น G ล็อก 12' });
   const province = choose('เลือกจังหวัด', regions.map((r) => h('optgroup', { label: r.name }, ...r.provinces.map((p) => h('option', null, p)))), v.province);
-  const hours = text({ value: v.hours || '', maxLength: 100, placeholder: 'เช่น ทุกวัน 08:00–20:00' });
+  const hours = text({ value: v.hours || '', maxLength: 100, placeholder: 'เช่น ทุกวัน 08:00–20:00 หรือ 24 ชั่วโมง' });
   const contact = text({ value: v.contactName || '', maxLength: 60, autocomplete: 'name' });
   const lineOa = text({ value: v.lineOa || '', maxLength: 31, placeholder: '@padaeng', autocapitalize: 'none', spellcheck: false });
   const terms = h('input', { type: 'checkbox' });
@@ -204,20 +223,34 @@ function formView(ctx, old) {
 
   // ---- where the shop is
   let inPlace = !!v.inPlace;
-  const inBtn = h('button', { type: 'button', onclick: () => setWhere(true) }, 'ในห้างหรือตลาด');
-  const outBtn = h('button', { type: 'button', onclick: () => setWhere(false) }, 'ริมถนน');
+  const sited = (on, title, note) => {
+    const pick = h('input', { type: 'radio', name: 'sited', checked: inPlace === on, onchange: () => setWhere(on) });
+    return h('label', null, pick, h('span', null, title, h('small', null, note)));
+  };
+  const siteGroup = h(
+    'fieldset',
+    { class: 'field' },
+    h('legend', null, 'สถานที่ตั้ง'),
+    h(
+      'div',
+      { class: 'shop-kind' },
+      sited(false, 'นอกห้าง', 'เช่น โรงแรม คลินิก ตึกแถว'),
+      sited(true, 'ในห้างหรือตลาด', 'เลือกชื่อจากรายการด้านล่าง'),
+    ),
+  );
   const provinceField = field('จังหวัด', province);
   const placeOtherField = field('ชื่อห้างหรือตลาด', placeOther);
-  const inBox = h('div', { class: 'stack' }, field('ห้างหรือตลาด', place), placeOtherField, field('ชั้นหรือล็อก', floor));
+  const inBox = h('div', { class: 'stack' }, field('ห้างหรือตลาด', place), placeOtherField);
+  const floorField = field('ชั้นหรือล็อก (ไม่บังคับ)', floor);
   const pin = v.lat != null ? { lat: v.lat, lng: v.lng } : {};
   const pinText = h('p', { class: 'hint', role: 'status' });
-  const pinPaste = text({ placeholder: 'วางลิงก์ Google Maps', inputmode: 'url', 'aria-label': 'วางลิงก์ Google Maps ของร้าน' });
+  const pinPaste = text({ placeholder: 'วางลิงก์ Google Maps', inputmode: 'url', 'aria-label': 'วางลิงก์ Google Maps ของสถานที่' });
   const pinBtn = h('button', { class: 'btn secondary', type: 'button', onclick: hereNow }, 'ใช้ตำแหน่งที่ฉันอยู่ตอนนี้');
   const pinGroup = h(
     'fieldset',
     { class: 'field' },
-    h('legend', null, 'ตำแหน่งร้าน'),
-    h('p', { class: 'hint' }, 'ยืนอยู่ที่ร้านแล้วกดปุ่ม หรือวางลิงก์ของร้านจาก Google Maps'),
+    h('legend', null, 'ตำแหน่งบนแผนที่'),
+    h('p', { class: 'hint' }, 'ถ้าอยู่ที่นั่นตอนนี้ให้กดปุ่ม หรือวางลิงก์จาก Google Maps'),
     pinBtn,
     pinPaste,
     pinText,
@@ -226,7 +259,7 @@ function formView(ctx, old) {
   // On the street: the district, the stations by the pin, or a spot people know.
   let local = null; // the province's districts; null = not loaded
   let stations = v.stations ?? []; // ids of those ticked
-  let picked = stations.length > 0; // the shop has chosen: the pin no longer does it for them
+  let picked = stations.length > 0 || !!v.district; // the shop has said where it is: the pin no longer does it for them
   const district = h('select', { onchange: () => (tambon.replaceChildren(), fillLocal()) });
   const tambon = h('select');
   const spot = h('select');
@@ -235,20 +268,20 @@ function formView(ctx, old) {
   const districtField = h('label', { class: 'field' }, districtLabel, district);
   const tambonField = field('ตำบล (ไม่บังคับ)', tambon);
   const spotField = field('จุดที่ลูกค้ารู้จัก (ไม่บังคับ)', spot);
-  const spotOtherField = field('ชื่อจุดใกล้ร้าน', spotOther);
+  const spotOtherField = field('ชื่อจุดใกล้เคียง', spotOther);
   const stationList = h('div', { class: 'shop-stations' });
   const stationGroup = h(
     'fieldset',
     { class: 'field' },
-    h('legend', null, 'สถานีใกล้ร้าน'),
-    h('p', { class: 'hint' }, 'เลือกสถานีที่ลูกค้าเดินมาร้านได้จริง ระยะวัดเป็นเส้นตรง'),
+    h('legend', null, 'สถานีใกล้เคียง'),
+    h('p', { class: 'hint' }, 'เลือกสถานีที่ลูกค้าเดินมาได้จริง ระยะวัดเป็นเส้นตรง'),
     stationList,
   );
   const localErr = h('p', { class: 'hint bad', role: 'status' });
   const seen = h('p', { class: 'shop-seen', role: 'status' });
   const streetProvince = h('div');
   const otherProvince = h('div');
-  const outBox = h('div', { class: 'stack' }, pinGroup, streetProvince, localErr, districtField, tambonField, stationGroup, spotField, spotOtherField, seen);
+  const outBox = h('div', { class: 'stack' }, streetProvince, localErr, districtField, tambonField, stationGroup, spotField, spotOtherField, seen);
 
   const options1 = (first, list, value) => {
     const el = [h('option', { value: '' }, first), ...list.map((x) => h('option', null, x))];
@@ -305,7 +338,10 @@ function formView(ctx, old) {
     if (pin.lat != null) {
       const before = stations.length;
       stations = stations.filter((id) => list.some((x) => x.id === id));
-      if (before && !stations.length) picked = false; // those were of somewhere else
+      if (before && !stations.length) {
+        picked = false; // those were of somewhere else: let them see what it is now
+        setEditing(true);
+      }
       if (!picked && list.length) stations = [list[0].id];
     }
     stationList.replaceChildren(
@@ -354,13 +390,14 @@ function formView(ctx, old) {
   };
 
   function where() {
-    inBtn.setAttribute('aria-pressed', String(inPlace));
-    outBtn.setAttribute('aria-pressed', String(!inPlace));
     inBox.hidden = !inPlace;
     outBox.hidden = inPlace;
+    floorField.hidden = !inPlace;
+    pinGroup.hidden = inPlace;
     placeOtherField.hidden = place.value !== OTHER;
     (inPlace ? otherProvince : streetProvince).append(provinceField);
     provinceField.hidden = inPlace && place.value !== OTHER;
+    otherProvince.hidden = provinceField.hidden; // or it leaves a gap
     tambonField.hidden = !district.value || !!local?.stations.length;
     stationGroup.hidden = !stationList.children.length;
     spotField.hidden = !district.value || stations.length > 0;
@@ -376,6 +413,53 @@ function formView(ctx, old) {
     });
     seen.hidden = !label;
     seen.replaceChildren('ลูกค้าจะเห็น: ', h('b', null, label));
+    const mall = place.value === OTHER ? placeOther.value.trim() : named(options.places, place.value);
+    const at = inPlace ? mall : label;
+    const inProvince = inPlace ? options.places.find((x) => x.id === place.value)?.province || province.value : s.province;
+    const row = (k, text) => (text ? [h('dt', null, k), h('dd', null, text)] : []);
+    facts.replaceChildren(
+      ...row('ชื่อ', name.value.trim()),
+      ...row('ประเภท', categoryName(category.value)),
+      ...row('ที่ตั้ง', [at, at?.endsWith(inProvince) ? '' : inProvince].filter(Boolean).join(' · ')),
+      ...row('ผู้ดูแล', contact.value.trim()),
+      ...row('เบอร์', state.user?.phone),
+    );
+  }
+
+  // ---- what they said before, to look over; open to change it
+  const facts = h('dl', { class: 'shop-facts' });
+  const known = v.shopName && v.category && v.contactName && (v.inPlace ? v.placeId || v.placeOther : v.province && v.district);
+  let editing = !!old || !known;
+  const editBox = h(
+    'div',
+    { class: 'stack shop-edit' },
+    field('ชื่อร้านหรือธุรกิจ', name),
+    field('ประเภทธุรกิจ', category),
+    siteGroup,
+    inBox,
+    otherProvince,
+    outBox,
+    field('ชื่อผู้ดูแล', contact, 'ใช้ติดต่อเท่านั้น ลูกค้าไม่เห็น'),
+  );
+  const editBtn = h('button', { class: 'linkish', type: 'button', onclick: () => finishEditing() });
+  function setEditing(on) {
+    editing = on;
+    editBox.hidden = !on;
+    facts.hidden = on;
+    editBtn.textContent = on ? 'เสร็จแล้ว' : 'แก้ไข';
+    editBtn.setAttribute('aria-expanded', String(on));
+  }
+  function finishEditing() {
+    const bad = editing && missing();
+    if (bad && editBox.contains(bad[1])) return complain(bad);
+    err.textContent = '';
+    where();
+    setEditing(!editing);
+  }
+  function complain([, el, message]) {
+    err.textContent = message;
+    if (editBox.contains(el)) setEditing(true);
+    el.focus();
   }
   function setWhere(on) {
     inPlace = on;
@@ -387,7 +471,7 @@ function formView(ctx, old) {
     if (say || pin.lat == null) return pinText.replaceChildren(say);
     pinText.replaceChildren(
       'ได้ตำแหน่งแล้ว ',
-      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`, target: '_blank', rel: 'noopener' }, 'ตรวจว่าตรงหน้าร้าน'),
+      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`, target: '_blank', rel: 'noopener' }, 'ตรวจว่าหมุดตรงจุด'),
       pin.accuracy > 100 ? ` (อาจคลาดเคลื่อนราว ${Math.round(pin.accuracy)} เมตร)` : '',
     );
   }
@@ -418,7 +502,7 @@ function formView(ctx, old) {
       showPin();
       showStations();
     } else if (/goo\.gl\/|g\.co\//i.test(pinPaste.value)) showPin('ลิงก์แบบย่อไม่มีตำแหน่งในลิงก์ เปิดลิงก์ในเบราว์เซอร์ก่อน แล้วคัดลอกลิงก์ยาวมาวาง', true);
-    else showPin('อ่านตำแหน่งไม่ได้ ใช้ลิงก์ร้านจาก Google Maps', true);
+    else showPin('อ่านตำแหน่งไม่ได้ ใช้ลิงก์ของสถานที่จาก Google Maps', true);
   });
 
   // ---- the shopfront's picture
@@ -428,7 +512,7 @@ function formView(ctx, old) {
   const photoBtn = h('button', { class: 'btn secondary', type: 'button', onclick: () => file.click() });
   const photoErr = h('p', { class: 'err', role: 'alert' });
   function showPhoto() {
-    photoBox.replaceChildren(...(photoUrl ? [framed(photoUrl, 'wide shop-photo', { alt: 'รูปหน้าร้าน' })] : []));
+    photoBox.replaceChildren(...(photoUrl ? [framed(photoUrl, 'wide shop-photo', { alt: 'รูปหน้าร้านหรืออาคาร' })] : []));
     photoBtn.textContent = photoUrl ? 'เปลี่ยนรูป' : 'ถ่ายหรือเลือกรูป';
   }
   async function upload() {
@@ -447,52 +531,12 @@ function formView(ctx, old) {
     showPhoto();
   }
 
-  // ---- the link name
-  let linkBad = '';
-  let linkSeq = 0;
-  let linkTimer = 0;
-  function sayLink(message, tone = '') {
-    linkHint.textContent = message;
-    linkHint.className = `hint ${tone}`;
-    linkBad = tone === 'bad' ? message : '';
-    if (tone === 'bad') link.setAttribute('aria-invalid', 'true');
-    else link.removeAttribute('aria-invalid');
-  }
-  async function checkLink() {
-    const seq = ++linkSeq;
-    const q = link.value;
-    linkUse.hidden = true;
-    if (!q) return sayLink('ข้ามได้ ตั้งทีหลังก็ได้');
-    try {
-      const r = await api(`/shop/link-name?name=${encodeURIComponent(q)}&area=${inPlace ? '' : street().areaId}`);
-      if (seq !== linkSeq) return; // typed on since
-      sayLink(r.message, r.state === 'free' ? 'good' : 'bad');
-      linkUse.hidden = !r.suggest;
-      linkUse.textContent = `ใช้ ${r.suggest}`;
-      linkUse.onclick = () => {
-        link.value = r.suggest;
-        link.focus();
-        checkLink();
-        keep();
-      };
-    } catch {
-      if (seq === linkSeq) sayLink(''); // checked again when sent
-    }
-  }
-  link.addEventListener('input', () => {
-    link.value = link.value.toLowerCase();
-    linkSeq++;
-    clearTimeout(linkTimer);
-    linkTimer = setTimeout(checkLink, 350);
-  });
-
   // ---- sending it
   function values() {
     const other = (el, box) => (el.value === OTHER ? box.value : '');
     const id = (el) => (el.value === OTHER ? '' : el.value);
     return {
       shopName: name.value,
-      linkName: link.value.trim(),
       category: category.value,
       inPlace,
       ...(inPlace
@@ -510,26 +554,25 @@ function formView(ctx, old) {
   function missing() {
     const empty = (el) => !el.value.trim();
     return [
-      [empty(name), name, 'กรุณาใส่ชื่อร้าน'],
-      [linkBad, link, `ชื่อลิงก์: ${linkBad}`],
-      [empty(category), category, 'กรุณาเลือกประเภทร้าน'],
+      [empty(name), name, 'กรุณาใส่ชื่อร้านหรือธุรกิจ'],
+      [empty(category), category, 'กรุณาเลือกประเภทธุรกิจ'],
       [inPlace && empty(place), place, 'กรุณาเลือกห้างหรือตลาด'],
       [inPlace && place.value === OTHER && empty(placeOther), placeOther, 'กรุณาใส่ชื่อห้างหรือตลาด'],
-      [!inPlace && pin.lat == null, pinBtn, 'กรุณาใส่ตำแหน่งร้าน'],
       [!provinceField.hidden && empty(province), province, 'กรุณาเลือกจังหวัด'],
       [!inPlace && empty(district), district, `กรุณาเลือก${local?.unit ?? 'เขตหรืออำเภอ'}`],
-      [!spotOtherField.hidden && !inPlace && empty(spotOther), spotOther, 'กรุณาใส่ชื่อจุดใกล้ร้าน'],
-      [options.photo && !photoUrl, photoBtn, 'กรุณาใส่รูปหน้าร้าน'],
+      [!spotOtherField.hidden && !inPlace && empty(spotOther), spotOther, 'กรุณาใส่ชื่อจุดใกล้เคียง'],
+      [empty(contact), contact, 'กรุณาใส่ชื่อผู้ดูแล'],
+      [options.photo && !photoUrl, photoBtn, 'กรุณาใส่รูปหน้าร้านหรืออาคาร'],
+      [!inPlace && pin.lat == null, pinBtn, 'กรุณาใส่ตำแหน่งบนแผนที่'],
       [empty(hours), hours, 'กรุณาใส่เวลาเปิดปิด'],
-      [empty(contact), contact, 'กรุณาใส่ชื่อผู้ดูแลร้าน'],
       [!terms.checked, terms, 'กรุณายอมรับข้อตกลงร้านค้า'],
     ].find(([is]) => is);
   }
   async function send(e) {
     e.preventDefault();
     const bad = missing();
-    err.textContent = bad ? bad[2] : '';
-    if (bad) return bad[1].focus();
+    if (bad) return complain(bad);
+    err.textContent = '';
     busy(btn, true, 'กำลังส่ง…');
     try {
       const list = await api(`/shop/applications${old ? `/${old.id}` : ''}`, { method: old ? 'PUT' : 'POST', body: { ...values(), terms: true, inviteId: old ? undefined : invite.id } });
@@ -541,32 +584,32 @@ function formView(ctx, old) {
     }
   }
 
-  const phone = state.user?.phone;
   render(
     header(ctx),
     h(
       'form',
       { class: 'card stack shop-form', onsubmit: send, novalidate: true, oninput: keep, onchange: () => (where(), keep()) },
-      h('div', null, h('h1', null, old ? 'แก้ไขข้อมูลร้าน' : 'เปิดร้านใน SLUXPOP'), h('p', { class: 'muted' }, phone ? `เบอร์ติดต่อของร้าน ${phone} ยืนยันแล้ว` : 'ใช้เบอร์ที่เข้าสู่ระบบเป็นเบอร์ติดต่อของร้าน')),
-      old ? null : h('p', { class: 'hint' }, 'เราใส่ข้อมูลจากใบสมัครไว้ให้แล้ว ตรวจและเติมส่วนที่เหลือ'),
+      h(
+        'div',
+        null,
+        h('h1', null, old ? 'แก้ไขข้อมูล' : 'เติมข้อมูลอีกนิด'),
+        old ? null : h('p', { class: 'muted' }, 'ตรวจข้อมูลจากใบสมัคร แล้วเติมส่วนที่ยังขาด'),
+      ),
       old?.note ? h('p', { class: 'shop-note' }, `SLUXPOP ขอให้แก้: ${old.note}`) : null,
-      field('ชื่อร้าน', name),
-      h('div', { class: 'field-group' }, field('ชื่อลิงก์ของร้าน (ไม่บังคับ)', h('span', { class: 'shop-slug' }, h('span', { 'aria-hidden': 'true' }, '/s/'), link)), linkHint, linkUse),
-      field('ประเภทร้าน', category),
-      h('fieldset', { class: 'field' }, h('legend', null, 'ร้านอยู่ที่ไหน'), h('div', { class: 'shop-two' }, inBtn, outBtn)),
-      inBox,
-      otherProvince,
-      outBox,
-      options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้าน'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อร้าน'), photoBox, photoBtn, file, photoErr) : null,
+      h('section', { class: 'shop-review' }, h('div', { class: 'row' }, h('h2', null, old ? 'ข้อมูลธุรกิจ' : 'ข้อมูลจากใบสมัคร'), editBtn), facts, editBox),
+      h('h2', null, old ? 'ข้อมูลเพิ่มเติม' : 'ข้อมูลที่ขอเพิ่ม'),
+      options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้านหรืออาคาร'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อ'), photoBox, photoBtn, file, photoErr) : null,
+      pinGroup,
+      floorField,
       field('เวลาเปิดปิด', hours),
-      field('ชื่อผู้ดูแลร้าน', contact, 'ใช้ติดต่อเรื่องร้าน ลูกค้าไม่เห็น'),
-      field('LINE OA ของร้าน (ถ้ามี)', lineOa),
+      field('LINE OA (ไม่บังคับ)', lineOa),
       h('details', { class: 'shop-terms' }, h('summary', null, 'อ่านข้อตกลงร้านค้า'), h('ul', null, ...TERMS.map((x) => h('li', null, x)))),
       h('label', { class: 'check' }, terms, h('span', null, 'ยอมรับข้อตกลงร้านค้า')),
       err,
       btn,
     ),
   );
+  setEditing(editing);
   province.addEventListener('change', () => loadLocal());
   loadLocal({
     district: v.district ?? '',
@@ -576,7 +619,6 @@ function formView(ctx, old) {
   showPin();
   showStations();
   showPhoto();
-  checkLink();
 }
 
 // smallJPEG: a photo from a phone is far larger than needed.

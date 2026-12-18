@@ -91,7 +91,7 @@ func (a *siteApplication) clean() (field, msg string) {
 	case "shop":
 		a.Kind, sizes = "", applyBranches
 		if a.Category == "" || !campaignCategories[a.Category] {
-			return "category", "กรุณาเลือกประเภทร้าน"
+			return "category", "กรุณาเลือกประเภทธุรกิจ"
 		}
 	case "partner":
 		if !applyPartnerKinds[a.Kind] {
@@ -150,7 +150,7 @@ func (a *siteApplication) clean() (field, msg string) {
 		return "place", "ชื่อสถานที่ไม่เกิน 80 ตัวอักษร และไม่ใช้สัญลักษณ์พิเศษ"
 	}
 	if a.Role == "shop" && a.District == "" && a.PlaceID == "" && a.AreaID == "" && a.PlaceOther == "" {
-		return "place", "กรุณาบอกว่าร้านอยู่แถวไหน"
+		return "place", "กรุณาบอกว่าอยู่แถวไหน"
 	}
 	var ok bool
 	if a.ContactName, ok = cleanName(a.ContactName, 60, true); !ok {

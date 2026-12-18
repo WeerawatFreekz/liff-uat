@@ -106,7 +106,7 @@ type similarShop struct {
 }
 
 type applicationChecks struct {
-	Link       linkCheck     `json:"link"`       // of the link name they wish for
+	LinkName   string        `json:"linkName"`   // one to give it, from its name; "" = none to be made
 	OwnerShops int           `json:"ownerShops"` // shops this phone number has already
 	Similar    []similarShop `json:"similar"`
 	Stations   []stationNear `json:"stations"` // within 1 km of the pin, and those it named
@@ -160,10 +160,8 @@ func (s *Server) checkApplication(ctx context.Context, a adminApplication, out *
 			}
 		}
 	}
-	if a.LinkName != "" {
-		if out.Link, err = checkLink(ctx, s.DB, a.LinkName, a.ShopID); err != nil {
-			return err
-		}
+	if out.LinkName, err = linkFor(ctx, s.DB, a.ShopName); err != nil {
+		return err
 	}
 	if err = s.DB.QueryRow(ctx, `SELECT count(*)::int FROM memberships WHERE user_id = $1 AND role = 'shop_owner' AND workspace_id::text <> $2`,
 		a.CustomerID, a.ShopID).Scan(&out.OwnerShops); err != nil {

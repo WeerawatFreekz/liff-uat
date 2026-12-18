@@ -11,22 +11,19 @@
 .shop-form .hint:empty, .shop-form .err:empty { display: none; }
 .shop-form a { color: var(--brand-deep); font-weight: 600; }
 .shop-form .btn.secondary { font-size: 1rem; padding: 12px 16px; }
-.field-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.field-group .field { width: 100%; }
-.shop-slug { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.shop-slug > span { padding-left: 14px; color: var(--muted); font-weight: 400; font-size: 1.05rem; }
-.shop-form .shop-slug input.shop-input { border: 0; background: none; padding-left: 1px; font-weight: 600; }
-.shop-slug:focus-within { border-color: var(--brand-deep); }
-.shop-slug:has([aria-invalid]) { border-color: var(--danger); }
-.shop-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.shop-two button { font: inherit; font-weight: 600; min-height: 52px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
-.shop-two button[aria-pressed='true'] { border-color: var(--brand-deep); background: var(--brand-soft); color: var(--brand-deep); }
+/* what they said on the website, to look over */
+.shop-form h2 { margin: 0; }
+.shop-review { display: grid; gap: 16px; padding: 16px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
+.shop-review .linkish { min-height: 44px; margin: -10px 0; padding: 0 4px; }
+.shop-edit { gap: 20px; }
+.shop-edit > div:empty { display: none; }
 /* where it is: stations by the pin */
-.shop-stations { display: grid; gap: 8px; }
-.shop-stations label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-weight: 600; cursor: pointer; }
-.shop-stations label:has(input:checked) { border-color: var(--brand-deep); background: var(--brand-soft); }
-.shop-stations input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--brand-deep); }
+.shop-stations, .shop-kind { display: grid; gap: 8px; }
+.shop-stations label, .shop-kind label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-weight: 600; cursor: pointer; }
+.shop-stations label:has(input:checked), .shop-kind label:has(input:checked) { border-color: var(--brand-deep); background: var(--brand-soft); }
+.shop-stations input, .shop-kind input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--brand-deep); }
 .shop-stations small { margin-left: auto; flex: none; color: var(--muted); font-weight: 400; font-size: 0.88rem; }
+.shop-kind small { display: block; color: var(--muted); font-weight: 400; font-size: 0.88rem; }
 .shop-dots { display: flex; flex: none; }
 .shop-dots i { width: 12px; height: 12px; border-radius: 50%; }
 .shop-dots i + i { margin-left: -4px; }

@@ -25,9 +25,9 @@ const SHOPS: [string, string][] = [
 // What each kind of applicant is asked. 'creator' is a partner of that kind.
 const WHO: Record<string, { biz: string; name: string; loc: string; size: string; sizes: [string, string][] }> = {
   shop: {
-    biz: 'ร้านของคุณ',
-    name: 'ชื่อร้าน',
-    loc: 'ร้านอยู่ที่ไหน',
+    biz: 'ธุรกิจของคุณ',
+    name: 'ชื่อร้านหรือธุรกิจ',
+    loc: 'ตั้งอยู่ที่ไหน',
     size: 'มีกี่สาขา',
     sizes: [
       ['1', '1'],
@@ -47,7 +47,7 @@ const WHO: Record<string, { biz: string; name: string; loc: string; size: string
     ],
   },
   partner: { biz: 'ธุรกิจของคุณ', name: 'ชื่อบริษัทหรือชื่อของคุณ', loc: 'ดูแลพื้นที่ไหน', size: 'ดูแลหรือรู้จักร้านประมาณ', sizes: SHOPS },
-  company: { biz: 'องค์กรของคุณ', name: 'ชื่อห้างหรือบริษัท', loc: 'สำนักงานหลักอยู่ที่ไหน', size: 'จำนวนร้านหรือสาขา', sizes: SHOPS },
+  company: { biz: 'องค์กรของคุณ', name: 'ชื่อแบรนด์ ห้าง หรือบริษัท', loc: 'สำนักงานหลักอยู่ที่ไหน', size: 'จำนวนร้านหรือสาขา', sizes: SHOPS },
 };
 const STEP_OF: Record<string, number> = {
   role: 1,
@@ -109,7 +109,7 @@ export function bindApply(form: HTMLFormElement) {
       ? ''
       : val('size') === '6+'
         ? 'ทีมงานจะโทรคุยเรื่องแพ็กเกจที่เหมาะกับหลายสาขา'
-        : 'บอกแค่สาขาแรกก่อน สาขาอื่นเพิ่มได้หลังเปิดร้าน';
+        : 'บอกแค่สาขาแรกก่อน สาขาอื่นเพิ่มได้ทีหลัง';
   }
 
   // ---- errors: next to the field, gone once it is changed
@@ -138,7 +138,7 @@ export function bindApply(form: HTMLFormElement) {
     if (n === 1 && w !== 'shop' && !kind()) return ['kind', 'เลือกหนึ่งข้อเพื่อไปต่อ'];
     if (n === 2) {
       if (!val('name')) return ['name', `กรุณาใส่${WHO[w].name}`];
-      if (w === 'shop' && !val('category')) return ['category', 'กรุณาเลือกประเภทร้าน'];
+      if (w === 'shop' && !val('category')) return ['category', 'กรุณาเลือกประเภทธุรกิจ'];
       if (w === 'creator' && !val('channel')) return ['channel', 'กรุณาเลือกช่องทางหลัก'];
       if (w === 'creator' && !/^https:\/\/[^/\s]+\.[^/\s]+/.test(val('profileUrl'))) return ['profileUrl', 'กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย https://'];
       if (!val('size')) return ['size', 'เลือกหนึ่งข้อ'];

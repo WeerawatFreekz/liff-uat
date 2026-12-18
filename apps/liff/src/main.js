@@ -813,12 +813,12 @@ function phoneView(prefill = '', said = {}) {
         'div',
         null,
         // An invited shop lands here first (shop.js).
-        h('h1', null, state.shopInvite ? t('กรอกข้อมูลร้านต่อ') : t('เข้าสู่ระบบด้วยเบอร์โทรศัพท์')),
+        h('h1', null, state.shopInvite ? t('กรอกข้อมูลต่อ') : t('เข้าสู่ระบบด้วยเบอร์โทรศัพท์')),
         h(
           'p',
           { class: 'muted' },
           state.shopInvite
-            ? t('ยืนยันเบอร์ของเจ้าของร้านด้วยรหัส OTP ก่อน เบอร์นี้จะใช้เข้าจัดการร้านต่อไป')
+            ? t('ใช้เบอร์ที่กรอกในใบสมัคร ยืนยันด้วยรหัส OTP ก่อน เบอร์นี้จะใช้เข้าจัดการร้านต่อไป')
             : t('เราจะส่งรหัส OTP ไปที่เบอร์นี้ คูปองของคุณผูกกับเบอร์ ใช้ได้ทั้งใน LINE และบนเว็บ'),
         ),
       ),
@@ -3243,7 +3243,8 @@ function searchView() {
 // A shop joining (?shop=invitation): its own file, loaded when opened.
 function openShop() {
   state.again = openShop;
-  const kit = { h, render, spinner, api, errorView, topbar, icon, busy, framed, state, homeView };
+  const switchPhone = () => ((state.start = { shop: true }), logout()); // back here once signed in
+  const kit = { h, render, spinner, api, errorView, topbar, icon, busy, framed, state, homeView, switchPhone };
   return import('./shop.js').then((m) => m.shopView(kit)).catch(errorView);
 }
 

@@ -1,7 +1,7 @@
 // Where customers live and where coupons are used, by province, and choosing
 // the provinces a coupon works in.
 import { useEffect, useState } from 'react';
-import { api, type CustomerProvinces, type Region, type ShopCoupon } from './api';
+import { api, type CustomerProvinces, type ProvinceDetail, type Region, type ShopCoupon } from './api';
 import { CategorySelect, SeriesSelect, inGroup, useAllCoupons } from './CouponGroups';
 import { downloadCSV } from './Codes';
 import { PlaceReport } from './Branches';
@@ -21,6 +21,48 @@ export function useRegions(): Region[] {
     };
   }, []);
   return regions;
+}
+
+// The districts of a province; null = none chosen, or still loading.
+export function useProvince(province: string): ProvinceDetail | null {
+  const [detail, setDetail] = useState<ProvinceDetail | null>(null);
+  useEffect(() => {
+    let on = true;
+    if (province)
+      api.provinceDetail(province).then(
+        (d) => on && setDetail(d),
+        () => {}, // only what is chosen already shows
+      );
+    return () => {
+      on = false;
+    };
+  }, [province]);
+  return detail?.province === province ? detail : null;
+}
+
+export function DistrictField({
+  of,
+  value,
+  onChange,
+  optional,
+}: {
+  of: ProvinceDetail | null;
+  value: string;
+  onChange: (d: string) => void;
+  optional?: boolean;
+}) {
+  return (
+    <label className="field">
+      {of?.unit ?? 'เขตหรืออำเภอ'}
+      <select value={value} onChange={(e) => onChange(e.target.value)} disabled={!of}>
+        <option value="">{optional ? 'ยังไม่ระบุ' : `เลือก${of?.unit ?? 'เขตหรืออำเภอ'}`}</option>
+        {!of && value && <option>{value}</option>}
+        {of?.districts.map((d) => (
+          <option key={d.name}>{d.name}</option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 export const ProvinceOptions = ({ regions, without = [] }: { regions: Region[]; without?: string[] }) =>

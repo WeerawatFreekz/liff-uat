@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -39,7 +40,11 @@ type shopDetails struct {
 	Floor       string   `json:"floor"`
 	AreaID      string   `json:"areaId"` // on the street; "" = not in the list: areaOther
 	AreaOther   string   `json:"areaOther"`
+	NearPlace   bool     `json:"nearPlace"` // on the street, near placeId
 	Province    string   `json:"province"`
+	District    string   `json:"district"`
+	Tambon      string   `json:"tambon"`   // "" = the district only
+	Stations    []string `json:"stations"` // ids of those it says it is near
 	Lat         *float64 `json:"lat"`
 	Lng         *float64 `json:"lng"`
 	PhotoURL    string   `json:"photoUrl"`
@@ -58,6 +63,7 @@ type shopApplication struct {
 	SubmittedAt time.Time `json:"submittedAt"`
 	PlaceName   string    `json:"placeName"` // of placeId
 	AreaName    string    `json:"areaName"`  // of areaId, or the place's
+	Where       string    `json:"where"`     // what customers read; of a shop in a mall: the mall
 }
 
 var (
@@ -99,6 +105,8 @@ func (d *shopDetails) clean(photos bool) string {
 		return "ยังอัปโหลดรูปไม่ได้ในตอนนี้"
 	case d.Province != "" && !isProvince(d.Province):
 		return badProvince
+	case badDistrict(d.Province, d.District, d.Tambon) != "":
+		return badDistrict(d.Province, d.District, d.Tambon)
 	case (d.Lat == nil) != (d.Lng == nil) || d.Lat != nil && !inThailand(*d.Lat, *d.Lng):
 		return "ตำแหน่งร้านต้องอยู่ในประเทศไทย"
 	}
@@ -106,10 +114,10 @@ func (d *shopDetails) clean(photos bool) string {
 		return "กรุณาใส่ชื่อผู้ดูแลร้าน"
 	}
 	if d.InPlace {
-		d.AreaID, d.AreaOther, d.Lat, d.Lng = "", "", nil, nil
+		d.AreaID, d.AreaOther, d.Lat, d.Lng, d.Stations, d.Tambon, d.NearPlace = "", "", nil, nil, []string{}, "", false
 		switch {
 		case d.PlaceID != "":
-			d.PlaceOther, d.Province = "", ""
+			d.PlaceOther, d.Province, d.District = "", "", ""
 		case d.PlaceOther == "":
 			return "กรุณาเลือกห้างหรือตลาด"
 		case d.Province == "":
@@ -117,17 +125,49 @@ func (d *shopDetails) clean(photos bool) string {
 		}
 		return ""
 	}
-	d.PlaceID, d.PlaceOther, d.Floor = "", "", ""
+	d.PlaceOther, d.Floor = "", ""
 	switch {
 	case d.Lat == nil:
 		return "กรุณาใส่ตำแหน่งร้าน"
-	case d.AreaID != "":
-		d.AreaOther, d.Province = "", ""
-	case d.AreaOther == "":
-		return "กรุณาเลือกย่าน"
 	case d.Province == "":
 		return "กรุณาเลือกจังหวัด"
+	case d.District == "":
+		return "กรุณาเลือกเขตหรืออำเภอ"
 	}
+	if msg := d.cleanStations(); msg != "" {
+		return msg
+	}
+	// One way of saying it: stations, else a mall, else a road.
+	if len(d.Stations) > 0 || !d.NearPlace {
+		d.PlaceID, d.NearPlace = "", false
+	}
+	d.NearPlace = d.PlaceID != ""
+	if len(d.Stations) > 0 || d.NearPlace {
+		d.AreaID, d.AreaOther = "", ""
+	}
+	if d.AreaID != "" {
+		d.AreaOther = ""
+	}
+	return ""
+}
+
+func (d *shopDetails) cleanStations() string {
+	out := []string{}
+	for _, id := range d.Stations {
+		st := stationByID(id)
+		switch {
+		case st == nil:
+			return "ไม่พบสถานีนี้ กรุณาเลือกใหม่"
+		case metresBetween(*d.Lat, *d.Lng, st.Lat, st.Lng) > farthestStation:
+			return st.Title + " อยู่ไกลจากตำแหน่งร้านเกินไป กรุณาเลือกใหม่"
+		case !slices.Contains(out, id):
+			out = append(out, id)
+		}
+	}
+	if len(out) > maxStations {
+		return "เลือกสถานีได้ไม่เกิน 3 สถานี"
+	}
+	d.Stations = out
 	return ""
 }
 
@@ -135,6 +175,31 @@ type shopPlace struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Province string `json:"province"`
+	District string `json:"district"` // "" = not known yet
+	Kind     string `json:"kind"`     // mall | market; "" = an area
+}
+
+// shopPlaces: the malls and markets a shop can be in or near, and the areas.
+// A mall from before districts often has its district as the first tag.
+func (s *Server) shopPlaces(ctx context.Context) (places, areas []shopPlace, err error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT id::text, name, province, COALESCE(NULLIF(district, ''), tags[1], ''), kind FROM places WHERE kind IN ('mall', 'market')
+		ORDER BY province, name`)
+	if err == nil {
+		places, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
+	}
+	for i := range places {
+		if p := &places[i]; districtOf(p.Province, p.District) == nil {
+			p.District = ""
+		}
+	}
+	if err == nil {
+		rows, err = s.DB.Query(ctx, `SELECT id::text, name, province, district, '' FROM areas ORDER BY province, name`)
+	}
+	if err == nil {
+		areas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
+	}
+	return places, areas, err
 }
 
 // GET /v1/shop/options — what the form chooses from.
@@ -144,19 +209,14 @@ func (s *Server) shopOptions(w http.ResponseWriter, r *http.Request) {
 		Areas  []shopPlace `json:"areas"`
 		Places []shopPlace `json:"places"` // malls and markets
 		Photo  bool        `json:"photo"`  // pictures can be uploaded
+		// All of them: the pin says which are near. Those in a district: GET /v1/apply/options?province=
+		Lines    []geoLine    `json:"lines"`
+		Stations []geoStation `json:"stations"`
 	}
+	out.Lines, out.Stations = geo.Lines, geo.Stations
 	out.Photo = s.Images != nil
-	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province FROM areas ORDER BY province, name`)
-	if err == nil {
-		out.Areas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
-	}
-	if err == nil {
-		rows, err = s.DB.Query(ctx, `SELECT id::text, name, province FROM places WHERE kind IN ('mall', 'market') ORDER BY province, name`)
-	}
-	if err == nil {
-		out.Places, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
-	}
-	if err != nil {
+	var err error
+	if out.Places, out.Areas, err = s.shopPlaces(ctx); err != nil {
 		s.internal(w, "shop options", err)
 		return
 	}
@@ -306,7 +366,7 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d.AreaID != "" && !uuidRe.MatchString(d.AreaID) {
-		bad("ไม่พบย่านนี้ กรุณาเลือกใหม่")
+		bad("ไม่พบจุดนี้ กรุณาเลือกใหม่")
 		return
 	}
 	if !s.allow(ctx, "rl:shop:"+sess.UserID, shopSendsPerDay, 24*time.Hour) {
@@ -319,14 +379,16 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	args := []any{sess.UserID, d.ShopName, d.LinkName, d.Category, d.InPlace, d.PlaceID, d.PlaceOther, d.Floor, d.AreaID, d.AreaOther,
-		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion}
+		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion,
+		d.District, d.Tambon, d.Stations, d.NearPlace}
 	var id string
 	if r.PathValue("id") == "" {
 		err = s.useInvite(ctx, in.InviteID, sess.UserID, func(tx pgx.Tx) (string, error) {
 			err := tx.QueryRow(ctx, `
 			INSERT INTO shop_applications (user_id, shop_name, link_name, category, in_place, place_id, place_other, floor, area_id, area_other,
-				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, $8, NULLIF($9, '')::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version,
+				district, tambon, stations, near_place)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, $8, NULLIF($9, '')::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 			RETURNING id::text`, args...).Scan(&id)
 			return id, err
 		})
@@ -335,8 +397,9 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 			UPDATE shop_applications SET shop_name = $2, link_name = $3, category = $4, in_place = $5, place_id = NULLIF($6, '')::uuid, place_other = $7,
 				floor = $8, area_id = NULLIF($9, '')::uuid, area_other = $10, province = $11, lat = $12, lng = $13, photo_url = $14, hours = $15,
 				line_oa = $16, contact_name_enc = $17, terms_version = $18, terms_at = now(),
+				district = $19, tambon = $20, stations = $21, near_place = $22,
 				status = 'pending', rev = rev + 1, submitted_at = now()
-			WHERE id = $19 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
+			WHERE id = $23 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
 	}
 	switch {
 	case errors.Is(err, errInviteGone):
@@ -344,7 +407,7 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 	case isUniqueViolation(err):
 		writeErr(w, http.StatusConflict, "exists", "มีร้านที่รอตรวจอยู่แล้ว")
 	case pgCode(err) == "23503":
-		bad("ไม่พบย่านหรือสถานที่นี้ กรุณาเลือกใหม่")
+		bad("ไม่พบจุดหรือสถานที่นี้ กรุณาเลือกใหม่")
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
 		writeErr(w, http.StatusConflict, "not_open", "แก้ไขไม่ได้แล้ว กรุณาเปิดหน้านี้ใหม่")
 	case err != nil:

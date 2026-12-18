@@ -52,6 +52,36 @@ func TestTesterWords(t *testing.T) {
 			t.Errorf("%q: got %v, want %v", text, got, want)
 		}
 	}
+	// Shops on the street: stations, districts and sub-districts (2026-12-18).
+	s = NewSnapshotGroups([]*Doc{
+		mk("ari", "ลาเต้ 1 แถม 1", "Ari Cafe", "", "Ari Cafe เขตพญาไท BTS อารีย์"),
+		mk("lat", "ชาบูบุฟเฟต์", "Shabu", "", "Shabu เขตจตุจักร MRT ลาดพร้าว"),
+		mk("kan", "ข้าวมันไก่", "Kai", "", "Kai ท่ามะกา ท่าเรือ"),
+		mk("iqiyi", "รหัส VIP ดูซีรีย์", "iQIYI", "", ""),
+		mk("thai", "ชาไทย ลด 10 บาท", "Cha", "", ""),
+	}, []Group{{Words: []string{"กาแฟ", "ลาเต้", "coffee"}}, {Words: []string{"ชา", "ชาไทย", "tea"}}}, nil)
+	for text, want := range map[string][]string{
+		"อารีย์":          {"ari"},
+		"bts อารีย์":      {"ari"},
+		"สถานีอารีย์":     {"ari"},
+		"เขตพญาไท":        {"ari"},
+		"พญาไท":           {"ari"},
+		"กาแฟ อารีย์":     {"ari"},
+		"ลาดพร้าว":        {"lat"},
+		"ท่ามะกา":         {"kan"},
+		"อำเภอท่ามะกา":    {"kan"},
+		"ตำบลท่าเรือ":     {"kan"},
+		"bts สถานีอารีย์": {"ari"},
+		"ท่าเรือ":         {"kan"},
+		"ชาไทย":           {"thai"}, // not "พญาไท"
+	} {
+		if got := hits(text); !slices.Equal(got, want) {
+			t.Errorf("%q: got %v, want %v", text, got, want)
+		}
+		if fix, ok := s.Correct(text); ok {
+			t.Errorf("%q corrected to %q", text, fix)
+		}
+	}
 	// A place name is a real word: not corrected into another one.
 	if fix, ok := s.Correct("สยาม"); ok {
 		t.Errorf("สยาม corrected to %q", fix)

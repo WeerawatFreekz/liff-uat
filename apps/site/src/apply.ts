@@ -1,9 +1,9 @@
 // The form at /apply: one short step at a time. Each step is a history entry,
 // so the phone's back button goes one step back instead of leaving the page.
 
-type Place = { id: string; name: string; province: string };
-type Options = { turnstileSiteKey: string; regions: { name: string; provinces: string[] }[]; places: Place[]; areas: Place[] };
-type Picked = { kind: 'place' | 'area' | 'other'; id: string; name: string };
+import { bindWhere, type Chosen, type Spot } from './where';
+
+type Options = { turnstileSiteKey: string; regions: { name: string; provinces: string[] }[]; places: Spot[]; areas: Spot[] };
 interface Turnstile {
   render(el: HTMLElement, opts: Record<string, unknown>): string;
   reset(id?: string | null): void;
@@ -49,7 +49,17 @@ const WHO: Record<string, { biz: string; name: string; loc: string; size: string
   partner: { biz: 'ธุรกิจของคุณ', name: 'ชื่อบริษัทหรือชื่อของคุณ', loc: 'ดูแลพื้นที่ไหน', size: 'ดูแลหรือรู้จักร้านประมาณ', sizes: SHOPS },
   company: { biz: 'องค์กรของคุณ', name: 'ชื่อห้างหรือบริษัท', loc: 'สำนักงานหลักอยู่ที่ไหน', size: 'จำนวนร้านหรือสาขา', sizes: SHOPS },
 };
-const STEP_OF: Record<string, number> = { role: 1, kind: 1, name: 2, category: 2, channel: 2, profileUrl: 2, size: 2, province: 3, place: 3 };
+const STEP_OF: Record<string, number> = {
+  role: 1,
+  kind: 1,
+  name: 2,
+  category: 2,
+  channel: 2,
+  profileUrl: 2,
+  size: 2,
+  province: 3,
+  place: 3,
+};
 const KEEP = ['role', 'kindP', 'kindC', 'name', 'category', 'channel', 'profileUrl', 'size', 'province'];
 
 // randomUUID is missing in older in-app browsers.
@@ -68,7 +78,6 @@ export function bindApply(form: HTMLFormElement) {
 
   let step = 1;
   let options: Options | null = null;
-  let picked: Picked | null = null;
   let token = '';
   let widget: string | null = null;
   let gotToken: ((t: string) => void) | null = null;
@@ -135,10 +144,10 @@ export function bindApply(form: HTMLFormElement) {
       if (!val('size')) return ['size', 'เลือกหนึ่งข้อ'];
     }
     if (n === 3 && !val('province')) return ['province', 'กรุณาเลือกจังหวัด'];
+    if (n === 3 && w === 'shop' && where.problem()) return ['place', where.problem()];
     if (n === 4) {
       if (!val('contactName')) return ['contactName', 'กรุณาใส่ชื่อผู้ติดต่อ'];
-      if (!/^(\+?66|0)[689]\d{8}$/.test(val('phone').replace(/[\s()-]/g, '')))
-        return ['phone', 'กรุณาใส่เบอร์มือถือ 10 หลัก เช่น 081 234 5678'];
+      if (!/^(\+?66|0)[689]\d{8}$/.test(val('phone').replace(/[\s()-]/g, ''))) return ['phone', 'กรุณาใส่เบอร์มือถือ 10 หลัก เช่น 081 234 5678'];
       if (!el('consent').checked) return ['consent', 'กรุณาให้ความยินยอมก่อนส่ง'];
     }
     return null;
@@ -174,59 +183,26 @@ export function bindApply(form: HTMLFormElement) {
   });
   back.addEventListener('click', () => history.back());
 
-  // ---- places
-  function pick(p: Picked | null) {
-    picked = p;
-    $('placePicked').hidden = !p;
-    $('placeFind').hidden = !!p;
-    $('placePicked').firstElementChild!.textContent = p?.name ?? '';
-    $('placeList').hidden = true;
-    el('aPlace').value = '';
-    changed();
-  }
-  function find() {
-    const box = $('placeList');
-    const q = val('aPlace').replace(/\s+/g, ' ');
-    const prov = val('province');
-    box.replaceChildren();
-    box.hidden = !q;
-    if (!q) return;
-    const add = (p: Picked, note: string) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      const name = document.createElement('span');
-      name.textContent = p.kind === 'other' ? `ใช้ชื่อ “${p.name}”` : p.name;
-      const small = document.createElement('small');
-      small.textContent = note;
-      b.append(name, small);
-      b.addEventListener('click', () => {
-        pick(p);
-        $('placeClear').focus();
-      });
-      box.append(b);
-    };
-    const hits = (list: Place[] = []) => list.filter((p) => (!prov || p.province === prov) && p.name.toLowerCase().includes(q.toLowerCase()));
-    const places = hits(options?.places).slice(0, 5);
-    const areas = hits(options?.areas).slice(0, 5 - places.length);
-    for (const p of places) add({ kind: 'place', id: p.id, name: p.name }, p.province);
-    for (const a of areas) add({ kind: 'area', id: a.id, name: a.name }, `ย่าน ${a.province}`);
-    add({ kind: 'other', id: '', name: q }, places.length + areas.length ? 'ถ้าไม่ตรงกับรายการ' : 'ยังไม่มีในรายการ');
-  }
-  el('aPlace').addEventListener('input', find);
-  $('placeClear').addEventListener('click', () => {
-    pick(null);
-    el('aPlace').focus();
-  });
+  // ---- where the shop is
+  const where = bindWhere(
+    $('where'),
+    () => [...(options?.places ?? []), ...(options?.areas ?? [])],
+    () => {
+      clearErr($('where').closest('[data-f]'));
+      changed();
+    },
+  );
   el('province').addEventListener('change', () => {
-    if (picked && picked.kind !== 'other') pick(null); // it was in the other province
-    find();
+    where.province(val('province'));
+    clearErr($('where').closest('[data-f]'));
+    changed();
   });
 
   // ---- a draft for this tab, without who to contact
   function changed() {
     sendId = newId(); // not the same form sent twice
     try {
-      sessionStorage.setItem(DRAFT, JSON.stringify({ v: Object.fromEntries(KEEP.map((k) => [k, val(k)])), picked }));
+      sessionStorage.setItem(DRAFT, JSON.stringify({ v: Object.fromEntries(KEEP.map((k) => [k, val(k)])), where: where.chosen() }));
     } catch {
       /* storage is off */
     }
@@ -239,7 +215,7 @@ export function bindApply(form: HTMLFormElement) {
         if (k === 'size') fit(); // its choices depend on the role
         if (d.v[k] && el(k)) el(k).value = d.v[k];
       }
-      if (d.picked) pick(d.picked);
+      where.province(val('province'), d.where as Chosen | undefined);
     } catch {
       /* an old or broken draft */
     }
@@ -321,7 +297,6 @@ export function bindApply(form: HTMLFormElement) {
     try {
       const t = options?.turnstileSiteKey ? await human() : '';
       if (options?.turnstileSiteKey && !t) return formErr('ยืนยันว่าไม่ใช่บอทไม่สำเร็จ กรุณาลองใหม่');
-      const shop = role() === 'shop';
       const r = await fetch('/v1/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -335,9 +310,7 @@ export function bindApply(form: HTMLFormElement) {
           channel: val('channel'),
           profileUrl: val('profileUrl'),
           province: val('province'),
-          placeId: shop && picked?.kind === 'place' ? picked.id : '',
-          areaId: shop && picked?.kind === 'area' ? picked.id : '',
-          placeOther: !shop ? '' : picked?.kind === 'other' ? picked.name : val('aPlace'), // typed but not chosen counts too
+          ...(role() === 'shop' ? where.body() : {}),
           contactName: val('contactName'),
           phone: val('phone'),
           email: val('email'),

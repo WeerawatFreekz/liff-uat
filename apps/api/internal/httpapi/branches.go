@@ -36,6 +36,7 @@ type placeRow struct {
 	Kind     string  `json:"kind"` // mall | market | store (one shop on its own) | other
 	AreaID   *string `json:"areaId"`
 	LinkName string  `json:"linkName"`
+	District *string `json:"district"` // in a request: null = unchanged
 }
 
 type branchRow struct {
@@ -114,7 +115,10 @@ func cleanPlace(p *placeRow) string {
 		return "กรุณาเลือกชนิดของสถานที่"
 	}
 	if p.AreaID != nil && *p.AreaID != "" && !uuidRe.MatchString(*p.AreaID) {
-		return "ไม่พบย่านนี้"
+		return "ไม่พบจุดนี้"
+	}
+	if p.District != nil && *p.District != "" && districtOf(p.Province, *p.District) == nil {
+		return "เขตหรืออำเภอไม่ได้อยู่ในจังหวัดที่เลือก"
 	}
 	p.LinkName = strings.ToLower(strings.TrimSpace(p.LinkName))
 	return ""
@@ -140,12 +144,12 @@ func (s *Server) adminBranches(w http.ResponseWriter, r *http.Request) {
 		Tags     []tagPeople `json:"tags"`
 	}
 	rows, err := s.DB.Query(ctx, `SELECT p.id::text, p.name, p.province, p.tags, p.lat, p.lng, p.radius_m, p.i18n,
-		p.kind, COALESCE(p.area_id::text, ''), COALESCE(l.name, '')
+		p.kind, COALESCE(p.area_id::text, ''), COALESCE(l.name, ''), p.district
 		FROM places p LEFT JOIN link_names l ON l.place_id = p.id ORDER BY p.name`)
 	if err == nil {
 		out.Places, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (placeRow, error) {
 			var p placeRow
-			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius, &p.I18n, &p.Kind, &p.AreaID, &p.LinkName)
+			err := r.Scan(&p.ID, &p.Name, &p.Province, &p.Tags, &p.Lat, &p.Lng, &p.Radius, &p.I18n, &p.Kind, &p.AreaID, &p.LinkName, &p.District)
 			return p, err
 		})
 	}
@@ -198,8 +202,9 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `UPDATE places SET kind = COALESCE(NULLIF($2, ''), kind),
-		area_id = CASE WHEN $3::text IS NULL THEN area_id ELSE NULLIF($3::text, '')::uuid END
-		WHERE id = $1 RETURNING kind, COALESCE(area_id::text, '')`, p.ID, p.Kind, p.AreaID).Scan(&p.Kind, &p.AreaID); err != nil {
+		area_id = CASE WHEN $3::text IS NULL THEN area_id ELSE NULLIF($3::text, '')::uuid END,
+		district = COALESCE($4::text, district)
+		WHERE id = $1 RETURNING kind, COALESCE(area_id::text, ''), district`, p.ID, p.Kind, p.AreaID, p.District).Scan(&p.Kind, &p.AreaID, &p.District); err != nil {
 			return err
 		}
 		return keepPlaceLink(ctx, tx, &p, actorOf(r))
@@ -212,7 +217,7 @@ func (s *Server) adminSavePlace(w http.ResponseWriter, r *http.Request) {
 	case bad:
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 	case pgCode(err) == "23503":
-		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบย่านนี้")
+		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบจุดนี้")
 	case isUniqueViolation(err):
 		writeErr(w, http.StatusConflict, "exists", "มีสถานที่ชื่อนี้แล้ว")
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):

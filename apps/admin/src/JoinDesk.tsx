@@ -1,7 +1,7 @@
 // Who asked to join: the website's short form first (SiteApplications.tsx),
 // then shops filling in the full form in the customers' app,
 // opened with the invitation they were sent ("?shop=..."). Also
-// the areas shops can be in, and the link names. Only SLUXPOP says
+// the spots people know shops by, and the link names. Only SLUXPOP says
 // where a shop is and what its link is called: docs/shop-links-rules.md.
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
@@ -18,8 +18,9 @@ import {
   type SpecialKind,
 } from './api';
 import { copyLink } from './CouponGroups';
-import { ProvinceOptions, useRegions } from './Places';
+import { DistrictField, ProvinceOptions, useProvince, useRegions } from './Places';
 import { SiteApplications } from './SiteApplications';
+import { whereLabel } from './where';
 
 interface PageProps {
   notify: (m: string) => void;
@@ -41,14 +42,21 @@ type Tab = 'site' | 'asked' | 'areas' | 'names';
 const tabs: [Tab, string][] = [
   ['site', 'จากเว็บไซต์'],
   ['asked', 'คำขอเปิดร้าน'],
-  ['areas', 'ย่าน'],
+  ['areas', 'พื้นที่'],
   ['names', 'ชื่อลิงก์'],
 ];
 
 export function JoinDesk({ reviewed, ...page }: { reviewed: () => void } & PageProps) {
   const [tab, setTab] = useState<Tab>('site');
   const [waiting, setWaiting] = useState<Partial<Record<Tab, number>>>({});
-  const count = useCallback(() => void api.applicationsWaiting().then((r) => setWaiting({ site: r.site, asked: r.shops }), () => undefined), []);
+  const count = useCallback(
+    () =>
+      void api.applicationsWaiting().then(
+        (r) => setWaiting({ site: r.site, asked: r.shops }),
+        () => undefined,
+      ),
+    [],
+  );
   useEffect(count, [count]);
   const changed = () => {
     count();
@@ -74,7 +82,7 @@ export function JoinDesk({ reviewed, ...page }: { reviewed: () => void } & PageP
         ))}
       </div>
       {tab === 'site' && <SiteApplications changed={changed} {...page} />}
-      {tab === 'asked' && <Applications toAreas={() => setTab('areas')} reviewed={changed} {...page} />}
+      {tab === 'asked' && <Applications reviewed={changed} {...page} />}
       {tab === 'areas' && <Areas {...page} />}
       {tab === 'names' && <LinkNames {...page} />}
     </main>
@@ -84,7 +92,7 @@ export function JoinDesk({ reviewed, ...page }: { reviewed: () => void } & PageP
 // ---------------------------------------------------------------------------
 // the desk
 
-function Applications({ toAreas, reviewed, notify, onAuthError }: { toAreas: () => void; reviewed: () => void } & PageProps) {
+function Applications({ reviewed, notify, onAuthError }: { reviewed: () => void } & PageProps) {
   const [list, setList] = useState<Application[] | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -137,7 +145,6 @@ function Applications({ toAreas, reviewed, notify, onAuthError }: { toAreas: () 
             a={a}
             areas={areas}
             places={places}
-            toAreas={toAreas}
             onAuthError={onAuthError}
             done={async (msg) => {
               notify(msg);
@@ -157,14 +164,12 @@ function Desk({
   a,
   areas,
   places,
-  toAreas,
   done,
   onAuthError,
 }: {
   a: Application;
   areas: Area[];
   places: Place[];
-  toAreas: () => void;
   done: (msg: string) => Promise<void>;
   onAuthError: (e: unknown) => boolean;
 }) {
@@ -172,8 +177,11 @@ function Desk({
   const [checks, setChecks] = useState<ApplicationChecks | null>(null);
   const [phone, setPhone] = useState(a.phone);
   const [placeId, setPlaceId] = useState(a.inPlace ? a.placeId : STREET);
-  const placeArea = (id: string) => places.find((p) => p.id === id)?.areaId ?? '';
-  const [areaId, setAreaId] = useState(a.areaId || placeArea(a.placeId));
+  const [areaId, setAreaId] = useState(a.areaId);
+  const [province, setProvince] = useState(a.province || (areas.find((x) => x.id === a.areaId)?.province ?? ''));
+  const [district, setDistrict] = useState(a.district);
+  const regions = useRegions();
+  const detail = useProvince(province);
   const [branch, setBranch] = useState('');
   const [link, setLink] = useState(a.linkName);
   const [brand, setBrand] = useState(false); // saw proof that the brand is theirs
@@ -182,6 +190,7 @@ function Desk({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const name = useLinkCheck(link, a.shopId);
+  const street = placeId === STREET;
 
   useEffect(() => {
     let on = true;
@@ -208,11 +217,13 @@ function Desk({
   }
   function approve() {
     if (!placeId) return setErr('กรุณาเลือกห้างหรือตลาด ถ้ายังไม่มีในรายการ ให้เพิ่มที่เมนู "ร้านค้า / สาขา" ก่อน');
-    if (!areaId) return setErr('กรุณาเลือกย่าน ถ้ายังไม่มีในรายการ ให้เพิ่มที่แท็บ "ย่าน" ก่อน');
+    if (street && !district) return setErr('กรุณาเลือกจังหวัด และเขตหรืออำเภอ');
     const body = {
       rev: a.rev,
-      areaId,
-      placeId: placeId === STREET ? '' : placeId,
+      placeId: street ? '' : placeId,
+      province,
+      district,
+      areaId: street ? areaId : '',
       branchName: branch,
       linkName: link,
       brandProven: brand && name?.state === 'brand',
@@ -220,10 +231,10 @@ function Desk({
     run(() => api.approveApplication(a.id, body), `เปิดร้าน ${a.shopName} แล้ว`);
   }
 
-  const where = a.inPlace ? a.placeName || `${a.placeOther} (ไม่มีในรายการ)` : a.areaName || `${a.areaOther} (ไม่มีในรายการ)`;
+  const typed = a.inPlace ? a.placeOther : a.areaOther; // not in our list
   const facts: [string, React.ReactNode][] = [
     ['ประเภท', categories.find(([id]) => id === a.category)?.[1]],
-    ['ที่ตั้ง', [where, a.floor, a.province].filter(Boolean).join(' · ')],
+    ['ที่ตั้ง', [typed ? `${a.where} (ไม่มีในรายการ)` : a.where, a.floor, a.province].filter(Boolean).join(' · ')],
     ['เวลา', a.hours],
     ['ผู้ดูแล', a.contactName || 'ลบข้อมูลแล้ว'],
     [
@@ -249,7 +260,17 @@ function Desk({
     ['LINE OA', a.lineOa || 'ไม่มี'],
     ['ชื่อลิงก์ที่ขอ', a.linkName ? `/s/${a.linkName}` : 'ไม่ได้ขอ'],
   ];
-  const branchHint = placeId === STREET ? areas.find((x) => x.id === areaId)?.name : places.find((p) => p.id === placeId)?.name;
+  // As the API makes it (approvedWhere): what the shop said holds while its district does.
+  const same = province === a.province && district === a.district;
+  const branchHint = street
+    ? whereLabel(detail, {
+        district,
+        tambon: same ? a.tambon : '',
+        stations: same && checks ? a.stations.flatMap((id) => checks.stations.find((s) => s.id === id)?.title ?? []) : [],
+        spot: areas.find((x) => x.id === areaId)?.name,
+        near: a.nearPlace && !areaId ? a.placeName : '',
+      })
+    : places.find((p) => p.id === placeId)?.name;
 
   return (
     <section className="card form desk-one" aria-label={a.shopName}>
@@ -290,9 +311,14 @@ function Desk({
             (checks.site.samePhone === false ? (
               <Check>เบอร์ไม่ตรงกับใบสมัคร {checks.site.ref} จากเว็บไซต์ โทรถามร้านก่อนอนุมัติ</Check>
             ) : (
-              <Check ok>มาจากใบสมัคร {checks.site.ref} จากเว็บไซต์{checks.site.samePhone && ' เบอร์ตรงกัน'}</Check>
+              <Check ok>
+                มาจากใบสมัคร {checks.site.ref} จากเว็บไซต์{checks.site.samePhone && ' เบอร์ตรงกัน'}
+              </Check>
             ))}
           <Check ok={!checks.ownerShops}>{checks.ownerShops ? `เบอร์นี้มีร้านอยู่แล้ว ${num(checks.ownerShops)} ร้าน` : 'เบอร์นี้ยังไม่เคยเปิดร้าน'}</Check>
+          {checks.stations.length > 0 && (
+            <Check ok>สถานีใกล้หมุด: {checks.stations.map((s) => `${s.title} (${s.district}) ห่าง ${num(s.metres)} เมตร`).join(', ')}</Check>
+          )}
           {checks.similar.map((x, i) => (
             <Check key={i}>
               {x.metres != null && x.metres <= 100 ? 'มีร้านอยู่ใกล้กันมาก' : 'มีร้านชื่อคล้ายกัน'}: {x.name}
@@ -309,14 +335,7 @@ function Desk({
           <div className="grid2">
             <label className="field">
               ห้างหรือตลาด
-              <select
-                value={placeId}
-                onChange={(e) => {
-                  setPlaceId(e.target.value);
-                  const at = placeArea(e.target.value);
-                  if (at) setAreaId(at);
-                }}
-              >
+              <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
                 <option value="">เลือกห้างหรือตลาด</option>
                 <option value={STREET} disabled={a.lat == null}>
                   ไม่มี อยู่ริมถนน{a.lat == null ? ' (ร้านไม่ได้ให้ตำแหน่ง)' : ''}
@@ -328,33 +347,50 @@ function Desk({
                 ))}
               </select>
             </label>
-            <label className="field">
-              ย่าน
-              <select value={areaId} onChange={(e) => setAreaId(e.target.value)} disabled={!!placeArea(placeId)}>
-                <option value="">เลือกย่าน</option>
-                {areas.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} ({x.province})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {street && (
+              <>
+                <label className="field">
+                  จังหวัด
+                  <select
+                    value={province}
+                    onChange={(e) => {
+                      setProvince(e.target.value);
+                      setDistrict('');
+                      setAreaId('');
+                    }}
+                  >
+                    <option value="">เลือกจังหวัด</option>
+                    {province && !regions.length && <option>{province}</option>}
+                    <ProvinceOptions regions={regions} />
+                  </select>
+                </label>
+                <DistrictField of={detail} value={district} onChange={setDistrict} />
+                <label className="field">
+                  <span>
+                    จุดที่คนรู้จัก <span className="hint">ไม่บังคับ เพิ่มได้ที่แท็บ "พื้นที่"</span>
+                  </span>
+                  <select value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                    <option value="">ไม่ระบุ</option>
+                    {areas
+                      .filter((x) => x.province === province)
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                          {x.district && ` (${x.district})`}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label className="field">
               <span>
-                ชื่อสาขา <span className="hint">ไม่ใส่ = สาขา{branchHint ?? 'ตามชื่อที่ตั้ง'}</span>
+                ชื่อสาขา <span className="hint">ไม่ใส่ = สาขา{branchHint || 'ตามชื่อที่ตั้ง'}</span>
               </span>
               <input value={branch} onChange={(e) => setBranch(e.target.value)} maxLength={80} placeholder={branchHint} />
             </label>
             <LinkField value={link} onChange={setLink} check={name} proven={brand} setProven={setBrand} />
           </div>
-          {!areas.length && (
-            <p className="notice">
-              ยังไม่มีย่านในระบบ ต้องมีก่อนจึงอนุมัติได้{' '}
-              <button type="button" className="btn link small" onClick={toAreas}>
-                เพิ่มย่าน
-              </button>
-            </p>
-          )}
           {asking && (
             <label className="field">
               {asking === 'changes' ? 'บอกร้านว่าต้องแก้อะไร' : 'บอกร้านว่าทำไมยังเปิดไม่ได้'}
@@ -510,7 +546,7 @@ function Areas({ notify, onAuthError }: PageProps) {
       saved={async () => {
         await load();
         setEditing(null);
-        notify('บันทึกย่านแล้ว');
+        notify('บันทึกจุดแล้ว');
       }}
     />
   );
@@ -518,19 +554,21 @@ function Areas({ notify, onAuthError }: PageProps) {
     <section className="card form">
       <div className="head">
         <div>
-          <h2>ย่าน</h2>
-          <p className="muted small">ใช้ชื่อที่คนเรียก ไม่ใช่เขตราชการ ชื่อลิงก์ของย่านกันไว้ให้ SLUXPOP ร้านจองไม่ได้</p>
+          <h2>จุดที่คนรู้จัก</h2>
+          <p className="muted small">ถนนหรือย่านที่คนเรียกติดปาก ให้ร้านที่ไม่ติดสถานีเลือก สถานีรถไฟฟ้า เขต อำเภอ และตำบลมีในระบบครบแล้ว ไม่ต้องเพิ่ม</p>
         </div>
         {editing !== '' && (
           <button className="btn small" onClick={() => setEditing('')}>
-            + เพิ่มย่าน
+            + เพิ่มจุด
           </button>
         )}
       </div>
       {err && <p className="err">{err}</p>}
       {editing === '' && form()}
       {list === null && !err && <p className="muted">กำลังโหลด…</p>}
-      {list && !list.length && editing !== '' && <p className="muted small">ยังไม่มีย่าน เพิ่มย่านที่จะเริ่มหาร้านก่อน เช่น ลาดพร้าว</p>}
+      {list && !list.length && editing !== '' && (
+        <p className="muted small">ยังไม่มีจุด ร้านเลือกสถานีหรือเขตได้อยู่แล้ว เพิ่มเมื่อมีถนนหรือย่านที่คนรู้จักกว่า เช่น เลียบด่วนรามอินทรา</p>
+      )}
       <ul className="lines">
         {list?.map((a) =>
           editing === a.id ? (
@@ -540,22 +578,22 @@ function Areas({ notify, onAuthError }: PageProps) {
               <div className="grow">
                 <strong>{a.name}</strong>
                 <p className="muted small">
-                  {a.province} · /{a.linkName} · {num(a.places)} สถานที่
+                  {[a.district, a.province].filter(Boolean).join(', ')} · /{a.linkName} · {num(a.places)} สถานที่
                 </p>
               </div>
-              <button className="btn ghost small" aria-label={`แก้ไขย่าน ${a.name}`} onClick={() => setEditing(a.id)}>
+              <button className="btn ghost small" aria-label={`แก้ไขจุด ${a.name}`} onClick={() => setEditing(a.id)}>
                 แก้ไข
               </button>
               {!a.places && (
                 <button
                   className="btn danger small"
-                  aria-label={`ลบย่าน ${a.name}`}
+                  aria-label={`ลบจุด ${a.name}`}
                   onClick={() => {
-                    if (!window.confirm(`ลบย่าน "${a.name}" ?`)) return;
+                    if (!window.confirm(`ลบจุด "${a.name}" ?`)) return;
                     setErr('');
                     api.deleteArea(a.id).then(
                       () => {
-                        notify('ลบย่านแล้ว');
+                        notify('ลบจุดแล้ว');
                         load();
                       },
                       (e) => !onAuthError(e) && setErr((e as Error).message),
@@ -587,19 +625,21 @@ function AreaForm({
   const regions = useRegions();
   const [name, setName] = useState(area?.name ?? '');
   const [province, setProvince] = useState(area?.province ?? 'กรุงเทพมหานคร');
+  const [district, setDistrict] = useState(area?.district ?? '');
+  const detail = useProvince(province);
   const [linkName, setLinkName] = useState(area?.linkName ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   return (
     <form
       className="subform"
-      aria-label={area ? `แก้ไขย่าน ${area.name}` : 'ย่านใหม่'}
+      aria-label={area ? `แก้ไขจุด ${area.name}` : 'จุดใหม่'}
       onSubmit={async (e) => {
         e.preventDefault();
         setErr('');
         setBusy(true);
         try {
-          await api.saveArea(area?.id ?? null, { name, province, linkName });
+          await api.saveArea(area?.id ?? null, { name, province, district, linkName });
           await saved();
         } catch (x) {
           if (!onAuthError(x)) setErr((x as Error).message);
@@ -609,19 +649,33 @@ function AreaForm({
     >
       <div className="grid2">
         <label className="field">
-          ชื่อย่าน
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="เช่น ลาดพร้าว" autoFocus required />
+          ชื่อจุด
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            placeholder="เช่น เลียบด่วนรามอินทรา"
+            autoFocus
+            required
+          />
         </label>
         <label className="field">
           จังหวัด
-          <select value={province} onChange={(e) => setProvince(e.target.value)}>
+          <select
+            value={province}
+            onChange={(e) => {
+              setProvince(e.target.value);
+              setDistrict('');
+            }}
+          >
             {!regions.length && <option>{province}</option>}
             <ProvinceOptions regions={regions} />
           </select>
         </label>
+        <DistrictField of={detail} value={district} onChange={setDistrict} />
         <label className="field">
           <span>
-            ชื่อลิงก์ <span className="hint">อังกฤษ เช่น ladprao</span>
+            ชื่อลิงก์ <span className="hint">อังกฤษ เช่น liab-duan</span>
           </span>
           <input
             value={linkName}
@@ -643,7 +697,7 @@ function AreaForm({
           ยกเลิก
         </button>
         <button className="btn small" disabled={busy}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึกย่าน'}
+          {busy ? 'กำลังบันทึก…' : 'บันทึกจุด'}
         </button>
       </div>
     </form>
@@ -681,7 +735,7 @@ function LinkNames({ notify, onAuthError }: PageProps) {
       <section className="card form">
         <div>
           <h2>กันชื่อพิเศษเพิ่ม</h2>
-          <p className="muted small">ร้านจองชื่อพิเศษไม่ได้ แม้เขียนมีหรือไม่มีขีดกลาง ย่านและห้างที่เพิ่มในระบบกันให้อัตโนมัติ</p>
+          <p className="muted small">ร้านจองชื่อพิเศษไม่ได้ แม้เขียนมีหรือไม่มีขีดกลาง จุดที่คนรู้จักและห้างที่เพิ่มในระบบกันให้อัตโนมัติ</p>
         </div>
         <form
           className="form"

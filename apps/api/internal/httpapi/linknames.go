@@ -357,9 +357,10 @@ type areaRow struct {
 	Province string `json:"province"`
 	LinkName string `json:"linkName"`
 	Places   int    `json:"places"`
+	District string `json:"district"` // "" = one from before districts
 }
 
-const areasSQL = `SELECT a.id::text, a.name, a.province, COALESCE(l.name, ''), (SELECT count(*)::int FROM places p WHERE p.area_id = a.id)
+const areasSQL = `SELECT a.id::text, a.name, a.province, COALESCE(l.name, ''), (SELECT count(*)::int FROM places p WHERE p.area_id = a.id), a.district
 	FROM areas a LEFT JOIN link_names l ON l.area_id = a.id ORDER BY a.province, a.name`
 
 func loadAreas(ctx context.Context, db querier) ([]areaRow, error) {
@@ -386,28 +387,33 @@ func (s *Server) adminSaveArea(w http.ResponseWriter, r *http.Request) {
 		Name     string `json:"name"`
 		Province string `json:"province"`
 		LinkName string `json:"linkName"`
+		District string `json:"district"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	a := areaRow{ID: r.PathValue("id"), Name: strings.Join(strings.Fields(in.Name), " "), Province: in.Province,
+	a := areaRow{ID: r.PathValue("id"), Name: strings.Join(strings.Fields(in.Name), " "), Province: in.Province, District: in.District,
 		LinkName: strings.ToLower(strings.TrimSpace(in.LinkName))}
 	if n := utf8.RuneCountInString(a.Name); n == 0 || n > maxPlaceName {
-		writeErr(w, http.StatusBadRequest, "bad_request", "ชื่อย่านต้องยาว 1–80 ตัวอักษร")
+		writeErr(w, http.StatusBadRequest, "bad_request", "ชื่อจุดต้องยาว 1–80 ตัวอักษร")
 		return
 	}
 	if !isProvince(a.Province) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกจังหวัด")
 		return
 	}
+	if districtOf(a.Province, a.District) == nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกเขตหรืออำเภอ")
+		return
+	}
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var err error
 		if a.ID == "" {
-			err = tx.QueryRow(ctx, `INSERT INTO areas (name, province) VALUES ($1, $2) RETURNING id::text`, a.Name, a.Province).Scan(&a.ID)
+			err = tx.QueryRow(ctx, `INSERT INTO areas (name, province, district) VALUES ($1, $2, $3) RETURNING id::text`, a.Name, a.Province, a.District).Scan(&a.ID)
 		} else {
-			err = tx.QueryRow(ctx, `UPDATE areas SET name = $2, province = $3 WHERE id = $1 RETURNING (SELECT count(*)::int FROM places WHERE area_id = $1)`,
-				a.ID, a.Name, a.Province).Scan(&a.Places)
+			err = tx.QueryRow(ctx, `UPDATE areas SET name = $2, province = $3, district = $4 WHERE id = $1 RETURNING (SELECT count(*)::int FROM places WHERE area_id = $1)`,
+				a.ID, a.Name, a.Province, a.District).Scan(&a.Places)
 		}
 		if err != nil {
 			return err
@@ -419,9 +425,9 @@ func (s *Server) adminSaveArea(w http.ResponseWriter, r *http.Request) {
 	case bad:
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 	case isUniqueViolation(err):
-		writeErr(w, http.StatusConflict, "exists", "มีย่านชื่อนี้ในจังหวัดนี้แล้ว")
+		writeErr(w, http.StatusConflict, "exists", "มีจุดชื่อนี้ในจังหวัดนี้แล้ว")
 	case errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err):
-		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบย่านนี้")
+		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบจุดนี้")
 	case err != nil:
 		s.internal(w, "save area", err)
 	default:
@@ -436,7 +442,7 @@ func (s *Server) adminDeleteArea(w http.ResponseWriter, r *http.Request) {
 	_, err := s.DB.Exec(r.Context(), `DELETE FROM areas WHERE id = $1`, id)
 	switch {
 	case pgCode(err) == "23503":
-		writeErr(w, http.StatusConflict, "in_use", "ยังมีสถานที่อยู่ในย่านนี้ ย้ายสถานที่ก่อน")
+		writeErr(w, http.StatusConflict, "in_use", "ยังมีร้านหรือสถานที่ใช้จุดนี้ ย้ายออกก่อน")
 	case err != nil && !isInvalidInput(err):
 		s.internal(w, "delete area", err)
 	default:

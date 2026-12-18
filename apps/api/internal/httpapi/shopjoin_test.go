@@ -29,7 +29,7 @@ func TestShopDetailsClean(t *testing.T) {
 	lat, lng := 13.8, 100.6
 	street := func() shopDetails {
 		return shopDetails{ShopName: " ก๋วยเตี๋ยว  ป้าแดง ", Category: "food", Hours: "ทุกวัน 08:00–20:00", ContactName: "แดง",
-			LineOA: "PaDaeng", AreaID: "x", Lat: &lat, Lng: &lng, PlaceID: "old", Floor: "G"}
+			LineOA: "PaDaeng", AreaID: "x", Lat: &lat, Lng: &lng, PlaceID: "old", Floor: "G", Province: bangkok, District: "ลาดพร้าว"}
 	}
 	d := street()
 	if msg := d.clean(false); msg != "" {
@@ -50,8 +50,12 @@ func TestShopDetailsClean(t *testing.T) {
 		"no pin":           func(d *shopDetails) { d.Lat, d.Lng = nil, nil },
 		"half a pin":       func(d *shopDetails) { d.Lng = nil },
 		"pin abroad":       func(d *shopDetails) { d.Lat, d.Lng = &lng, &lat },
-		"no area":          func(d *shopDetails) { d.AreaID = "" },
-		"area, province":   func(d *shopDetails) { d.AreaID, d.AreaOther = "", "บางใหม่" },
+		"no province":      func(d *shopDetails) { d.Province, d.District = "", "" },
+		"no district":      func(d *shopDetails) { d.District = "" },
+		"district":         func(d *shopDetails) { d.District = "ท่ามะกา" },
+		"tambon":           func(d *shopDetails) { d.Tambon = "ท่าเรือ" },
+		"no such station":  func(d *shopDetails) { d.Stations = []string{"X9"} },
+		"far station":      func(d *shopDetails) { d.Stations = []string{"CEN"} },
 		"line oa":          func(d *shopDetails) { d.LineOA = "https://lin.ee/x" },
 		"contact":          func(d *shopDetails) { d.ContactName = "123" },
 		"no place":         func(d *shopDetails) { d.InPlace, d.PlaceID = true, "" },
@@ -62,6 +66,17 @@ func TestShopDetailsClean(t *testing.T) {
 		if d.clean(false) == "" {
 			t.Errorf("%s: taken", what)
 		}
+	}
+	ari := stationByID("N5")
+	d = street()
+	d.Lat, d.Lng, d.District, d.Stations, d.NearPlace = &ari.Lat, &ari.Lng, "พญาไท", []string{"N5", "N5"}, true
+	if msg := d.clean(false); msg != "" || len(d.Stations) != 1 || d.AreaID != "" || d.PlaceID != "" || d.NearPlace {
+		t.Errorf("by a station: %q %+v", msg, d)
+	}
+	d = street()
+	d.NearPlace = true
+	if msg := d.clean(false); msg != "" || d.PlaceID != "old" || d.AreaID != "" {
+		t.Errorf("near a mall: %q %+v", msg, d)
 	}
 	d = street()
 	if d.clean(true) == "" {

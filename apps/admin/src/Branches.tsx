@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { api, placeKinds, type Area, type Branch, type BranchesData, type Campaign, type I18n, type Place, type PlaceKind, type Workspace } from './api';
 import { downloadCSV } from './Codes';
 import { LangFields } from './Translations';
-import { ProvinceOptions, useRegions } from './Places';
+import { DistrictField, ProvinceOptions, useProvince, useRegions } from './Places';
 
 const num = (n: number) => n.toLocaleString('th-TH');
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -227,6 +227,7 @@ interface PlaceDraft {
   custom: boolean; // the radius is typed, not one of radii
   kind: PlaceKind | '';
   areaId: string;
+  district: string;
   linkName: string;
 }
 const placeDraft = (p?: Place): PlaceDraft => ({
@@ -239,6 +240,7 @@ const placeDraft = (p?: Place): PlaceDraft => ({
   custom: !!p && !radii.some(([m]) => m === p.radius),
   kind: p?.kind ?? '',
   areaId: p?.areaId ?? '',
+  district: p?.district ?? '',
   linkName: p?.linkName ?? '',
 });
 
@@ -254,7 +256,7 @@ function placeBody(d: PlaceDraft): Omit<Place, 'id'> | string {
   if (!d.kind) return 'กรุณาเลือกชนิดของสถานที่';
   const radius = Number(d.radius);
   if (!(Number.isInteger(radius) && radius >= 50 && radius <= 5000)) return 'ระยะต้องเป็นตัวเลข 50–5,000 เมตร';
-  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n, kind: d.kind, areaId: d.areaId, linkName: d.linkName };
+  return { name: d.name, province: d.province, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean), ...at, radius, i18n: d.i18n, kind: d.kind, areaId: d.areaId, district: d.district, linkName: d.linkName };
 }
 
 // inBranch: inside a new branch, whose own names in other languages are under
@@ -272,6 +274,12 @@ function PlaceFields({
 }) {
   const regions = useRegions();
   const areas = useAreas();
+  const detail = useProvince(value.province);
+  // One from before districts: its tags usually have it. Saved only with the rest.
+  useEffect(() => {
+    const d = !value.district && detail?.districts.find((x) => value.tags.split(',').some((t) => t.trim() === x.name));
+    if (d) onChange({ ...value, district: d.name });
+  }, [detail]);
   const set = (k: Exclude<keyof PlaceDraft, 'custom' | 'i18n' | 'kind'>) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const name = { label: 'ชื่อสถานที่', value: value.name, maxLength: 80, placeholder: 'เช่น เดอะมอลล์บางกะปิ หรือชื่อร้านนอกห้าง', autoFocus };
   return (
@@ -300,7 +308,7 @@ function PlaceFields({
         </label>
         <label className="field">
           <span>
-            ย่าน <span className="hint">เพิ่มย่านได้ที่เมนู "ใบสมัคร" แท็บ "ย่าน"</span>
+            จุดที่คนรู้จัก <span className="hint">ไม่บังคับ เพิ่มได้ที่เมนู "ใบสมัคร" แท็บ "พื้นที่"</span>
           </span>
           <select value={value.areaId} onChange={set('areaId')}>
             <option value="">ยังไม่ระบุ</option>
@@ -328,15 +336,16 @@ function PlaceFields({
         )}
         <label className="field">
           จังหวัด
-          <select value={value.province} onChange={set('province')}>
+          <select value={value.province} onChange={(e) => onChange({ ...value, province: e.target.value, district: '' })}>
             <option value="">เลือกจังหวัด</option>
             {value.province && !regions.length && <option>{value.province}</option>}
             <ProvinceOptions regions={regions} />
           </select>
         </label>
+        <DistrictField of={detail} value={value.district} onChange={(district) => onChange({ ...value, district })} optional />
         <label className="field">
           <span>
-            เขต / ย่าน / ถนน <span className="hint">ไม่บังคับ ใส่ได้หลายคำ คั่นด้วยจุลภาค ใช้ค้นหาและจัดกลุ่มลูกค้า</span>
+            ชื่ออื่นที่คนเรียก <span className="hint">คั่นด้วยจุลภาค ใช้ค้นหา</span>
           </span>
           <input value={value.tags} onChange={set('tags')} placeholder="บางกะปิ, รามคำแหง" />
         </label>

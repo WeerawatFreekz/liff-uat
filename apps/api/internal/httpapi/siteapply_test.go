@@ -23,6 +23,16 @@ func TestSiteApplicationClean(t *testing.T) {
 	if a.Name != "ครัว บ้านส้ม" || a.Kind != "" || a.LineID != "@som" || a.Phone != "+66812344417" || a.PlaceOther != "กาดหลวง" {
 		t.Errorf("not tidied: %+v", a)
 	}
+	a = shop()
+	a.Province, a.PlaceOther, a.Station, a.PlaceID = bangkok, "x", "N5", id
+	if f, msg := a.clean(); msg != "" || a.District != "พญาไท" || a.PlaceID != "" || a.PlaceOther != "" {
+		t.Errorf("by a station: %s %s %+v", f, msg, a)
+	}
+	a = shop()
+	a.Province, a.PlaceOther, a.District, a.Tambon = "กาญจนบุรี", "", "ท่ามะกา", "ท่าเรือ"
+	if f, msg := a.clean(); msg != "" || a.Tambon != "ท่าเรือ" {
+		t.Errorf("by a district: %s %s %+v", f, msg, a)
+	}
 	a = creator()
 	if f, msg := a.clean(); msg != "" || a.Category != "" || a.PlaceOther != "" {
 		t.Errorf("creator: %s %s %+v", f, msg, a)
@@ -50,6 +60,18 @@ func TestSiteApplicationClean(t *testing.T) {
 		change(&a)
 		if f, msg := a.clean(); msg == "" || f != field {
 			t.Errorf("%q: got %q %q", field, f, msg)
+		}
+	}
+	for what, change := range map[string]func(*siteApplication){
+		"nowhere":             func(a *siteApplication) { a.PlaceOther = "" },
+		"station elsewhere":   func(a *siteApplication) { a.Station = "N5" },
+		"district elsewhere":  func(a *siteApplication) { a.District = "ท่ามะกา" },
+		"tambon, no district": func(a *siteApplication) { a.Tambon = "ท่าเรือ" },
+	} {
+		a := shop()
+		change(&a)
+		if f, _ := a.clean(); f != "place" {
+			t.Errorf("%s: taken", what)
 		}
 	}
 	for _, u := range []string{"", "http://tiktok.com/@a", "javascript:alert(1)", "https://user@tiktok.com/", "https://localhost/"} {

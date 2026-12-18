@@ -288,7 +288,7 @@ function One({
     [creator ? 'ผู้ติดตาม' : a.role === 'shop' ? 'สาขา' : 'จำนวนร้าน', size(a.size)],
     ['จังหวัด', a.province],
     ...(a.role === 'shop'
-      ? [['สถานที่', a.place ? `${a.place}${a.placeNew ? ' (ไม่มีในรายการ)' : ''}` : 'ไม่ได้ระบุ'] as [string, ReactNode]]
+      ? [['ที่ตั้ง', a.where || a.place ? `${a.where || a.place}${a.placeNew ? ' (ไม่มีในรายการ)' : ''}` : 'ไม่ได้ระบุ'] as [string, ReactNode]]
       : []),
     ['มาจาก', a.src === 'line' ? 'LINE' : a.src || 'เว็บไซต์'],
   ];

@@ -19,7 +19,7 @@ type Doc struct {
 	ByBranch                         bool // seats per branch
 	OpensAt, ClosesAt                time.Time
 	Also                             string    // title and shop in other languages: found by them like by tags
-	Places                           string    // the places (malls, areas) where it can be used, in every language
+	Places                           string    // the places where it can be used: names in every language, districts and stations
 	I18n                             any       // the caller's: not used here
 	Embedding                        []float32 // unit length; nil = not made yet
 

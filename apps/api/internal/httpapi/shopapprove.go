@@ -12,6 +12,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,7 +37,8 @@ type adminApplication struct {
 const applicationSQL = `SELECT a.id::text, a.shop_name, a.link_name, a.category, a.in_place, COALESCE(a.place_id::text, ''), a.place_other, a.floor,
 	COALESCE(a.area_id::text, ''), a.area_other, a.province, a.lat, a.lng, a.photo_url, a.hours, a.line_oa, a.contact_name_enc,
 	a.status, a.rev, a.note, a.submitted_at, COALESCE(p.name, ''), COALESCE(ar.name, ''),
-	a.user_id::text, COALESCE(a.workspace_id::text, ''), a.reviewed_by, a.reviewed_at, u.phone_enc
+	a.user_id::text, COALESCE(a.workspace_id::text, ''), a.reviewed_by, a.reviewed_at, u.phone_enc,
+	a.district, a.tambon, a.stations, a.near_place
 	FROM shop_applications a JOIN users u ON u.id = a.user_id
 	LEFT JOIN places p ON p.id = a.place_id LEFT JOIN areas ar ON ar.id = COALESCE(a.area_id, p.area_id) `
 
@@ -51,13 +53,27 @@ func (s *Server) loadApplications(ctx context.Context, db querier, where string,
 		err := r.Scan(&a.ID, &a.ShopName, &a.LinkName, &a.Category, &a.InPlace, &a.PlaceID, &a.PlaceOther, &a.Floor,
 			&a.AreaID, &a.AreaOther, &a.Province, &a.Lat, &a.Lng, &a.PhotoURL, &a.Hours, &a.LineOA, &name,
 			&a.Status, &a.Rev, &a.Note, &a.SubmittedAt, &a.PlaceName, &a.AreaName,
-			&a.CustomerID, &a.ShopID, &a.ReviewedBy, &a.ReviewedAt, &tel)
+			&a.CustomerID, &a.ShopID, &a.ReviewedBy, &a.ReviewedAt, &tel,
+			&a.District, &a.Tambon, &a.Stations, &a.NearPlace)
+		a.Where = a.whereabouts().label()
+		if a.InPlace {
+			a.Where = or(a.PlaceName, a.PlaceOther)
+		}
 		a.ContactName = s.decrypt(name)
 		if e164 := s.decrypt(tel); e164 != "" {
 			a.Phone = phone.Mask(e164)
 		}
 		return a, err
 	})
+}
+
+// whereabouts of a shop on the street, as it says itself.
+func (a *shopApplication) whereabouts() whereabouts {
+	w := whereabouts{Province: a.Province, District: a.District, Tambon: a.Tambon, Stations: a.Stations, Spot: or(a.AreaName, a.AreaOther)}
+	if a.NearPlace {
+		w.Near, w.Spot = a.PlaceName, "" // the area is the mall's, not the shop's
+	}
+	return w
 }
 
 // GET /v1/admin/shops/applications — those waiting first (the oldest on top), then the latest others.
@@ -93,7 +109,8 @@ type applicationChecks struct {
 	Link       linkCheck     `json:"link"`       // of the link name they wish for
 	OwnerShops int           `json:"ownerShops"` // shops this phone number has already
 	Similar    []similarShop `json:"similar"`
-	Site       *fromSite     `json:"site"` // the website's form it began with; null = from before there were invitations
+	Stations   []stationNear `json:"stations"` // within 1 km of the pin, and those it named
+	Site       *fromSite     `json:"site"`     // the website's form it began with; null = from before there were invitations
 }
 
 type fromSite struct {
@@ -134,6 +151,15 @@ func (s *Server) adminApplicationChecks(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) checkApplication(ctx context.Context, a adminApplication, out *applicationChecks) (err error) {
+	out.Stations = []stationNear{}
+	if a.Lat != nil {
+		out.Stations = stationsNear(*a.Lat, *a.Lng, nearStation)
+		for _, id := range a.Stations {
+			if st := stationByID(id); st != nil && !slices.ContainsFunc(out.Stations, func(n stationNear) bool { return n.ID == id }) {
+				out.Stations = append(out.Stations, stationNear{id, st.Title, st.District, st.Province, metresBetween(*a.Lat, *a.Lng, st.Lat, st.Lng)})
+			}
+		}
+	}
 	if a.LinkName != "" {
 		if out.Link, err = checkLink(ctx, s.DB, a.LinkName, a.ShopID); err != nil {
 			return err
@@ -196,10 +222,14 @@ func (s *Server) adminReplyApplication(w http.ResponseWriter, r *http.Request) {
 var errChanged = errors.New("application changed")
 
 type approval struct {
-	Rev         int    `json:"rev"`
-	AreaID      string `json:"areaId"`     // the shop's, when on the street; kept for a place that has none yet
-	PlaceID     string `json:"placeId"`    // "" = on the street
-	BranchName  string `json:"branchName"` // customers read "สาขา" before it; "" = the place's or the area's
+	Rev     int    `json:"rev"`
+	PlaceID string `json:"placeId"` // the mall or market it is in; "" = on the street
+	// Where a shop on the street is. Its sub-district and stations are kept
+	// as the shop gave them while the district is the same.
+	Province    string `json:"province"`
+	District    string `json:"district"`
+	AreaID      string `json:"areaId"`     // a road or a spot people know; "" = none
+	BranchName  string `json:"branchName"` // customers read "สาขา" before it; "" = the place's, or where it is
 	LinkName    string `json:"linkName"`   // "" = none yet
 	BrandProven bool   `json:"brandProven"`
 }
@@ -211,11 +241,11 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	in.LinkName, in.BranchName = strings.ToLower(strings.TrimSpace(in.LinkName)), oneLine(in.BranchName)
-	if !uuidRe.MatchString(in.AreaID) {
-		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกย่าน")
+	if in.PlaceID == "" && districtOf(in.Province, in.District) == nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "กรุณาเลือกจังหวัด และเขตหรืออำเภอ")
 		return
 	}
-	if in.PlaceID != "" && !uuidRe.MatchString(in.PlaceID) || utf8.RuneCountInString(in.BranchName) > maxPlaceName {
+	if in.AreaID != "" && !uuidRe.MatchString(in.AreaID) || in.PlaceID != "" && !uuidRe.MatchString(in.PlaceID) || utf8.RuneCountInString(in.BranchName) > maxPlaceName {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ข้อมูลไม่ถูกต้อง")
 		return
 	}
@@ -259,20 +289,10 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 		return "", errChanged
 	}
 	a := list[0]
-	var area, province string
-	err = tx.QueryRow(ctx, `SELECT name, province FROM areas WHERE id = $1`, in.AreaID).Scan(&area, &province)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", badInput{"ไม่พบย่านนี้ กรุณาเลือกใหม่"}
-	}
-	if err != nil {
-		return "", err
-	}
-
 	place, branch := in.PlaceID, in.BranchName
 	if place != "" {
 		var name string
-		err = tx.QueryRow(ctx, `UPDATE places SET area_id = COALESCE(area_id, $2::uuid) WHERE id = $1 AND kind IN ('mall', 'market') RETURNING name`,
-			place, in.AreaID).Scan(&name)
+		err = tx.QueryRow(ctx, `SELECT name FROM places WHERE id = $1 AND kind IN ('mall', 'market')`, place).Scan(&name)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", badInput{"ไม่พบห้างหรือตลาดนี้ กรุณาเลือกใหม่"}
 		}
@@ -281,8 +301,14 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 		if a.Lat == nil {
 			return "", badInput{"ร้านนี้ไม่ได้ให้ตำแหน่งไว้ เลือกห้างหรือตลาด หรือขอให้ร้านแก้ไข"}
 		}
-		place, err = newStorePlace(ctx, tx, a, in.AreaID, area, province)
-		branch = or(branch, area)
+		var at whereabouts
+		if at, err = approvedWhere(ctx, tx, &a, in); err != nil {
+			return "", err
+		}
+		place, err = newStorePlace(ctx, tx, a, at, in.AreaID)
+		if branch == "" {
+			branch = string([]rune(at.label())[:min(maxPlaceName, utf8.RuneCountInString(at.label()))])
+		}
 	}
 	if err != nil {
 		return "", err
@@ -321,16 +347,34 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 	return shop, err
 }
 
+// approvedWhere: what the shop said, with what the approver changed.
+func approvedWhere(ctx context.Context, tx pgx.Tx, a *adminApplication, in approval) (whereabouts, error) {
+	w := a.whereabouts()
+	if w.Province != in.Province || w.District != in.District {
+		w = whereabouts{Province: in.Province, District: in.District, Near: w.Near}
+	}
+	w.Spot = "" // only one of ours is kept; what the shop typed is for the approver
+	if in.AreaID != "" {
+		w.Near = ""
+		err := tx.QueryRow(ctx, `SELECT name FROM areas WHERE id = $1 AND province = $2`, in.AreaID, in.Province).Scan(&w.Spot)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return w, badInput{"จุดที่คนรู้จักไม่ได้อยู่ในจังหวัดนี้ กรุณาเลือกใหม่"}
+		}
+		return w, err
+	}
+	return w, nil
+}
+
 // newStorePlace: the place of a shop on its own. Places' names are unique, so
-// the second "ก๋วยเตี๋ยวเรือ" gets its area behind its name.
-func newStorePlace(ctx context.Context, tx pgx.Tx, a adminApplication, areaID, area, province string) (id string, err error) {
+// the second "ก๋วยเตี๋ยวเรือ" gets its district behind its name.
+func newStorePlace(ctx context.Context, tx pgx.Tx, a adminApplication, at whereabouts, areaID string) (id string, err error) {
 	err = tx.QueryRow(ctx, `
-		INSERT INTO places (name, province, tags, lat, lng, radius_m, kind, area_id)
-		SELECT n.name, $3, ARRAY[$2::text], $4, $5, $6, 'store', $7::uuid
+		INSERT INTO places (name, province, tags, lat, lng, radius_m, kind, area_id, district)
+		SELECT n.name, $3, $8::text[], $4, $5, $6, 'store', NULLIF($7::text, '')::uuid, $2::text
 		FROM (SELECT $1::text AS name, 0 AS i UNION ALL SELECT $1::text || ' ' || $2::text, 1
 		      UNION ALL SELECT $1::text || ' ' || $2::text || ' ' || g, g FROM generate_series(2, 50) g) n
 		WHERE NOT EXISTS (SELECT 1 FROM places p WHERE p.name = n.name) ORDER BY n.i LIMIT 1
-		RETURNING id::text`, a.ShopName, area, province, a.Lat, a.Lng, storeRadius, areaID).Scan(&id)
+		RETURNING id::text`, a.ShopName, at.District, at.Province, a.Lat, a.Lng, storeRadius, areaID, at.tags()).Scan(&id)
 	return id, err
 }
 

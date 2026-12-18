@@ -32,8 +32,10 @@ type adminSiteApplication struct {
 	Channel     string      `json:"channel"`
 	ProfileURL  string      `json:"profileUrl"`
 	Province    string      `json:"province"`
-	Place       string      `json:"place"`    // "" = not given
-	PlaceNew    bool        `json:"placeNew"` // not in our list
+	Where       string      `json:"where"`     // station, road and district: what customers would read; "" = in a mall, or not given
+	Place       string      `json:"place"`     // "" = not given
+	NearPlace   bool        `json:"nearPlace"` // only near that place
+	PlaceNew    bool        `json:"placeNew"`  // not in our list
 	ContactName string      `json:"contactName"`
 	Phone       string      `json:"phone"` // masked; all of it: GET .../{id}/contact
 	HasEmail    bool        `json:"hasEmail"`
@@ -74,7 +76,8 @@ func (s *Server) adminSiteApplications(w http.ResponseWriter, r *http.Request) {
 				(SELECT count(*)::int FROM site_applications o WHERE o.phone_hash = a.phone_hash AND o.id <> a.id),
 				a.src, a.note, a.reviewed_by, a.reviewed_at, a.created_at,
 				a.invite_expires_at, a.invited_by, a.invite_claimed_at, a.invite_used_at,
-				COALESCE((SELECT f.status FROM shop_applications f WHERE f.id = a.shop_application_id), '')
+				COALESCE((SELECT f.status FROM shop_applications f WHERE f.id = a.shop_application_id), ''),
+				a.district, a.tambon, a.station, a.near_place, COALESCE(ar.name, '')
 			FROM site_applications a LEFT JOIN places p ON p.id = a.place_id LEFT JOIN areas ar ON ar.id = a.area_id
 			WHERE ($1 = '' OR a.status = $1) AND ($2 = '' OR a.role = $2)
 				AND ($3 = '' OR position(lower($3) IN lower(a.name)) > 0 OR position(upper($3) IN a.ref) > 0)
@@ -86,10 +89,25 @@ func (s *Server) adminSiteApplications(w http.ResponseWriter, r *http.Request) {
 			var a adminSiteApplication
 			var name, tel []byte
 			var inv siteInvite
+			var station, area string
+			at := whereabouts{}
 			var expires *time.Time
 			err := row.Scan(&a.ID, &a.Ref, &a.Status, &a.Rev, &a.Role, &a.Kind, &a.Name, &a.Category, &a.Size, &a.Channel, &a.ProfileURL, &a.Province,
 				&a.Place, &a.PlaceNew, &name, &tel, &a.HasEmail, &a.HasLine, &a.SamePhone, &a.Src, &a.Note, &a.ReviewedBy, &a.ReviewedAt, &a.CreatedAt,
-				&expires, &inv.By, &inv.ClaimedAt, &inv.UsedAt, &inv.Shop)
+				&expires, &inv.By, &inv.ClaimedAt, &inv.UsedAt, &inv.Shop,
+				&at.District, &at.Tambon, &station, &a.NearPlace, &area)
+			at.Province, at.Spot = a.Province, area
+			if station != "" {
+				at.Stations = []string{station}
+			}
+			if a.NearPlace {
+				at.Near = a.Place
+			} else if a.PlaceNew {
+				at.Spot = a.Place
+			}
+			if a.Place == "" || area != "" || a.NearPlace || a.PlaceNew {
+				a.Where = at.label()
+			}
 			if expires != nil {
 				inv.ExpiresAt = *expires
 				a.Invite = &inv

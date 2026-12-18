@@ -62,6 +62,13 @@ type popularQuery struct {
 // docI18n: a coupon's and its shop's translations, kept on its search.Doc.
 type docI18n struct{ coupon, shop translations }
 
+// placeWords: where place p is, as people type it: "เขตพญาไท" (which "พญาไท"
+// is in), "BTS อารีย์", a sub-district. A mall's other names are left out:
+// "ริมแม่น้ำเจ้าพระยา" would answer "น้ำ".
+const placeWords = `
+	CASE WHEN p.province = '` + bangkok + `' AND p.district <> '' THEN 'เขต' END || p.district, p.district,
+	CASE WHEN p.kind = 'store' THEN array_to_string(array_remove(p.tags, p.district), ' ') END`
+
 func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	s.search.mu.Lock()
 	defer s.search.mu.Unlock()
@@ -74,7 +81,8 @@ func (s *Server) searchSnapshot(ctx context.Context) (*search.Snapshot, error) {
 	rows, err := s.DB.Query(ctx, `
 		SELECT c.id::text, c.title, left(c.description, 2000), c.image_url, w.name, c.workspace_id::text, c.category, c.tags,
 		       c.capacity, c.granted_count, c.opens_at, c.closes_at, c.embedding, c.branch_quota, `+couponI18n+`, w.i18n,
-		       (SELECT string_agg(DISTINCT concat_ws(' ', p.name, p.i18n->'en'->>'title', p.i18n->'zh'->>'title'), ' ')
+		       (SELECT string_agg(DISTINCT concat_ws(' ', p.name, p.i18n->'en'->>'title', p.i18n->'zh'->>'title',
+		            `+placeWords+`), ' ')
 		        FROM branches b JOIN places p ON p.id = b.place_id
 		        WHERE b.workspace_id = c.workspace_id AND `+nearBranch+`)
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id

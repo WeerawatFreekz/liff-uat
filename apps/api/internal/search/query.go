@@ -34,6 +34,8 @@ var (
 		{regexp.MustCompile(`^(?:ดื่ม|กิน)(?:อะไร|ไร)(?:ดี|เย็นๆ)?(?:ดี)?$|^หิวน้ำ$`), "drink"},
 		{regexp.MustCompile(`^(?:ไป)?เที่ยว(?:ไหน|ที่ไหน)ดี$`), "travel"},
 	}
+	// What a place is says nothing more than its name: "สถานีอารีย์", "ตำบลท่าเรือ".
+	placeKindRe = regexp.MustCompile(`(^|\s)(?:สถานี(?:รถไฟฟ้า)?|อำเภอ|ตำบล)\s*([ก-ฮเ-ไ][ก-๙]+)`)
 	// "1+1" on a coupon is "1 แถม 1" (buy one, get one).
 	plusRe = regexp.MustCompile(`(\d)\s*\+\s*(\d)`)
 )
@@ -42,6 +44,7 @@ var (
 func parseQuery(text string) parsed {
 	var p parsed
 	text = plusRe.ReplaceAllString(text, "$1 แถม $2")
+	text = placeKindRe.ReplaceAllString(text, "$1$2")
 	for _, b := range browseRes {
 		if b.re.MatchString(compact(text)) {
 			p.browse = b.category

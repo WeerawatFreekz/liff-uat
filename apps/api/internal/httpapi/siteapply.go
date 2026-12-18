@@ -15,8 +15,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/phone"
 )
 
@@ -40,6 +38,10 @@ type siteApplication struct {
 	PlaceID     string `json:"placeId"`
 	AreaID      string `json:"areaId"`
 	PlaceOther  string `json:"placeOther"`
+	NearPlace   bool   `json:"nearPlace"` // only near placeId, not in it
+	Station     string `json:"station"`
+	District    string `json:"district"`
+	Tambon      string `json:"tambon"`
 	ContactName string `json:"contactName"`
 	Phone       string `json:"phone"`
 	Email       string `json:"email"`
@@ -122,7 +124,17 @@ func (a *siteApplication) clean() (field, msg string) {
 		return "province", "กรุณาเลือกจังหวัด"
 	}
 	if a.Role != "shop" {
-		a.Category, a.PlaceID, a.AreaID, a.PlaceOther = "", "", "", ""
+		a.Category, a.PlaceID, a.AreaID, a.PlaceOther, a.Station, a.District, a.Tambon = "", "", "", "", "", "", ""
+	}
+	if a.Station != "" {
+		st := stationByID(a.Station)
+		if st == nil || st.Province != a.Province {
+			return "place", "ไม่พบสถานีนี้ กรุณาเลือกใหม่"
+		}
+		a.District, a.Tambon, a.PlaceID, a.AreaID, a.PlaceOther = st.District, "", "", "", ""
+	}
+	if msg := badDistrict(a.Province, a.District, a.Tambon); msg != "" {
+		return "place", msg
 	}
 	switch {
 	case a.PlaceID != "":
@@ -130,11 +142,15 @@ func (a *siteApplication) clean() (field, msg string) {
 	case a.AreaID != "":
 		a.PlaceOther = ""
 	}
+	a.NearPlace = a.NearPlace && a.PlaceID != ""
 	if a.PlaceID != "" && !uuidRe.MatchString(a.PlaceID) || a.AreaID != "" && !uuidRe.MatchString(a.AreaID) {
 		return "place", "ไม่พบสถานที่นี้ กรุณาเลือกใหม่"
 	}
 	if !text(&a.PlaceOther, 80) {
 		return "place", "ชื่อสถานที่ไม่เกิน 80 ตัวอักษร และไม่ใช้สัญลักษณ์พิเศษ"
+	}
+	if a.Role == "shop" && a.District == "" && a.PlaceID == "" && a.AreaID == "" && a.PlaceOther == "" {
+		return "place", "กรุณาบอกว่าร้านอยู่แถวไหน"
 	}
 	var ok bool
 	if a.ContactName, ok = cleanName(a.ContactName, 60, true); !ok {
@@ -178,7 +194,17 @@ func applyRef() string {
 }
 
 // GET /v1/apply/options — what the form chooses from. Public: the same names customers see.
+// With ?province=: that province's districts and stations only.
 func (s *Server) applyOptions(w http.ResponseWriter, r *http.Request) {
+	if p := r.URL.Query().Get("province"); p != "" {
+		if !isProvince(p) {
+			writeErr(w, http.StatusBadRequest, "bad_request", badProvince)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		writeJSON(w, http.StatusOK, optionsOf(p))
+		return
+	}
 	ctx := r.Context()
 	out := struct {
 		SiteKey string      `json:"turnstileSiteKey"`
@@ -186,17 +212,8 @@ func (s *Server) applyOptions(w http.ResponseWriter, r *http.Request) {
 		Places  []shopPlace `json:"places"` // malls and markets
 		Areas   []shopPlace `json:"areas"`
 	}{SiteKey: s.turnstileSiteKey(), Regions: regions}
-	rows, err := s.DB.Query(ctx, `SELECT id::text, name, province FROM places WHERE kind IN ('mall', 'market') ORDER BY name`)
-	if err == nil {
-		out.Places, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
-	}
-	if err == nil {
-		rows, err = s.DB.Query(ctx, `SELECT id::text, name, province FROM areas ORDER BY name`)
-	}
-	if err == nil {
-		out.Areas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[shopPlace])
-	}
-	if err != nil {
+	var err error
+	if out.Places, out.Areas, err = s.shopPlaces(ctx); err != nil {
 		s.internal(w, "apply options", err)
 		return
 	}
@@ -258,12 +275,14 @@ func (s *Server) siteApply(w http.ResponseWriter, r *http.Request) {
 	var ref string
 	err := s.DB.QueryRow(ctx, `
 		INSERT INTO site_applications (ref, send_id, role, kind, name, category, size, channel, profile_url, province, place_id, area_id, place_other,
-			contact_name_enc, phone_enc, email_enc, line_id_enc, phone_hash, src, consent_version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid, NULLIF($12, '')::uuid, $13, $14, $15, $16, $17, $18, $19, $20)
+			contact_name_enc, phone_enc, email_enc, line_id_enc, phone_hash, src, consent_version,
+			district, tambon, station, near_place)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid, NULLIF($12, '')::uuid, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 		ON CONFLICT (send_id) DO UPDATE SET send_id = EXCLUDED.send_id
 		RETURNING ref`,
 		applyRef(), in.SendID, in.Role, in.Kind, in.Name, in.Category, in.Size, in.Channel, in.ProfileURL, in.Province, in.PlaceID, in.AreaID,
-		in.PlaceOther, enc[0], enc[1], enc[2], enc[3], hash, in.Src, siteConsentVersion).Scan(&ref)
+		in.PlaceOther, enc[0], enc[1], enc[2], enc[3], hash, in.Src, siteConsentVersion,
+		in.District, in.Tambon, in.Station, in.NearPlace).Scan(&ref)
 	switch {
 	case pgCode(err) == "23503":
 		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่พบสถานที่นี้แล้ว กรุณาเลือกใหม่")

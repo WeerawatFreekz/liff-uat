@@ -64,16 +64,20 @@ func (s *Server) adminInviteSiteApplication(w http.ResponseWriter, r *http.Reque
 
 // shopInvite: what the website's form already told us, to start the full one with.
 type shopInvite struct {
-	ID          string `json:"id"`
-	ShopName    string `json:"shopName"`
-	Category    string `json:"category"`
-	InPlace     bool   `json:"inPlace"`
-	PlaceID     string `json:"placeId"`
-	PlaceOther  string `json:"placeOther"`
-	AreaID      string `json:"areaId"`
-	AreaOther   string `json:"areaOther"`
-	Province    string `json:"province"`
-	ContactName string `json:"contactName"` // only to the phone number that gave it
+	ID          string   `json:"id"`
+	ShopName    string   `json:"shopName"`
+	Category    string   `json:"category"`
+	InPlace     bool     `json:"inPlace"`
+	PlaceID     string   `json:"placeId"`
+	PlaceOther  string   `json:"placeOther"`
+	AreaID      string   `json:"areaId"`
+	AreaOther   string   `json:"areaOther"`
+	NearPlace   bool     `json:"nearPlace"`
+	Province    string   `json:"province"`
+	District    string   `json:"district"`
+	Tambon      string   `json:"tambon"`
+	Stations    []string `json:"stations"`
+	ContactName string   `json:"contactName"` // only to the phone number that gave it
 }
 
 // myInvite is the invitation this person may fill in now; nil = none.
@@ -83,16 +87,18 @@ func (s *Server) myInvite(ctx context.Context, user string) (*shopInvite, error)
 	var name []byte
 	err := s.DB.QueryRow(ctx, `
 		SELECT a.id::text, left(a.name, 60), a.category, COALESCE(p.id::text, ''), COALESCE(a.area_id::text, ''), a.place_other, a.province,
-			CASE WHEN a.phone_hash = u.phone_hash THEN a.contact_name_enc END
+			CASE WHEN a.phone_hash = u.phone_hash THEN a.contact_name_enc END,
+			a.near_place AND p.id IS NOT NULL, a.district, a.tambon, array_remove(ARRAY[a.station], '')
 		FROM site_applications a JOIN users u ON u.id = a.invite_user_id
 		LEFT JOIN places p ON p.id = a.place_id AND p.kind IN ('mall', 'market')
 		WHERE a.invite_user_id = $1 AND `+shopInviteOpen+`
 		ORDER BY a.invite_claimed_at DESC LIMIT 1`, user).
-		Scan(&v.ID, &v.ShopName, &v.Category, &v.PlaceID, &v.AreaID, &other, &v.Province, &name)
+		Scan(&v.ID, &v.ShopName, &v.Category, &v.PlaceID, &v.AreaID, &other, &v.Province, &name,
+			&v.NearPlace, &v.District, &v.Tambon, &v.Stations)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	v.InPlace = v.PlaceID != ""
+	v.InPlace = v.PlaceID != "" && !v.NearPlace
 	// Typed, not chosen: it may be a mall or a street. The shop says which.
 	v.PlaceOther, v.AreaOther = other, other
 	v.ContactName = s.decrypt(name)

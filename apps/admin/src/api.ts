@@ -596,7 +596,8 @@ export interface Place {
   i18n: I18n;
   radius: number; // metres around it that count as being there
   kind: PlaceKind;
-  areaId: string; // '' = in no area yet
+  areaId: string; // '' = by no known spot
+  district: string; // '' = not known yet
   linkName: string; // kept from shops; '' = none yet. Saving '' leaves it as it is
 }
 export type PlaceKind = 'mall' | 'market' | 'store' | 'other';
@@ -621,7 +622,9 @@ export interface SiteApplication {
   channel: string;
   profileUrl: string;
   province: string;
+  where: string; // station, road and district: what customers would read; '' = in a mall, or not given
   place: string;
+  nearPlace: boolean; // only near that place
   placeNew: boolean; // not in our list
   contactName: string;
   phone: string; // masked; "" = removed
@@ -660,6 +663,15 @@ export interface Area {
   province: string;
   linkName: string;
   places: number;
+  district: string; // '' = one from before districts
+}
+// The districts of a province and its railway stations: built in (httpapi/geo).
+export interface ProvinceDetail {
+  province: string;
+  unit: string; // เขต | อำเภอ
+  town: string; // the district customers call "ในเมือง…"
+  districts: { name: string; tambons: string[] }[];
+  stations: { id: string; title: string }[];
 }
 export interface Application {
   id: string;
@@ -678,7 +690,12 @@ export interface Application {
   areaId: string;
   areaOther: string;
   areaName: string;
+  where: string; // what customers read: stations, a spot, a district, or the mall
+  nearPlace: boolean; // on the street, near placeId
   province: string;
+  district: string;
+  tambon: string;
+  stations: string[]; // ids
   lat: number | null;
   lng: number | null;
   photoUrl: string;
@@ -700,12 +717,13 @@ export interface ApplicationChecks {
   link: LinkCheck;
   ownerShops: number;
   similar: { name: string; place: string; metres: number | null }[];
+  stations: { id: string; title: string; district: string; metres: number }[]; // within 1 km, and those it named
   site: { ref: string; samePhone: boolean | null } | null; // the website's form it began with
 }
 export type SpecialKind = 'area' | 'place' | 'brand' | 'system' | 'rude';
 export const linkKinds: [SpecialKind | 'shop', string][] = [
   ['shop', 'ร้าน'],
-  ['area', 'ย่าน'],
+  ['area', 'จุดที่คนรู้จัก'],
   ['place', 'ห้างหรือตลาด'],
   ['brand', 'แบรนด์'],
   ['system', 'คำของระบบ'],
@@ -846,6 +864,11 @@ export const api = {
     if (!res.ok) throw new Error(`provinces: ${res.status}`);
     return res.json();
   },
+  provinceDetail: async (province: string): Promise<ProvinceDetail> => {
+    const res = await fetch(`${API_URL}/v1/apply/options?province=${encodeURIComponent(province)}`); // the same list shops choose from
+    if (!res.ok) throw new Error(`province: ${res.status}`);
+    return res.json();
+  },
   customerProvinces: () => call<CustomerProvinces>('GET', '/provinces'),
   branches: () => call<BranchesData>('GET', '/branches'),
   // id null = create
@@ -863,10 +886,10 @@ export const api = {
     call<{ ok: boolean }>('POST', `/shops/applications/${id}/reply`, body),
   approveApplication: (
     id: string,
-    body: { rev: number; areaId: string; placeId: string; branchName: string; linkName: string; brandProven: boolean },
+    body: { rev: number; placeId: string; province: string; district: string; areaId: string; branchName: string; linkName: string; brandProven: boolean },
   ) => call<{ shopId: string }>('POST', `/shops/applications/${id}/approve`, body),
   areas: () => call<Area[]>('GET', '/areas'),
-  saveArea: (id: string | null, body: Pick<Area, 'name' | 'province' | 'linkName'>) =>
+  saveArea: (id: string | null, body: Pick<Area, 'name' | 'province' | 'district' | 'linkName'>) =>
     call<Area>(id ? 'PATCH' : 'POST', id ? `/areas/${id}` : '/areas', body),
   deleteArea: (id: string) => call<{ ok: boolean }>('DELETE', `/areas/${id}`),
   linkNames: () => call<LinkName[]>('GET', '/link-names'),

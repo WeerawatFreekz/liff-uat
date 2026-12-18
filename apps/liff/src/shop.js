@@ -7,6 +7,7 @@
 // The owner signs in as a customer does; that phone number is the shop's.
 // Rules: docs/shop-links-rules.md.
 import './shop.css';
+import { NEAR, about, metresBetween, whereLabel } from './where.js';
 
 const CATEGORIES = [
   ['food', 'อาหาร'],
@@ -118,7 +119,7 @@ function needInviteView(ctx, gone) {
 
 const header = ({ h, topbar, homeView }) => topbar({ label: '‹ หน้าแรก', fn: homeView });
 const categoryName = (id) => CATEGORIES.find(([c]) => c === id)?.[1] ?? '';
-const whereText = (a) => [a.inPlace ? a.placeName || a.placeOther : a.areaName || a.areaOther, a.inPlace && a.floor, a.province].filter(Boolean).join(' · ');
+const whereText = (a) => [a.where, a.inPlace && a.floor, a.where?.endsWith(a.province) ? '' : a.province].filter(Boolean).join(' · ');
 
 function summary({ h, framed }, a) {
   const row = (k, v) => (v ? [h('dt', null, k), h('dd', null, v)] : []);
@@ -190,11 +191,9 @@ function formView(ctx, old) {
   const linkHint = h('p', { class: 'hint', id: 'shop-link-hint', role: 'status' });
   const linkUse = h('button', { class: 'btn secondary small-btn', type: 'button', hidden: true });
   const category = choose('เลือกประเภท', CATEGORIES.map(([id, label]) => h('option', { value: id }, label)), v.category);
-  const place = choose('เลือกห้างหรือตลาด', byProvince(options.places), v.placeId || (v.placeOther ? OTHER : ''), 'ไม่มีในรายการ');
+  const place = choose('เลือกห้างหรือตลาด', byProvince(options.places), (!v.nearPlace && v.placeId) || (v.placeOther ? OTHER : ''), 'ไม่มีในรายการ');
   const placeOther = text({ value: v.placeOther || '', maxLength: 80 });
   const floor = text({ value: v.floor || '', maxLength: 40, placeholder: 'เช่น ชั้น G ล็อก 12' });
-  const area = choose('เลือกย่าน', byProvince(options.areas), v.areaId || (v.areaOther ? OTHER : ''), 'ไม่มีในรายการ');
-  const areaOther = text({ value: v.areaOther || '', maxLength: 80, placeholder: 'ชื่อที่คนแถวนั้นเรียก' });
   const province = choose('เลือกจังหวัด', regions.map((r) => h('optgroup', { label: r.name }, ...r.provinces.map((p) => h('option', null, p)))), v.province);
   const hours = text({ value: v.hours || '', maxLength: 100, placeholder: 'เช่น ทุกวัน 08:00–20:00' });
   const contact = text({ value: v.contactName || '', maxLength: 60, autocomplete: 'name' });
@@ -209,7 +208,6 @@ function formView(ctx, old) {
   const outBtn = h('button', { type: 'button', onclick: () => setWhere(false) }, 'ริมถนน');
   const provinceField = field('จังหวัด', province);
   const placeOtherField = field('ชื่อห้างหรือตลาด', placeOther);
-  const areaOtherField = field('ชื่อย่าน', areaOther);
   const inBox = h('div', { class: 'stack' }, field('ห้างหรือตลาด', place), placeOtherField, field('ชั้นหรือล็อก', floor));
   const pin = v.lat != null ? { lat: v.lat, lng: v.lng } : {};
   const pinText = h('p', { class: 'hint', role: 'status' });
@@ -224,7 +222,136 @@ function formView(ctx, old) {
     pinPaste,
     pinText,
   );
-  const outBox = h('div', { class: 'stack' }, pinGroup, field('ย่าน', area), areaOtherField);
+
+  // On the street: the district, the stations by the pin, or a spot people know.
+  let local = null; // the province's districts; null = not loaded
+  let stations = v.stations ?? []; // ids of those ticked
+  let picked = stations.length > 0; // the shop has chosen: the pin no longer does it for them
+  const district = h('select', { onchange: () => (tambon.replaceChildren(), fillLocal()) });
+  const tambon = h('select');
+  const spot = h('select');
+  const spotOther = text({ value: v.areaOther || '', maxLength: 80, placeholder: 'เช่น ชื่อถนน หรือชื่อที่คนแถวนั้นเรียก' });
+  const districtLabel = h('span', null, 'เขตหรืออำเภอ');
+  const districtField = h('label', { class: 'field' }, districtLabel, district);
+  const tambonField = field('ตำบล (ไม่บังคับ)', tambon);
+  const spotField = field('จุดที่ลูกค้ารู้จัก (ไม่บังคับ)', spot);
+  const spotOtherField = field('ชื่อจุดใกล้ร้าน', spotOther);
+  const stationList = h('div', { class: 'shop-stations' });
+  const stationGroup = h(
+    'fieldset',
+    { class: 'field' },
+    h('legend', null, 'สถานีใกล้ร้าน'),
+    h('p', { class: 'hint' }, 'เลือกสถานีที่ลูกค้าเดินมาร้านได้จริง ระยะวัดเป็นเส้นตรง'),
+    stationList,
+  );
+  const localErr = h('p', { class: 'hint bad', role: 'status' });
+  const seen = h('p', { class: 'shop-seen', role: 'status' });
+  const streetProvince = h('div');
+  const otherProvince = h('div');
+  const outBox = h('div', { class: 'stack' }, pinGroup, streetProvince, localErr, districtField, tambonField, stationGroup, spotField, spotOtherField, seen);
+
+  const options1 = (first, list, value) => {
+    const el = [h('option', { value: '' }, first), ...list.map((x) => h('option', null, x))];
+    return [el, list.includes(value) ? value : ''];
+  };
+  // want: what to choose in them, when known.
+  function fillLocal(want = {}) {
+    const unit = local?.unit ?? 'เขตหรืออำเภอ';
+    districtLabel.textContent = unit;
+    const [ds, dv] = options1(`เลือก${unit}`, local?.districts.map((x) => x.name) ?? [], want.district ?? district.value);
+    district.replaceChildren(...ds);
+    district.value = dv;
+    const [ts, tv] = options1('ไม่ระบุตำบล', local?.districts.find((x) => x.name === dv)?.tambons ?? [], want.tambon ?? tambon.value);
+    tambon.replaceChildren(...ts);
+    tambon.value = tv;
+    const here = (x) => x.province === province.value && x.district === dv;
+    const value = want.spot ?? spot.value;
+    spot.replaceChildren(
+      h('option', { value: '' }, 'ไม่ระบุ'),
+      ...(dv ? options.places.filter(here).map((x) => h('option', { value: `p:${x.id}` }, `ใกล้${x.name}`)) : []),
+      ...(dv ? options.areas.filter(here).map((x) => h('option', { value: `a:${x.id}` }, x.name)) : []),
+      h('option', { value: OTHER }, 'ไม่มีในรายการ'),
+    );
+    spot.value = value;
+    if (spot.selectedIndex < 0) spot.value = '';
+    where();
+  }
+  async function loadLocal(want) {
+    const name = province.value;
+    local = null;
+    localErr.textContent = '';
+    fillLocal();
+    if (!name) return;
+    try {
+      const got = await api(`/apply/options?province=${encodeURIComponent(name)}`);
+      if (province.value !== name) return; // another one since
+      local = got;
+      fillLocal(want);
+    } catch {
+      if (province.value === name) localErr.replaceChildren('โหลดรายชื่อไม่ได้ ', h('button', { class: 'linkish', type: 'button', onclick: () => loadLocal(want) }, 'ลองใหม่'));
+    }
+  }
+  const nearPin = () =>
+    pin.lat == null
+      ? []
+      : options.stations
+          .map((x) => ({ ...x, metres: metresBetween(pin, x) }))
+          .filter((x) => x.metres <= NEAR)
+          .sort((a, b) => a.metres - b.metres)
+          .slice(0, 5);
+  // The pin moved: offer the stations by it.
+  function showStations() {
+    const list = nearPin();
+    if (pin.lat != null) {
+      const before = stations.length;
+      stations = stations.filter((id) => list.some((x) => x.id === id));
+      if (before && !stations.length) picked = false; // those were of somewhere else
+      if (!picked && list.length) stations = [list[0].id];
+    }
+    stationList.replaceChildren(
+      ...list.map((x) => {
+        const box = h('input', { type: 'checkbox', checked: stations.includes(x.id) });
+        box.addEventListener('change', () => {
+          picked = true;
+          stations = box.checked ? [...stations, x.id] : stations.filter((id) => id !== x.id);
+          if (stations.length > 3) {
+            box.checked = false;
+            stations.pop();
+          }
+        });
+        return h(
+          'label',
+          null,
+          box,
+          h('span', { class: 'shop-dots', 'aria-hidden': 'true' }, ...x.lines.map((i) => h('i', { style: `background:${options.lines[i].color}` }))),
+          h('span', null, x.title),
+          h('small', null, `ประมาณ ${about(x.metres)}`),
+        );
+      }),
+    );
+    // Nothing said yet about where: the closest station knows.
+    if (list.length && !province.value) {
+      province.value = list[0].province;
+      loadLocal({ district: list[0].district });
+    } else if (list.length && !district.value && province.value === list[0].province) fillLocal({ district: list[0].district });
+    where();
+  }
+  const street = () => {
+    const id = spot.value.slice(2);
+    const byStation = stations.length > 0;
+    const waiting = !local && province.value === v.province; // the list is still loading: keep what they had
+    const kind = byStation ? '' : spot.value;
+    return {
+      province: province.value,
+      district: waiting ? v.district : district.value,
+      tambon: waiting ? v.tambon : tambon.value,
+      stations,
+      nearPlace: kind.startsWith('p:'),
+      placeId: kind.startsWith('p:') ? id : '',
+      areaId: kind.startsWith('a:') ? id : '',
+      areaOther: kind === OTHER ? spotOther.value.trim() : '',
+    };
+  };
 
   function where() {
     inBtn.setAttribute('aria-pressed', String(inPlace));
@@ -232,8 +359,23 @@ function formView(ctx, old) {
     inBox.hidden = !inPlace;
     outBox.hidden = inPlace;
     placeOtherField.hidden = place.value !== OTHER;
-    areaOtherField.hidden = area.value !== OTHER;
-    provinceField.hidden = (inPlace ? place : area).value !== OTHER;
+    (inPlace ? otherProvince : streetProvince).append(provinceField);
+    provinceField.hidden = inPlace && place.value !== OTHER;
+    tambonField.hidden = !district.value || !!local?.stations.length;
+    stationGroup.hidden = !stationList.children.length;
+    spotField.hidden = !district.value || stations.length > 0;
+    spotOtherField.hidden = spotField.hidden || spot.value !== OTHER;
+    const s = street();
+    const named = (list, id) => list.find((x) => x.id === id)?.name;
+    const label = whereLabel({
+      ...s,
+      town: local?.town,
+      stations: options.stations.filter((x) => stations.includes(x.id)).sort((a, b) => stations.indexOf(a.id) - stations.indexOf(b.id)).map((x) => x.title),
+      near: named(options.places, s.placeId),
+      spot: named(options.areas, s.areaId) ?? s.areaOther,
+    });
+    seen.hidden = !label;
+    seen.replaceChildren('ลูกค้าจะเห็น: ', h('b', null, label));
   }
   function setWhere(on) {
     inPlace = on;
@@ -258,6 +400,7 @@ function formView(ctx, old) {
         Object.assign(pin, { lat: +coords.latitude.toFixed(6), lng: +coords.longitude.toFixed(6), accuracy: coords.accuracy });
         pinPaste.value = '';
         showPin();
+        showStations();
         keep();
       },
       () => {
@@ -273,6 +416,7 @@ function formView(ctx, old) {
     if (at) {
       Object.assign(pin, at, { accuracy: 0 });
       showPin();
+      showStations();
     } else if (/goo\.gl\/|g\.co\//i.test(pinPaste.value)) showPin('ลิงก์แบบย่อไม่มีตำแหน่งในลิงก์ เปิดลิงก์ในเบราว์เซอร์ก่อน แล้วคัดลอกลิงก์ยาวมาวาง', true);
     else showPin('อ่านตำแหน่งไม่ได้ ใช้ลิงก์ร้านจาก Google Maps', true);
   });
@@ -320,7 +464,7 @@ function formView(ctx, old) {
     linkUse.hidden = true;
     if (!q) return sayLink('ข้ามได้ ตั้งทีหลังก็ได้');
     try {
-      const r = await api(`/shop/link-name?name=${encodeURIComponent(q)}&area=${area.value === OTHER || inPlace ? '' : area.value}`);
+      const r = await api(`/shop/link-name?name=${encodeURIComponent(q)}&area=${inPlace ? '' : street().areaId}`);
       if (seq !== linkSeq) return; // typed on since
       sayLink(r.message, r.state === 'free' ? 'good' : 'bad');
       linkUse.hidden = !r.suggest;
@@ -351,12 +495,9 @@ function formView(ctx, old) {
       linkName: link.value.trim(),
       category: category.value,
       inPlace,
-      placeId: inPlace ? id(place) : '',
-      placeOther: inPlace ? other(place, placeOther) : '',
-      floor: inPlace ? floor.value : '',
-      areaId: inPlace ? '' : id(area),
-      areaOther: inPlace ? '' : other(area, areaOther),
-      province: (inPlace ? place : area).value === OTHER ? province.value : '',
+      ...(inPlace
+        ? { placeId: id(place), placeOther: other(place, placeOther), floor: floor.value, province: place.value === OTHER ? province.value : '' }
+        : { ...street(), placeOther: '', floor: '' }),
       lat: inPlace ? null : (pin.lat ?? null),
       lng: inPlace ? null : (pin.lng ?? null),
       photoUrl,
@@ -375,9 +516,9 @@ function formView(ctx, old) {
       [inPlace && empty(place), place, 'กรุณาเลือกห้างหรือตลาด'],
       [inPlace && place.value === OTHER && empty(placeOther), placeOther, 'กรุณาใส่ชื่อห้างหรือตลาด'],
       [!inPlace && pin.lat == null, pinBtn, 'กรุณาใส่ตำแหน่งร้าน'],
-      [!inPlace && empty(area), area, 'กรุณาเลือกย่าน'],
-      [!inPlace && area.value === OTHER && empty(areaOther), areaOther, 'กรุณาใส่ชื่อย่าน'],
       [!provinceField.hidden && empty(province), province, 'กรุณาเลือกจังหวัด'],
+      [!inPlace && empty(district), district, `กรุณาเลือก${local?.unit ?? 'เขตหรืออำเภอ'}`],
+      [!spotOtherField.hidden && !inPlace && empty(spotOther), spotOther, 'กรุณาใส่ชื่อจุดใกล้ร้าน'],
       [options.photo && !photoUrl, photoBtn, 'กรุณาใส่รูปหน้าร้าน'],
       [empty(hours), hours, 'กรุณาใส่เวลาเปิดปิด'],
       [empty(contact), contact, 'กรุณาใส่ชื่อผู้ดูแลร้าน'],
@@ -414,8 +555,8 @@ function formView(ctx, old) {
       field('ประเภทร้าน', category),
       h('fieldset', { class: 'field' }, h('legend', null, 'ร้านอยู่ที่ไหน'), h('div', { class: 'shop-two' }, inBtn, outBtn)),
       inBox,
+      otherProvince,
       outBox,
-      provinceField,
       options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้าน'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อร้าน'), photoBox, photoBtn, file, photoErr) : null,
       field('เวลาเปิดปิด', hours),
       field('ชื่อผู้ดูแลร้าน', contact, 'ใช้ติดต่อเรื่องร้าน ลูกค้าไม่เห็น'),
@@ -426,8 +567,14 @@ function formView(ctx, old) {
       btn,
     ),
   );
-  where();
+  province.addEventListener('change', () => loadLocal());
+  loadLocal({
+    district: v.district ?? '',
+    tambon: v.tambon ?? '',
+    spot: v.nearPlace && v.placeId ? `p:${v.placeId}` : v.areaId ? `a:${v.areaId}` : v.areaOther ? OTHER : '',
+  });
   showPin();
+  showStations();
   showPhoto();
   checkLink();
 }

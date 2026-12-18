@@ -63,9 +63,7 @@
       <section data-step="3" hidden>
         <h2 tabindex="-1" id="h2loc"></h2>
         <div class="field" data-f="province"><label for="aProv">จังหวัด</label><select id="aProv" name="province"><option value="">เลือกจังหวัด</option></select><p class="err" role="alert"></p></div>
-        <div class="field" data-f="place" data-for="shop"><label for="aPlace">ห้าง ตลาด หรือย่าน <span class="opt-l">(ไม่บังคับ)</span></label>
-          <div id="placePicked" class="picked" hidden><span></span><button class="linkish" type="button" id="placeClear">เปลี่ยน</button></div>
-          <div id="placeFind"><input id="aPlace" type="text" maxlength="80" placeholder="พิมพ์ชื่อ แล้วเลือกจากรายการ" autocomplete="off"><div id="placeList" class="found" role="group" aria-label="สถานที่ที่พบ" hidden></div></div>
+        <div class="field" data-f="place" data-for="shop"><div id="where" class="where" aria-live="off"></div>
           <p class="err" role="alert"></p></div>
       </section>
 

@@ -33,7 +33,9 @@ const (
 	// (use_timer.go) is used from that moment, before the worker stamps it.
 	redeemedSQL = `COALESCE(cl.redeemed_at, CASE WHEN cl.released_at IS NULL AND cl.auto_used_at <= now() THEN cl.auto_used_at END)`
 	// clearUseSQL: back to unused, and its time may be started again.
-	clearUseSQL = `redeemed_at = NULL, used_branch_id = NULL, used_province = '', use_started_at = NULL, auto_used_at = NULL`
+	clearUseSQL = `redeemed_at = NULL, used_branch_id = NULL, used_province = '', use_started_at = NULL, auto_used_at = NULL,
+		expires_at = CASE WHEN claims.use_started_at IS NULL THEN claims.expires_at ELSE claims.expires_before_use END,
+		expires_before_use = NULL, seat_kept = false`
 )
 
 func writeExpired(w http.ResponseWriter, m myClaim) {

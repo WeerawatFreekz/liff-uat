@@ -8,11 +8,17 @@ export const timerOk = (t: Timer) => !t.on || (Number.isInteger(Number(t.n)) && 
 
 const ENDS: [TimerEnd, string, string][] = [
   ['used', 'นับเป็นใช้แล้ว', 'ระบบประทับ "ใช้แล้ว" ให้เอง สิทธิ์ไม่กลับเข้าคูปอง'],
-  ['expired', 'หมดอายุ', 'ขึ้น "หมดเวลา" ไม่นับเป็นการใช้ สิทธิ์และรหัสกลับเข้าคูปอง'],
+  ['expired_keep', 'หมดอายุ ไม่คืนสิทธิ์', 'ขึ้น "หมดเวลา" ไม่นับเป็นการใช้ สิทธิ์นั้นหมดไป คนอื่นรับแทนไม่ได้'],
+  ['expired', 'หมดอายุ คืนสิทธิ์', 'ขึ้น "หมดเวลา" ไม่นับเป็นการใช้ สิทธิ์และรหัสกลับเข้าคูปองให้คนอื่นรับ'],
 ];
 
-export const timerText = (minutes: number, end: TimerEnd) =>
-  `กดใช้แล้วมีเวลา ${minutes.toLocaleString('th-TH')} นาที จากนั้น${end === 'used' ? 'นับเป็นใช้แล้ว' : 'หมดอายุ'}`;
+const END_TEXT: Record<TimerEnd, string> = {
+  used: 'นับเป็นใช้แล้ว',
+  expired_keep: 'หมดอายุ ไม่คืนสิทธิ์เข้าคูปอง',
+  expired: 'หมดอายุ คืนสิทธิ์เข้าคูปอง',
+};
+
+export const timerText = (minutes: number, end: TimerEnd) => `กดใช้แล้วมีเวลา ${minutes.toLocaleString('th-TH')} นาที จากนั้น${END_TEXT[end]}`;
 
 export function TimerFields({ value, onChange, editing }: { value: Timer; onChange: (t: Timer) => void; editing: boolean }) {
   const set = (v: Partial<Timer>) => onChange({ ...value, ...v });

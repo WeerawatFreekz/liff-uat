@@ -37,7 +37,7 @@ type useSettings struct {
 	ConfirmBy *string `json:"confirmBy"`
 	// The time after "use this coupon", and how it ends (use_timer.go).
 	TimerMinutes *int    `json:"timerMinutes"` // 0 = none
-	TimerEnd     *string `json:"timerEnd"`     // used | expired
+	TimerEnd     *string `json:"timerEnd"`     // used | expired | expired_keep
 }
 
 var confirmBys = map[string]bool{"both": true, "code": true}

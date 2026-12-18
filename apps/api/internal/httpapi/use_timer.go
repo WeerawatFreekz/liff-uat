@@ -20,16 +20,18 @@ const maxTimerMinutes = 1440
 
 type useTimer struct {
 	TimerMinutes int    `json:"timerMinutes"` // 0 = none
-	TimerEnd     string `json:"timerEnd"`     // used | expired
+	TimerEnd     string `json:"timerEnd"`     // used | expired (the seat goes back) | expired_keep (it does not)
 }
+
+var timerEnds = map[string]bool{"used": true, "expired": true, "expired_keep": true}
 
 // badTimer returns a message when the form's timer cannot be saved.
 func (in useSettings) badTimer() string {
 	switch {
 	case in.TimerMinutes != nil && (*in.TimerMinutes < 0 || *in.TimerMinutes > maxTimerMinutes):
 		return "เวลาหลังกดใช้ต้องอยู่ระหว่าง 1 ถึง 1,440 นาที"
-	case in.TimerEnd != nil && *in.TimerEnd != "used" && *in.TimerEnd != "expired":
-		return "เมื่อหมดเวลาหลังกดใช้ ต้องเป็น used หรือ expired"
+	case in.TimerEnd != nil && !timerEnds[*in.TimerEnd]:
+		return "เมื่อหมดเวลาหลังกดใช้ ต้องเป็น used, expired หรือ expired_keep"
 	}
 	return ""
 }
@@ -62,7 +64,8 @@ func (s *Server) startUse(w http.ResponseWriter, r *http.Request) {
 		tag, err := tx.Exec(ctx, `
 			UPDATE claims cl SET use_started_at = now(),
 			       auto_used_at = CASE WHEN c.timer_end = 'used' THEN LEAST(now() + make_interval(mins => c.timer_minutes), `+expiresSQL+`) END,
-			       expires_at = CASE WHEN c.timer_end = 'expired' THEN LEAST(now() + make_interval(mins => c.timer_minutes), `+expiresSQL+`) ELSE cl.expires_at END
+			       expires_at = CASE WHEN c.timer_end <> 'used' THEN LEAST(now() + make_interval(mins => c.timer_minutes), `+expiresSQL+`) ELSE cl.expires_at END,
+			       expires_before_use = cl.expires_at, seat_kept = (c.timer_end = 'expired_keep')
 			FROM campaigns c
 			WHERE cl.id = $1 AND cl.workspace_id = $2 AND c.id = cl.campaign_id AND c.timer_minutes IS NOT NULL
 			  AND cl.use_started_at IS NULL AND cl.redeemed_at IS NULL AND cl.released_at IS NULL AND `+expiresSQL+` > now()`, claimID, wsID)

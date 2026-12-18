@@ -114,7 +114,7 @@ func (r *Releaser) release(ctx context.Context, cid, wsID string) (int, error) {
 		rows, err := tx.Query(ctx, `
 			UPDATE claims SET released_at = now() WHERE id IN (
 			    SELECT id FROM claims WHERE campaign_id = $1 AND status = 'granted' AND redeemed_at IS NULL
-			      AND released_at IS NULL AND auto_used_at IS NULL AND expires_at <= now()
+			      AND released_at IS NULL AND auto_used_at IS NULL AND NOT seat_kept AND expires_at <= now()
 			    ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
 			RETURNING id::text, user_id::text, COALESCE(branch_id::text, '')`, cid, releaseBatch)
 		if err != nil {

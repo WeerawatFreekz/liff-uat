@@ -631,7 +631,8 @@ func (s *Server) adminCustomerRestore(w http.ResponseWriter, r *http.Request) {
 	var redeemed *time.Time
 	var expires time.Time
 	err := platform.WithUser(ctx, s.DB, id, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT cl.workspace_id::text, c.title, cl.redeemed_at, `+expiresSQL+`
+		return tx.QueryRow(ctx, `SELECT cl.workspace_id::text, c.title, cl.redeemed_at,
+			       COALESCE(CASE WHEN cl.use_started_at IS NULL THEN cl.expires_at ELSE cl.expires_before_use END, c.closes_at)
 			FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id
 			WHERE cl.id = $1 AND cl.user_id = $2 AND cl.status = 'granted'`, claimID, id).Scan(&wsID, &title, &redeemed, &expires)
 	})

@@ -514,6 +514,7 @@ type adminClaim struct {
 	UsedHow      string `json:"usedHow"`    // redemption_events.method of the last "used"; "" = not known
 	// Being used now: its time (use_timer.go) runs until then.
 	UsingUntil *time.Time `json:"usingUntil"`
+	SeatKept   bool       `json:"seatKept"` // timed out, and its seat does not go back to the coupon
 }
 
 // $1 workspace, $2 filter: granted | full | used | unused | timeout | all.
@@ -524,7 +525,7 @@ const adminClaimSelect = `
 	       COALESCE((SELECT name FROM branches WHERE id = cl.used_branch_id), ''),
 	       CASE WHEN cl.redeemed_at IS NULL THEN '' ELSE COALESCE((SELECT e.method FROM redemption_events e
 	            WHERE e.claim_id = cl.id AND e.action = 'used' ORDER BY e.id DESC LIMIT 1), '') END,
-	       CASE WHEN cl.use_started_at IS NOT NULL THEN COALESCE(cl.auto_used_at, cl.expires_at) END
+	       CASE WHEN cl.use_started_at IS NOT NULL THEN COALESCE(cl.auto_used_at, cl.expires_at) END, cl.seat_kept
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
 	JOIN campaigns c ON c.id = cl.campaign_id
@@ -537,7 +538,7 @@ const adminClaimSelect = `
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
 	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.TimedOut, &c.UsedProvince,
-		&c.Branch, &c.UsedBranch, &c.UsedHow, &c.UsingUntil); err != nil {
+		&c.Branch, &c.UsedBranch, &c.UsedHow, &c.UsingUntil, &c.SeatKept); err != nil {
 		return err
 	}
 	c.Phone = "-"
@@ -550,6 +551,7 @@ func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error
 		c.State = couponState(c.RedeemedAt, c.ExpiresAt, now)
 	}
 	c.TimedOut = c.TimedOut && c.State == "expired"
+	c.SeatKept = c.SeatKept && c.TimedOut
 	if c.State != "ready" {
 		c.UsingUntil = nil
 	}

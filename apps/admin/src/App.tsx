@@ -1308,7 +1308,7 @@ function Claims({
                           <div className="muted small">{[r.usedBranch && `สาขา${r.usedBranch}`, r.usedProvince].filter(Boolean).join(' ')}</div>
                         )}
                         {(r.state === 'ready' || r.timedOut) && (
-                          <div className="muted small">{r.usingUntil ? `กดใช้แล้ว จับเวลาถึง ${fmt(r.usingUntil)}` : `ถึง ${fmt(r.expiresAt)}`}</div>
+                          <div className="muted small">{r.usingUntil ? `กดใช้แล้ว จับเวลาถึง ${fmt(r.usingUntil)}` : `ถึง ${fmt(r.expiresAt)}${r.seatKept ? ' · ไม่คืนสิทธิ์' : ''}`}</div>
                         )}
                       </td>
                       <td>

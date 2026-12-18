@@ -83,8 +83,9 @@ export interface Campaign {
 export type UseMode = 'qr' | 'link' | 'app';
 // How staff confirm it at the counter: scan the QR on the phone or type the branch code | branch code only.
 export type ConfirmBy = 'both' | 'code';
-// When the time after "use this coupon" ends: stamped used | it has run out.
-export type TimerEnd = 'used' | 'expired';
+// When the time after "use this coupon" ends: stamped used | it has run out
+// and the seat goes back to the coupon | run out, the seat does not go back.
+export type TimerEnd = 'used' | 'expired' | 'expired_keep';
 
 export interface LinkDomain {
   domain: string;
@@ -133,6 +134,7 @@ export interface Claim {
   state?: CouponState; // granted claims only
   timedOut: boolean; // expired: not used in time after claiming
   usingUntil: string | null; // ready, and the customer tapped "use": its time runs until then
+  seatKept: boolean; // timed out, and its seat does not go back to the coupon
 }
 
 export interface RedeemEvent {

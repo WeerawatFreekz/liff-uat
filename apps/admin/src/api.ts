@@ -1022,8 +1022,15 @@ function appLink(query: string): string {
   // Local / no LIFF ID: open the LIFF site directly (admin.x -> liff.x).
   return `${location.origin.replace('//admin', '//liff').replace(':5174', ':5173')}/?${query}`;
 }
-/** The full form, for one shop, once. */
-export const shopInviteLink = (token: string) => appLink(`shop=${token}`);
+const WEB_URL =
+  import.meta.env.VITE_APP_URL || location.origin.replace('//admin', '//app').replace(':5174', ':5173');
+/**
+ * The full form, for one shop, once. On the web, not in LINE: a shop can fill
+ * it in on any phone or computer. From a LINE chat, openExternalBrowser makes
+ * LINE hand it to the phone's own browser.
+ */
+export const shopInviteLink = (token: string) =>
+  `${WEB_URL}/?shop=${encodeURIComponent(token)}&openExternalBrowser=1`;
 /** The website's short form, where everyone starts. */
 export const siteApplyLink = () => `${import.meta.env.VITE_SITE_URL || 'https://sluxpop.com'}/apply/`;
 export const campaignLink = (id: string) => appLink(`c=${id}`);

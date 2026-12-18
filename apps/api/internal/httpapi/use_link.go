@@ -35,6 +35,9 @@ type useSettings struct {
 	UseURL  *string `json:"useUrl"`
 	// How staff confirm it at the counter: both (scan or branch code) | code.
 	ConfirmBy *string `json:"confirmBy"`
+	// The time after "use this coupon", and how it ends (use_timer.go).
+	TimerMinutes *int    `json:"timerMinutes"` // 0 = none
+	TimerEnd     *string `json:"timerEnd"`     // used | expired
 }
 
 var confirmBys = map[string]bool{"both": true, "code": true}
@@ -156,8 +159,8 @@ func (s *Server) walletCoupons(ctx context.Context, userID string, n int, lang s
 	out := []myClaim{}
 	now := time.Now()
 	err := platform.WithUser(ctx, s.DB, userID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, myClaimSelect+` AND cl.redeemed_at IS NULL AND `+expiresSQL+` > now()
-			ORDER BY `+expiresSQL+`, cl.created_at LIMIT $2`, userID, n)
+		rows, err := tx.Query(ctx, myClaimSelect+` AND `+redeemedSQL+` IS NULL AND `+expiresSQL+` > now()
+			ORDER BY LEAST(cl.auto_used_at, `+expiresSQL+`), cl.created_at LIMIT $2`, userID, n)
 		if err != nil {
 			return err
 		}

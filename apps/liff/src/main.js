@@ -1378,6 +1378,7 @@ async function campaignView() {
       c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => t('สาขา{name}', { name: b.name })) : c.provinces),
       h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
       c.useMinutes ? h('p', { class: 'use-within' }, icon('alert'), t('กดรับแล้วต้องใช้ภายใน {time}', { time: fmtWithin(c.useMinutes) })) : null,
+      c.timerMinutes ? h('p', { class: 'muted small' }, timerRule(c)) : null,
       textTabs(c.description, c.conditions, 'muted'),
     ),
     h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
@@ -1502,6 +1503,16 @@ function timedOutView(c) {
 }
 const timeoutStamp = () => h('div', { class: 'stamp late' }, h('span', null, t('หมดเวลา')));
 
+// A coupon with a time that starts at "ใช้คูปองนี้" (set per coupon in the
+// console). Until then its code is not here; when the time ends it is used by
+// itself (autoUsedAt) or has run out (expiresAt).
+const notStarted = (it) => it.state === 'ready' && it.timerMinutes > 0 && !it.startedAt;
+const endOf = (it) => it.autoUsedAt || it.expiresAt;
+const timerRule = (x) =>
+  x.timerEnd === 'used'
+    ? t('กดใช้แล้วมีเวลา {time} หมดเวลาแล้วนับเป็นใช้แล้ว', { time: fmtWithin(x.timerMinutes) })
+    : t('กดใช้แล้วมีเวลา {time} หมดเวลาแล้วคูปองใช้ไม่ได้', { time: fmtWithin(x.timerMinutes) });
+
 const pillOf = (it) => (it.timedOut ? h('span', { class: 'pill off' }, t('หมดเวลา')) : couponPill[it.state]());
 const couponPill = {
   ready: () => h('span', { class: 'pill' }, t('พร้อมใช้')),
@@ -1534,7 +1545,7 @@ async function walletView() {
               ? it.timedOut
                 ? t('หมดเวลาเมื่อ {date}', { date: fmtDate(it.expiresAt) })
                 : t('หมดอายุ {date}', { date: fmtDate(it.expiresAt) })
-              : t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) });
+              : t('ใช้ได้ถึง {date}', { date: fmtDate(endOf(it)) });
         return h(
           'button',
           { class: `ticket ${it.state}`, type: 'button', onclick: () => couponView(it) },
@@ -1684,8 +1695,9 @@ const couponTitle = (it, style) => [
 // the time it was used and a running clock, so staff can tell it from a screenshot.
 async function couponView(it) {
   state.again = () => couponAgain(it);
-  const left = () => Date.parse(it.expiresAt) - Date.now() - (state.clockOffset || 0);
-  if (it.state === 'ready' && it.limited && left() <= 0) Object.assign(it, { state: 'expired', timedOut: true });
+  const left = () => Date.parse(endOf(it)) - Date.now() - (state.clockOffset || 0);
+  if (it.state === 'ready' && (it.limited || it.autoUsedAt) && left() <= 0)
+    Object.assign(it, it.autoUsedAt ? { state: 'used', redeemedAt: it.autoUsedAt } : { state: 'expired', timedOut: true });
   const img = safeImage(it.imageUrl);
   const claimed = h('p', { class: 'muted small' }, t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) }));
   const head = [
@@ -1745,7 +1757,10 @@ async function couponView(it) {
   // is under it. Website and app coupons: a button there, and the customer
   // stamps it used themselves.
   const online = it.useMode !== 'qr' && !!it.useUrl;
-  const open = online
+  const waiting = notStarted(it);
+  const open = waiting
+    ? h('button', { class: 'btn big', type: 'button', onclick: () => startView(it) }, t('ใช้คูปองนี้'))
+    : online
     ? [h('button', { class: 'btn big', type: 'button', onclick: () => openUse(it) }, useLabel(it)), selfUsedButton(it)]
     : it.noCode
       ? h('button', { class: 'btn big', type: 'button', onclick: () => useNowView(it) }, t('ใช้คูปองนี้'))
@@ -1768,11 +1783,15 @@ async function couponView(it) {
   // Online, the code is typed or pasted, never scanned: text only, and the
   // buttons straight under it.
   const card = it.code ? codeCard(it.code, online ? 'text' : it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });
-  card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) }))));
+  card.prepend(h('div', { class: 'ready' }, couponPill.ready(), h('strong', null, t('ใช้ได้ถึง {date}', { date: fmtDate(endOf(it)) }))));
+  if (waiting) card.append(h('p', { class: 'muted' }, timerRule(it)));
   // To be used within a time: it runs on the page, and at zero the coupon is out.
-  const clock = it.limited ? h('strong', { class: 'use-left' }) : null;
+  const clock = it.limited || it.autoUsedAt ? h('strong', { class: 'use-left' }) : null;
   if (clock) card.prepend(h('p', { class: 'use-within' }, icon('alert'), t('เหลือเวลาใช้'), clock));
-  const alive = online
+  if (it.autoUsedAt) card.append(h('p', { class: 'muted small' }, t('หมดเวลาแล้ว คูปองจะนับเป็นใช้แล้ว')));
+  const alive = waiting
+    ? render(topbar(back), brief, card, open, details)
+    : online
     ? render(
         topbar(back),
         brief,
@@ -1830,6 +1849,7 @@ function openUse(it) {
 
 // The coupon's button in the wallet: its page, and the shop's website or app.
 function useCoupon(it) {
+  if (notStarted(it)) return startView(it);
   couponView(it);
   if (it.useMode !== 'qr' && it.useUrl) openUse(it);
 }
@@ -1858,6 +1878,37 @@ function selfUsedButton(it) {
     }
   };
   return h('div', { class: 'stack' }, b, err);
+}
+
+// "ใช้คูปองนี้" on a coupon with a time: says what happens, then starts it.
+function startView(it) {
+  state.again = () => couponAgain(it);
+  const err = h('p', { class: 'err', 'aria-live': 'polite' });
+  const go = h('button', { class: 'btn big', type: 'button' }, t('เริ่มใช้คูปอง'));
+  go.onclick = async () => {
+    err.textContent = '';
+    busy(go, true, t('กำลังยืนยัน…'));
+    try {
+      couponView(await api(`/me/claims/${encodeURIComponent(it.campaignId)}/start`, { method: 'POST' }));
+    } catch (x) {
+      busy(go, false);
+      err.textContent = x.message;
+    }
+  };
+  render(
+    topbar({ label: t('‹ กลับไปที่คูปอง'), fn: () => couponView(it) }),
+    h(
+      'section',
+      { class: 'card stack' },
+      h('h2', null, t('ใช้คูปองนี้ตอนนี้?')),
+      h('div', { class: 'staff-coupon' }, h('strong', null, it.title), h('span', { class: 'muted small' }, it.shopName), usableIn(it.places)),
+      h('p', { class: 'notice' }, timerRule(it)),
+      h('p', { class: 'muted small' }, t('กดเมื่อพร้อมใช้ เวลาเริ่มนับทันทีและหยุดไม่ได้ แม้ปิดหน้านี้')),
+      err,
+      go,
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => couponView(it) }, t('ยังไม่ใช้')),
+    ),
+  );
 }
 
 // A shop that set no confirm code: one tap at the counter uses the coupon.
@@ -2253,11 +2304,11 @@ function walletShelf(s) {
   const n = s.wallet.length;
   let order = s.wallet.map((_, i) => i); // first = in front
   const cards = s.wallet.map((it, i) => {
-    const soon = Date.parse(it.expiresAt) - Date.now() - (state.clockOffset || 0) < 2 * 86400e3;
+    const soon = Date.parse(endOf(it)) - Date.now() - (state.clockOffset || 0) < 2 * 86400e3;
     const top = h(
       'button',
       { class: 'wcard-top', type: 'button', onclick: () => front(i) },
-      h('span', { class: `wcard-days${soon ? ' soon' : ''}` }, it.limited ? timeLeft(it.expiresAt) : daysLeft(it.expiresAt)),
+      h('span', { class: `wcard-days${soon ? ' soon' : ''}` }, it.limited || it.autoUsedAt ? timeLeft(endOf(it)) : daysLeft(it.expiresAt)),
       h('span', { class: 'wcard-shop' }, it.shopName, h('span', { class: 'wcard-peek' }, ` · ${it.title}`)),
     );
     return h(
@@ -2272,10 +2323,10 @@ function walletShelf(s) {
           'span',
           { class: 'wcard-text' },
           h('span', { class: 'wcard-title' }, it.title),
-          h('span', { class: 'wcard-until' }, t('ใช้ได้ถึง {date}', { date: fmtDate(it.expiresAt) })),
+          h('span', { class: 'wcard-until' }, t('ใช้ได้ถึง {date}', { date: fmtDate(endOf(it)) })),
         ),
       ),
-      h('button', { class: 'btn wcard-cta', type: 'button', onclick: tap(() => useCoupon(it)) }, useLabel(it)),
+      h('button', { class: 'btn wcard-cta', type: 'button', onclick: tap(() => useCoupon(it)) }, notStarted(it) ? t('ใช้คูปองนี้') : useLabel(it)),
     );
   });
   let place = () =>

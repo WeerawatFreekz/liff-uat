@@ -18,7 +18,7 @@ import {
   type Workspace,
   categories,
 } from './api';
-import { eventBy, usedHow } from './redeemHow';
+import { eventBy, eventName, usedHow } from './redeemHow';
 import { Login, Setup } from './Auth';
 import { firstAllowed, SECTION_PERM, sectionFromHash, Shell, type Section } from './Shell';
 import { PlacesPage, Shops } from './ShopsPage';
@@ -54,6 +54,7 @@ import { ImageField } from './ImageField';
 import { LangSwitch, TextTabs, type Lang } from './Translations';
 import { CodeFields, codeBody, downloadPool, initialCodeState, validateCodes } from './Codes';
 import { UseFields, validateUse } from './UseFields';
+import { TimerFields, timerOk, timerText } from './TimerFields';
 import { noImage, noImageOnError } from './noImage';
 import { NEW_SHOP as NEW_WS, ShopPicker } from './ShopPicker';
 import { Checklist, CouponPreview, fmtLocal, FormSection, howLong, SaveBar, type Check } from './FormParts';
@@ -550,6 +551,8 @@ function CampaignForm({
   const [useMode, setUseMode] = useState<UseMode>(campaign?.useMode ?? 'qr');
   const [useUrl, setUseUrl] = useState(campaign?.useUrl ?? '');
   const [confirmBy, setConfirmBy] = useState<ConfirmBy>(campaign?.confirmBy ?? 'both');
+  const [timer, setTimer] = useState({ on: !!campaign?.timerMinutes, n: String(campaign?.timerMinutes || 15), end: campaign?.timerEnd ?? ('used' as const) });
+  const timerMinutes = timer.on ? Number(timer.n) : 0;
   const [linkDomains, setLinkDomains] = useState<string[] | null>(null);
   useEffect(() => {
     api.linkDomains().then(
@@ -625,6 +628,7 @@ function CampaignForm({
     if (!imageOk) return 'ลิงก์รูปต้องขึ้นต้นด้วย https://';
     const useErr = validateUse(useMode, useUrl, linkDomains);
     if (useErr) return useErr;
+    if (!timerOk(timer)) return 'เวลาหลังกดใช้ต้องเป็นจำนวนเต็ม 1 ถึง 1,440 นาที';
     if (!opensAt || !closesAt || new Date(closesAt) <= new Date(opensAt)) return 'เวลาปิดต้องอยู่หลังเวลาเปิด';
     if (useLimit === null) return 'เลือกระยะเวลาหลังกดรับ: จำกัดเวลา หรือใช้ได้จนถึงเวลาปิดรับ';
     if (useLimit && !useOk) return 'ใส่ระยะเวลาหลังกดรับเป็นจำนวนเต็มตั้งแต่ 1 (ไม่เกิน 3,650 วัน)';
@@ -667,6 +671,8 @@ function CampaignForm({
         const link = useMode === 'qr' ? '' : useUrl.trim();
         if (useMode !== campaign.useMode || link !== campaign.useUrl) Object.assign(body, { useMode, useUrl: link });
         if (confirmBy !== campaign.confirmBy) body.confirmBy = confirmBy;
+        if (timerMinutes !== campaign.timerMinutes) body.timerMinutes = timerMinutes;
+        if (timer.end !== campaign.timerEnd) body.timerEnd = timer.end;
         const cb = codeBody(codes, campaign);
         Object.assign(body, locked ? (cb.codeDisplay ? { codeDisplay: cb.codeDisplay } : {}) : cb);
         if (Object.keys(body).length) await api.update(campaign, body);
@@ -696,6 +702,8 @@ function CampaignForm({
           useMode,
           useUrl: useMode === 'qr' ? '' : useUrl.trim(),
           confirmBy,
+          timerMinutes,
+          timerEnd: timer.end,
           ...codeBody(codes),
         });
         onDone(status === 'draft' ? 'บันทึกฉบับร่างแล้ว' : 'สร้างคูปองแล้ว');
@@ -724,6 +732,7 @@ function CampaignForm({
     { label: 'จำนวนสิทธิ์และเวลาเปิด–ปิดรับ', done: timesOk && seats > 0, to: 'sec-when', must: true },
     { label: 'ระยะเวลาหลังกดรับ', done: useLimit === false || (!!useLimit && useOk), to: 'sec-within', must: true },
     ...(useMode === 'qr' ? [] : [{ label: 'ลิงก์วิธีใช้คูปอง', done: !validateUse(useMode, useUrl, linkDomains), to: 'sec-use', must: true }]),
+    ...(timer.on ? [{ label: 'เวลาหลังกดใช้', done: timerOk(timer), to: 'sec-timer', must: true }] : []),
     { label: 'หมวดหมู่', done: !!category, to: 'sec-find' },
   ];
   const closeAfter = (days: number) => {
@@ -984,6 +993,10 @@ function CampaignForm({
             <UseFields mode={useMode} url={useUrl} setMode={setUseMode} setUrl={setUseUrl} domains={linkDomains} confirmBy={confirmBy} setConfirmBy={setConfirmBy} />
           </FormSection>
 
+          <FormSection id="sec-timer" need="default" title="เวลาหลังกดใช้" text="ลูกค้ากดใช้คูปองแล้วมีเวลากี่นาที เหมาะกับร้านที่พนักงานไม่ได้กดยืนยันให้">
+            <TimerFields value={timer} onChange={setTimer} editing={editing} />
+          </FormSection>
+
           <div className="form-divider">
             <h2>ตัวเลือกเพิ่มเติม</h2>
             <p className="muted small">ไม่บังคับ ข้ามได้ ช่วยให้ลูกค้าเจอคูปองนี้ง่ายขึ้น</p>
@@ -1178,7 +1191,7 @@ function Claims({
           <h1>{campaign.title}</h1>
           <p className="muted small">
             {campaign.workspaceName} · คูปอง
-            {campaign.useMinutes ? `ต้องใช้ภายใน ${withinText(campaign.useMinutes)}หลังกดรับ` : 'ใช้ได้จนถึงเวลาปิดรับ'} · รหัส
+            {campaign.useMinutes ? `ต้องใช้ภายใน ${withinText(campaign.useMinutes)}หลังกดรับ` : 'ใช้ได้จนถึงเวลาปิดรับ'} ·{campaign.timerMinutes > 0 && ` ${timerText(campaign.timerMinutes, campaign.timerEnd)} ·`} รหัส
             {campaign.codeMode === 'shared'
               ? ` ${campaign.sharedCode} (ทุกคน)`
               : campaign.codeMode === 'import'
@@ -1294,7 +1307,9 @@ function Claims({
                         {(r.usedBranch || r.usedProvince) && (
                           <div className="muted small">{[r.usedBranch && `สาขา${r.usedBranch}`, r.usedProvince].filter(Boolean).join(' ')}</div>
                         )}
-                        {(r.state === 'ready' || r.timedOut) && <div className="muted small">ถึง {fmt(r.expiresAt)}</div>}
+                        {(r.state === 'ready' || r.timedOut) && (
+                          <div className="muted small">{r.usingUntil ? `กดใช้แล้ว จับเวลาถึง ${fmt(r.usingUntil)}` : `ถึง ${fmt(r.expiresAt)}`}</div>
+                        )}
                       </td>
                       <td>
                         {r.state && (
@@ -1318,7 +1333,7 @@ function Claims({
                           {history.events?.length === 0 && <span className="muted small">ยังไม่เคยใช้สิทธิ์</span>}
                           {history.events?.map((e, i) => (
                             <div key={i} className="small">
-                              {fmt(e.createdAt)} · <b>{e.action === 'used' ? 'ใช้แล้ว' : 'เปลี่ยนเป็นยังไม่ใช้'}</b> ·{' '}
+                              {fmt(e.createdAt)} · <b>{eventName(e)}</b> ·{' '}
                               {eventBy(e)}
                               {e.ip && <span className="muted"> · IP {e.ip}</span>}
                             </div>

@@ -65,9 +65,12 @@ type importCoupon struct {
 	ClosesAt    string       `json:"closesAt"`
 	UseMinutes  int          `json:"useMinutes"`
 	RedeemDays  int          `json:"redeemDays"` // files from before useMinutes
-	ClaimMode   string       `json:"claimMode"`
-	ShowOnHome  *bool        `json:"showOnHome"`
-	Code        struct {
+	// The time after "use this coupon" (use_timer.go); left out = none.
+	TimerMinutes *int    `json:"timerMinutes"`
+	TimerEnd     *string `json:"timerEnd"`
+	ClaimMode    string  `json:"claimMode"`
+	ShowOnHome   *bool   `json:"showOnHome"`
+	Code         struct {
 		Mode    *string  `json:"mode"`
 		Prefix  *string  `json:"prefix"`
 		Length  *int     `json:"length"`
@@ -277,6 +280,7 @@ func (s *Server) prepareImport(in *importCoupon, res *importResult) newCampaign 
 	return newCampaign{Title: in.Title, Description: strings.TrimSpace(in.Description), Conditions: strings.TrimSpace(in.Conditions), ImageURL: in.ImageURL, I18n: in.I18n, Capacity: res.Seats,
 		OpensAt: opens, ClosesAt: closes, Status: "draft", UseMinutes: in.UseMinutes, RedeemDays: in.RedeemDays, ShowOnHome: in.ShowOnHome,
 		Category: in.Category, ClaimMode: in.ClaimMode, Tags: in.Tags, Series: in.Campaign, Provinces: in.Provinces,
+		useSettings: useSettings{TimerMinutes: in.TimerMinutes, TimerEnd: in.TimerEnd},
 		codeSettings: codeSettings{Mode: in.Code.Mode, Prefix: in.Code.Prefix, Length: in.Code.Length,
 			Shared: in.Code.Shared, Display: in.Code.Display, Codes: in.Code.Codes}}
 }

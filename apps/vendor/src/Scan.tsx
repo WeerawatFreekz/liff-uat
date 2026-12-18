@@ -14,6 +14,7 @@ const METHOD: Record<string, string> = {
   tap: 'กดยืนยัน',
   self: 'ลูกค้ากดเอง',
   admin: 'ทีมงาน',
+  auto: 'หมดเวลา (อัตโนมัติ)',
 };
 
 const TONE: Record<string, { icon: string; tone: string }> = {

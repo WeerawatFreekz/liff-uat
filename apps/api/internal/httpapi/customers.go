@@ -654,7 +654,7 @@ func (s *Server) adminCustomerRestore(w http.ResponseWriter, r *http.Request) {
 	a := adminFrom(r)
 	err = platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		var branch *string
-		err := tx.QueryRow(ctx, `UPDATE claims SET redeemed_at = NULL, used_branch_id = NULL, used_province = '' FROM `+oldUse+`
+		err := tx.QueryRow(ctx, `UPDATE claims SET `+clearUseSQL+` FROM `+oldUse+`
 			WHERE claims.id = $1 AND claims.workspace_id = $2 AND claims.redeemed_at IS NOT NULL
 			RETURNING old.used_branch_id::text`, claimID, wsID).Scan(&branch)
 		if errors.Is(err, pgx.ErrNoRows) {

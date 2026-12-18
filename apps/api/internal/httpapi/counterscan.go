@@ -123,7 +123,7 @@ func (s *Server) myScanState(w http.ResponseWriter, r *http.Request) {
 	}
 	var used bool
 	err := platform.WithUser(ctx, s.DB, sess.UserID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT redeemed_at IS NOT NULL FROM claims WHERE user_id = $1 AND campaign_id = $2 AND status = 'granted'`,
+		return tx.QueryRow(ctx, `SELECT `+redeemedSQL+` IS NOT NULL FROM claims cl WHERE cl.user_id = $1 AND cl.campaign_id = $2 AND cl.status = 'granted'`,
 			sess.UserID, r.PathValue("campaignId")).Scan(&used)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
@@ -241,7 +241,7 @@ func (s *Server) vendorScan(w http.ResponseWriter, r *http.Request) {
 			expired                                          bool
 		)
 		if err := tx.QueryRow(ctx, `
-			SELECT c.title, c.id::text, c.confirm_by, COALESCE(cl.branch_id::text, ''), cl.redeemed_at, COALESCE(ub.name, ''),
+			SELECT c.title, c.id::text, c.confirm_by, COALESCE(cl.branch_id::text, ''), `+redeemedSQL+`, COALESCE(ub.name, ''),
 			       cl.released_at IS NOT NULL OR `+expiresSQL+` <= now()
 			FROM claims cl JOIN campaigns c ON c.id = cl.campaign_id LEFT JOIN branches ub ON ub.id = cl.used_branch_id
 			WHERE cl.id = $1 AND cl.workspace_id = $2 AND cl.status = 'granted'`, claimID, m.Workspace).
@@ -422,7 +422,7 @@ func (s *Server) vendorUndoUse(w http.ResponseWriter, r *http.Request) {
 			problem, msg = "too_late", "เกิน 5 นาทีแล้ว ยกเลิกเองไม่ได้ ติดต่อทีมงาน SLUXPOP"
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE claims SET redeemed_at = NULL, used_branch_id = NULL, used_province = '' WHERE id = $1`, claimID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE claims SET `+clearUseSQL+` WHERE id = $1`, claimID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `

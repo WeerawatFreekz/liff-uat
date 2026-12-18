@@ -43,6 +43,7 @@ export async function exportCoupons(list: Campaign[]) {
       opensAt: thai(c.opensAt),
       closesAt: thai(c.closesAt),
       useMinutes: c.useMinutes ?? 0,
+      ...(c.timerMinutes > 0 && { timerMinutes: c.timerMinutes, timerEnd: c.timerEnd }),
       claimMode: c.claimMode,
       showOnHome: c.showOnHome,
       code: {

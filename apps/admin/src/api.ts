@@ -74,6 +74,8 @@ export interface Campaign {
   useMode: UseMode;
   useUrl: string; // link | app: https, on an allowed domain; {code} becomes the customer's code
   confirmBy: ConfirmBy;
+  timerMinutes: number; // a time from the customer's "use this coupon"; 0 = none
+  timerEnd: TimerEnd; // what happens when it ends
 }
 
 // How the customer uses the coupon: shown at the shop (staff confirm), on the
@@ -81,6 +83,8 @@ export interface Campaign {
 export type UseMode = 'qr' | 'link' | 'app';
 // How staff confirm it at the counter: scan the QR on the phone or type the branch code | branch code only.
 export type ConfirmBy = 'both' | 'code';
+// When the time after "use this coupon" ends: stamped used | it has run out.
+export type TimerEnd = 'used' | 'expired';
 
 export interface LinkDomain {
   domain: string;
@@ -128,10 +132,11 @@ export interface Claim {
   usedHow: string; // how it was confirmed (see redeemHow.ts); '' = not known
   state?: CouponState; // granted claims only
   timedOut: boolean; // expired: not used in time after claiming
+  usingUntil: string | null; // ready, and the customer tapped "use": its time runs until then
 }
 
 export interface RedeemEvent {
-  action: 'used' | 'unused';
+  action: 'used' | 'unused' | 'started';
   actor: string;
   method: string; // see redeemHow.ts
   branch: string; // '' = none

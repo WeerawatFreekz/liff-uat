@@ -87,7 +87,8 @@ type adminCampaign struct {
 	I18n      translations     `json:"i18n"`
 	UseMode   string           `json:"useMode"`   // qr | link | app (use_link.go)
 	ConfirmBy string           `json:"confirmBy"` // both | code
-	UseURL    string           `json:"useUrl"`
+	useTimer
+	UseURL string `json:"useUrl"`
 }
 
 // Campaign categories (the admin form has the same list with Thai labels).
@@ -126,7 +127,7 @@ const adminCampaignCols = `id::text, workspace_id::text, title, description, con
 	code_mode, code_prefix, code_length, shared_code, code_display,
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id),
 	(SELECT count(*) FROM coupon_codes p WHERE p.campaign_id = campaigns.id AND p.claim_id IS NOT NULL),
-	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, use_mode, use_url, confirm_by, ` + boostCols + `, ` + campaignBranchesSQL
+	show_on_home, category, claim_mode, tags, series, provinces, branch_quota, i18n, use_mode, use_url, confirm_by, COALESCE(timer_minutes, 0), timer_end, ` + boostCols + `, ` + campaignBranchesSQL
 
 func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var level int
@@ -134,7 +135,7 @@ func scanAdminCampaign(row pgx.Row, c *adminCampaign) error {
 	var by string
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Title, &c.Description, &c.Conditions, &c.ImageURL, &c.Capacity,
 		&c.Granted, &c.OpensAt, &c.ClosesAt, &c.Status, &c.CreatedAt, &c.UseMinutes, &c.Released, &c.Redeemed,
-		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL, &c.ConfirmBy,
+		&c.CodeMode, &c.CodePrefix, &c.CodeLength, &c.SharedCode, &c.CodeDisplay, &c.CodesTotal, &c.CodesAssigned, &c.ShowOnHome, &c.Category, &c.ClaimMode, &c.Tags, &c.Series, &c.Provinces, &c.ByBranch, &c.I18n, &c.UseMode, &c.UseURL, &c.ConfirmBy, &c.TimerMinutes, &c.TimerEnd,
 		&level, &until, &by, &c.Branches)
 	c.Boost = boostOf(level, until, by)
 	return err
@@ -270,6 +271,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	case in.ConfirmBy != nil && !confirmBys[*in.ConfirmBy]:
 		writeErr(w, http.StatusBadRequest, "bad_request", badConfirmBy)
 		return
+	case in.badTimer() != "":
+		writeErr(w, http.StatusBadRequest, "bad_request", in.badTimer())
+		return
 	}
 	if msg := s.cleanI18n(in.I18n, maxI18nTitle, maxDescription); msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -387,12 +391,14 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  use_mode     = COALESCE($23, use_mode),
 			  use_url      = COALESCE($24, use_url),
 			  conditions   = COALESCE($25, conditions),
-			  confirm_by   = COALESCE($26, confirm_by)
+			  confirm_by   = COALESCE($26, confirm_by),
+			  timer_minutes = CASE WHEN $27::int IS NULL THEN timer_minutes ELSE NULLIF($27::int, 0) END,
+			  timer_end    = COALESCE($28, timer_end)
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING `+adminCampaignCols,
 			id, wsID, in.Title, in.Description, in.ImageURL, in.Capacity, in.OpensAt, in.ClosesAt, in.Status, in.UseMinutes,
 			in.Mode, in.Prefix, in.Length, in.Shared, in.Display, in.ShowOnHome, in.Category, in.ClaimMode, tags,
-			in.Series, provinces, in.I18n, useMode, useURL, in.Conditions, in.ConfirmBy), &c); err != nil {
+			in.Series, provinces, in.I18n, useMode, useURL, in.Conditions, in.ConfirmBy, in.TimerMinutes, in.TimerEnd), &c); err != nil {
 			return err
 		}
 
@@ -460,6 +466,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	if in.UseMode != nil || in.UseURL != nil {
 		extra = append(extra, "use")
 	}
+	if in.TimerMinutes != nil || in.TimerEnd != nil {
+		extra = append(extra, "useTimer")
+	}
 	if in.Tags != nil {
 		extra = append(extra, "tags")
 	}
@@ -503,16 +512,19 @@ type adminClaim struct {
 	Branch       string `json:"branch"`     // chosen when claiming; "" = none
 	UsedBranch   string `json:"usedBranch"` // "" = not known
 	UsedHow      string `json:"usedHow"`    // redemption_events.method of the last "used"; "" = not known
+	// Being used now: its time (use_timer.go) runs until then.
+	UsingUntil *time.Time `json:"usingUntil"`
 }
 
 // $1 workspace, $2 filter: granted | full | used | unused | timeout | all.
 const adminClaimSelect = `
 	SELECT cl.id::text, cl.queue_no, cl.code, cl.status, u.display_name, u.phone_enc, cl.created_at,
-	       ` + expiresSQL + `, cl.redeemed_at, ` + limitedSQL + `, cl.used_province,
+	       ` + expiresSQL + `, ` + redeemedSQL + `, ` + limitedSQL + `, cl.used_province,
 	       COALESCE((SELECT name FROM branches WHERE id = cl.branch_id), ''),
 	       COALESCE((SELECT name FROM branches WHERE id = cl.used_branch_id), ''),
 	       CASE WHEN cl.redeemed_at IS NULL THEN '' ELSE COALESCE((SELECT e.method FROM redemption_events e
-	            WHERE e.claim_id = cl.id AND e.action = 'used' ORDER BY e.id DESC LIMIT 1), '') END
+	            WHERE e.claim_id = cl.id AND e.action = 'used' ORDER BY e.id DESC LIMIT 1), '') END,
+	       CASE WHEN cl.use_started_at IS NOT NULL THEN COALESCE(cl.auto_used_at, cl.expires_at) END
 	FROM claims cl
 	JOIN users u ON u.id = cl.user_id
 	JOIN campaigns c ON c.id = cl.campaign_id
@@ -525,7 +537,7 @@ const adminClaimSelect = `
 func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error {
 	var enc []byte
 	if err := row.Scan(&c.ID, &c.QueueNo, &c.Code, &c.Status, &c.Name, &enc, &c.ClaimedAt, &c.ExpiresAt, &c.RedeemedAt, &c.TimedOut, &c.UsedProvince,
-		&c.Branch, &c.UsedBranch, &c.UsedHow); err != nil {
+		&c.Branch, &c.UsedBranch, &c.UsedHow, &c.UsingUntil); err != nil {
 		return err
 	}
 	c.Phone = "-"
@@ -538,6 +550,9 @@ func (s *Server) scanAdminClaim(row pgx.Row, c *adminClaim, now time.Time) error
 		c.State = couponState(c.RedeemedAt, c.ExpiresAt, now)
 	}
 	c.TimedOut = c.TimedOut && c.State == "expired"
+	if c.State != "ready" {
+		c.UsingUntil = nil
+	}
 	return nil
 }
 

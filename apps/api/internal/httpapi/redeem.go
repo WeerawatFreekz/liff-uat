@@ -27,7 +27,13 @@ const expiresSQL = `COALESCE(cl.expires_at, c.closes_at)`
 // coupon out of time, whose seat may be someone else's by now.
 const (
 	limitedSQL = `cl.expires_at IS NOT NULL`
-	usableSQL  = `redeemed_at IS NULL AND released_at IS NULL AND (expires_at IS NULL OR expires_at > now())`
+	usableSQL  = `redeemed_at IS NULL AND released_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+		AND (auto_used_at IS NULL OR auto_used_at > now())`
+	// redeemedSQL: when it was used. A coupon whose time ended as "used"
+	// (use_timer.go) is used from that moment, before the worker stamps it.
+	redeemedSQL = `COALESCE(cl.redeemed_at, CASE WHEN cl.released_at IS NULL AND cl.auto_used_at <= now() THEN cl.auto_used_at END)`
+	// clearUseSQL: back to unused, and its time may be started again.
+	clearUseSQL = `redeemed_at = NULL, used_branch_id = NULL, used_province = '', use_started_at = NULL, auto_used_at = NULL`
 )
 
 func writeExpired(w http.ResponseWriter, m myClaim) {
@@ -82,10 +88,15 @@ type myClaim struct {
 	NoCode bool `json:"noCode,omitempty"`
 	// Staff may scan a QR on the phone (counterscan.go) besides typing the code.
 	Scan bool `json:"scan,omitempty"`
+	// The time that starts with "use this coupon" (use_timer.go). 0 = none.
+	// Until it is started the code is left out.
+	useTimer
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	AutoUsedAt *time.Time `json:"autoUsedAt,omitempty"` // used by itself then; nil = it expires at ExpiresAt
 }
 
 const myClaimSelect = `
-	SELECT c.id::text, c.title, c.image_url, ` + couponI18n + `, w.name, w.i18n, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, cl.redeemed_at, ` + limitedSQL + `,
+	SELECT c.id::text, c.title, c.image_url, ` + couponI18n + `, w.name, w.i18n, cl.queue_no, cl.code, c.code_mode, c.code_display, cl.created_at, ` + expiresSQL + `, ` + redeemedSQL + `, ` + limitedSQL + `,
 	       (SELECT COALESCE(json_agg(json_build_object('name', b.name, 'i18n', b.i18n) ORDER BY b.name), '[]') FROM branches b
 	        WHERE b.id = cl.branch_id OR cl.branch_id IS NULL
 	          AND b.id IN (SELECT cb.branch_id FROM campaign_branches cb WHERE cb.campaign_id = c.id)),
@@ -93,7 +104,8 @@ const myClaimSelect = `
 	       cl.branch_id IS NOT NULL,
 	       c.use_mode, c.use_url,
 	       w.redeem_code = '' AND NOT EXISTS (SELECT 1 FROM branches b2 WHERE b2.workspace_id = w.id),
-	       c.confirm_by = 'both' AND c.use_mode = 'qr'
+	       c.confirm_by = 'both' AND c.use_mode = 'qr',
+	       COALESCE(c.timer_minutes, 0), c.timer_end, cl.use_started_at, cl.auto_used_at
 	FROM claims cl
 	JOIN campaigns c ON c.id = cl.campaign_id
 	JOIN workspaces w ON w.id = cl.workspace_id
@@ -104,7 +116,8 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	var branches []campaignBranch
 	*m = myClaim{}
 	if err := row.Scan(&m.CampaignID, &m.Title, &m.ImageURL, &tr, &m.ShopName, &shop, &m.QueueNo, &m.Code, &m.CodeMode, &m.CodeDisplay,
-		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Limited, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode, &m.Scan); err != nil {
+		&m.ClaimedAt, &m.ExpiresAt, &m.RedeemedAt, &m.Limited, &branches, &m.Places, &m.ByBranch, &m.UseMode, &m.UseURL, &m.NoCode, &m.Scan,
+		&m.TimerMinutes, &m.TimerEnd, &m.StartedAt, &m.AutoUsedAt); err != nil {
 		return err
 	}
 	if title := tr.title(lang, m.Title); title != m.Title {
@@ -123,6 +136,9 @@ func scanMyClaim(row pgx.Row, m *myClaim, now time.Time, lang string) error {
 	m.State = couponState(m.RedeemedAt, m.ExpiresAt, now)
 	if m.TimedOut = m.Limited && m.State == "expired"; m.TimedOut {
 		m.Code = ""
+	}
+	if m.State == "ready" && m.TimerMinutes > 0 && m.StartedAt == nil {
+		m.Code = "" // shown once the time runs
 	}
 	return nil
 }
@@ -445,17 +461,17 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 		actor = "token"
 	}
 	action := "unused"
-	set := "NULL, used_branch_id = NULL, used_province = ''"
+	set := clearUseSQL
 	cond := "claims.redeemed_at IS NOT NULL"
 	if *in.Used {
-		action, set, cond = "used", "now(), "+usedAtSQL("claims.branch_id"), "claims.redeemed_at IS NULL AND claims.released_at IS NULL"
+		action, set, cond = "used", "redeemed_at = now(), "+usedAtSQL("claims.branch_id"), "claims.redeemed_at IS NULL AND claims.released_at IS NULL"
 	}
 
 	var c adminClaim
 	changed := false
 	err := platform.WithWorkspace(ctx, s.DB, wsID, func(tx pgx.Tx) error {
 		var branch *string
-		err := tx.QueryRow(ctx, `UPDATE claims SET redeemed_at = `+set+` FROM `+oldUse+`
+		err := tx.QueryRow(ctx, `UPDATE claims SET `+set+` FROM `+oldUse+`
 			WHERE claims.id = $1 AND claims.workspace_id = $2 AND claims.status = 'granted' AND `+cond+`
 			RETURNING COALESCE(claims.used_branch_id, old.used_branch_id)::text`, claimID, wsID).Scan(&branch)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -496,7 +512,7 @@ func (s *Server) adminSetRedeemed(w http.ResponseWriter, r *http.Request) {
 const oldUse = `(SELECT used_branch_id FROM claims WHERE id = $1) old`
 
 type redemptionEvent struct {
-	Action    string    `json:"action"`
+	Action    string    `json:"action"` // used | unused | started (use_timer.go)
 	Actor     string    `json:"actor"`
 	Method    string    `json:"method"` // see migration 0042; "" = not known
 	Branch    string    `json:"branch"` // its name; "" = none

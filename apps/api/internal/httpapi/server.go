@@ -94,6 +94,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/me/claims", s.requireUser(s.myClaims))
 	mux.HandleFunc("GET /v1/me/claims/{campaignId}/details", s.requireUser(s.claimDetails))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/redeem", s.requireUser(s.act("coupon.redeem", "campaign", "campaignId", s.redeemClaim)))
+	mux.HandleFunc("POST /v1/me/claims/{campaignId}/start", s.requireUser(s.act("coupon.use_start", "campaign", "campaignId", s.startUse)))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/scan-code", s.requireUser(s.myScanCode))
 	mux.HandleFunc("GET /v1/me/claims/{campaignId}/scan-code", s.requireUser(s.myScanState))
 	mux.HandleFunc("POST /v1/me/claims/{campaignId}/used", s.requireUser(s.act("coupon.self_use", "campaign", "campaignId", s.selfUseClaim)))

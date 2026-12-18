@@ -39,6 +39,7 @@ type campaignView struct {
 
 	// Minutes to use it after claiming; 0 = until it closes.
 	UseMinutes int `json:"useMinutes"`
+	useTimer
 
 	Me *queue.State `json:"me,omitempty"`
 }
@@ -136,7 +137,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description),
 		Conditions: row.I18n.conditions(lang, row.Conditions), ImageURL: row.I18n.image(lang, row.ImageURL),
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
-		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)), UseMinutes: row.UseMinutes,
+		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)), UseMinutes: row.UseMinutes, useTimer: row.useTimer,
 	}
 	for i, b := range row.Branches {
 		c.Branches[i] = viewBranch{ID: b.ID, Name: b.I18n.title(lang, b.Name), Place: b.PlaceI18n.title(lang, b.Place)}
@@ -179,10 +180,10 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, error) {
 	var r campaignRow
 	err := s.DB.QueryRow(ctx, `
-		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n, COALESCE(use_minutes, 0),
+		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n, COALESCE(use_minutes, 0), COALESCE(timer_minutes, 0), timer_end,
 		       `+campaignBranchesSQL+`
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.Branches)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.Branches)
 	return r, err
 }
 
@@ -442,6 +443,9 @@ func (c *newCampaign) check(s *Server) string {
 	if c.ConfirmBy != nil && !confirmBys[*c.ConfirmBy] {
 		return badConfirmBy
 	}
+	if msg := c.badTimer(); msg != "" {
+		return msg
+	}
 	if c.UseMinutes == 0 {
 		c.UseMinutes = daysToMinutes(c.RedeemDays)
 	}
@@ -472,12 +476,12 @@ func (c *newCampaign) insert(ctx context.Context, tx pgx.Tx, wsID string) (id st
 	err = tx.QueryRow(ctx, `
 		INSERT INTO campaigns (workspace_id, title, description, image_url, capacity, opens_at, closes_at, status, use_minutes,
 		                       code_mode, code_prefix, code_length, shared_code, code_display, show_on_home, category, claim_mode, tags,
-		                       series, provinces, i18n, use_mode, use_url, conditions, confirm_by)
+		                       series, provinces, i18n, use_mode, use_url, conditions, confirm_by, timer_minutes, timer_end)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::int, 0), $10, $11, $12, $13, $14, COALESCE($15, true), $16, $17, $18, $19, $20, COALESCE($21::jsonb, '{}'),
-		        COALESCE($22, 'qr'), COALESCE($23, ''), $24, COALESCE($25, 'both')) RETURNING id::text`,
+		        COALESCE($22, 'qr'), COALESCE($23, ''), $24, COALESCE($25, 'both'), NULLIF($26::int, 0), COALESCE($27, 'used')) RETURNING id::text`,
 		wsID, c.Title, c.Description, c.ImageURL, c.Capacity, c.OpensAt, c.ClosesAt, c.Status, c.UseMinutes,
 		c.mode, c.prefix, c.length, c.shared, c.display, c.ShowOnHome, c.Category, c.ClaimMode, c.Tags, c.Series, c.Provinces, c.I18n,
-		c.useMode, c.useURL, c.Conditions, c.ConfirmBy,
+		c.useMode, c.useURL, c.Conditions, c.ConfirmBy, c.TimerMinutes, c.TimerEnd,
 	).Scan(&id)
 	if err != nil {
 		return "", err

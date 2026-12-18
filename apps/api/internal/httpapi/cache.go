@@ -19,6 +19,7 @@ type campaignRow struct {
 	Branches                         []campaignBranch
 	I18n                             translations
 	UseMinutes                       int
+	useTimer
 }
 
 // rowCache keeps campaign rows in memory for a short time, so thousands of

@@ -45,8 +45,29 @@ func (r *Releaser) Run(ctx context.Context) {
 		if err := r.Once(ctx); err != nil && ctx.Err() == nil {
 			r.Log.Error("release seats", "err", err)
 		}
+		if err := r.stampUsed(ctx); err != nil && ctx.Err() == nil {
+			r.Log.Error("stamp coupons used", "err", err)
+		}
 		sleep(ctx, releaseEvery)
 	}
+}
+
+// stampUsed stamps the coupons whose time after "use this coupon" has ended
+// and that are set to count as used then (migration 0051).
+func (r *Releaser) stampUsed(ctx context.Context) error {
+	for ctx.Err() == nil {
+		var n int
+		if err := r.DB.QueryRow(ctx, `SELECT stamp_auto_used()`).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			r.Log.Info("coupons stamped used", "coupons", n)
+		}
+		if n < releaseBatch {
+			break
+		}
+	}
+	return nil
 }
 
 // Once releases everything that is due now.
@@ -93,7 +114,7 @@ func (r *Releaser) release(ctx context.Context, cid, wsID string) (int, error) {
 		rows, err := tx.Query(ctx, `
 			UPDATE claims SET released_at = now() WHERE id IN (
 			    SELECT id FROM claims WHERE campaign_id = $1 AND status = 'granted' AND redeemed_at IS NULL
-			      AND released_at IS NULL AND expires_at <= now()
+			      AND released_at IS NULL AND auto_used_at IS NULL AND expires_at <= now()
 			    ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
 			RETURNING id::text, user_id::text, COALESCE(branch_id::text, '')`, cid, releaseBatch)
 		if err != nil {

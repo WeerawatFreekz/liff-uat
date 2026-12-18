@@ -73,12 +73,13 @@ func (s *Server) adminApplications(w http.ResponseWriter, r *http.Request) {
 
 // GET /v1/admin/shops/applications/waiting — how many wait, for the menu.
 func (s *Server) adminApplicationsWaiting(w http.ResponseWriter, r *http.Request) {
-	var n int
-	if err := s.DB.QueryRow(r.Context(), `SELECT count(*)::int FROM shop_applications WHERE status = 'pending'`).Scan(&n); err != nil {
+	var shops, site int // the full form, and the website's
+	if err := s.DB.QueryRow(r.Context(), `SELECT (SELECT count(*)::int FROM shop_applications WHERE status = 'pending'),
+		(SELECT count(*)::int FROM site_applications WHERE status = 'new')`).Scan(&shops, &site); err != nil {
 		s.internal(w, "applications waiting", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"waiting": n})
+	writeJSON(w, http.StatusOK, map[string]int{"waiting": shops + site, "shops": shops, "site": site})
 }
 
 // similarShop: one the approver should look at before saying yes.
@@ -92,6 +93,12 @@ type applicationChecks struct {
 	Link       linkCheck     `json:"link"`       // of the link name they wish for
 	OwnerShops int           `json:"ownerShops"` // shops this phone number has already
 	Similar    []similarShop `json:"similar"`
+	Site       *fromSite     `json:"site"` // the website's form it began with; null = from before there were invitations
+}
+
+type fromSite struct {
+	Ref       string `json:"ref"`
+	SamePhone *bool  `json:"samePhone"` // the number typed there is the one verified here; null = number removed
 }
 
 // similarSQL: shops with a like name, and shops on their own within 100 m of the pin.
@@ -134,6 +141,14 @@ func (s *Server) checkApplication(ctx context.Context, a adminApplication, out *
 	}
 	if err = s.DB.QueryRow(ctx, `SELECT count(*)::int FROM memberships WHERE user_id = $1 AND role = 'shop_owner' AND workspace_id::text <> $2`,
 		a.CustomerID, a.ShopID).Scan(&out.OwnerShops); err != nil {
+		return err
+	}
+	var site fromSite
+	err = s.DB.QueryRow(ctx, `SELECT sa.ref, sa.phone_hash = u.phone_hash FROM site_applications sa LEFT JOIN users u ON u.id = $2
+		WHERE sa.shop_application_id = $1`, a.ID, a.CustomerID).Scan(&site.Ref, &site.SamePhone)
+	if err == nil {
+		out.Site = &site
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	rows, err := s.DB.Query(ctx, similarSQL, a.ShopName, a.Lat, a.Lng, a.ShopID)

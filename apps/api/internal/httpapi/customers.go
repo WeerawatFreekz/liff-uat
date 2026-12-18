@@ -567,7 +567,9 @@ func (s *Server) adminCustomerDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// Their shop stays, without them; what they told us to open it goes.
 	if _, err := s.DB.Exec(ctx, `WITH gone AS (DELETE FROM shop_applications WHERE user_id = $1 AND status <> 'approved'),
-		member AS (DELETE FROM memberships WHERE user_id = $1)
+		member AS (DELETE FROM memberships WHERE user_id = $1),
+		site AS (UPDATE site_applications SET contact_name_enc = NULL, phone_enc = NULL, phone_hash = NULL, email_enc = NULL, line_id_enc = NULL,
+			invite_hash = NULL WHERE invite_user_id = $1)
 		UPDATE shop_applications SET contact_name_enc = NULL WHERE user_id = $1 AND status = 'approved'`, id); err != nil {
 		s.internal(w, "customer delete shop", err)
 		return

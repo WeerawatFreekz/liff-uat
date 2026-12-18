@@ -300,7 +300,7 @@ function PlaceFields({
         </label>
         <label className="field">
           <span>
-            ย่าน <span className="hint">เพิ่มย่านได้ที่เมนู "ร้านสมัคร"</span>
+            ย่าน <span className="hint">เพิ่มย่านได้ที่เมนู "ใบสมัคร" แท็บ "ย่าน"</span>
           </span>
           <select value={value.areaId} onChange={set('areaId')}>
             <option value="">ยังไม่ระบุ</option>

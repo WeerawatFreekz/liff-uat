@@ -15,7 +15,7 @@ mb?.addEventListener('click', () => {
   mb.setAttribute('aria-expanded', String(open));
   mb.innerHTML = ic(open ? 'x' : 'menu');
 });
-document.body.classList.add('has-mcta');
+if ($('#mcta')) document.body.classList.add('has-mcta');
 
 // Hero: numbers count up once, then the coupon is "claimed".
 function heroMotion() {
@@ -44,5 +44,8 @@ function heroMotion() {
   }, 1300);
 }
 heroMotion();
+
+const applyForm = $<HTMLFormElement>('#apply');
+if (applyForm) import('./apply').then((m) => m.bindApply(applyForm));
 
 if ($('#cout')) import('./calc').then((m) => m.bindCalc(document.body.dataset.signup || ''));

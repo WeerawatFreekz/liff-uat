@@ -1,3 +1,4 @@
+import https from 'node:https';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { layout, type Links } from './build/layout';
@@ -13,7 +14,7 @@ const links: Links = {
   contactLine: (process.env.VITE_CONTACT_LINE || '').startsWith('https://') ? process.env.VITE_CONTACT_LINE! : '',
 };
 
-const pages = ['index.html', 'solutions/index.html', 'pricing/index.html', 'enterprise/index.html', 'partners/index.html', 'about/index.html'];
+const pages = ['index.html', 'solutions/index.html', 'pricing/index.html', 'enterprise/index.html', 'partners/index.html', 'about/index.html', 'apply/index.html'];
 // Drafts until a lawyer has checked them: built, marked noindex, left out of the sitemap.
 const legal = ['terms', 'billing', 'privacy', 'partner'].map((p) => `legal/${p}/index.html`);
 const inputs = [...pages, ...legal, '404.html']; // 404 is built but not listed in the sitemap
@@ -33,6 +34,23 @@ const site = (): Plugin => ({
   },
 });
 
+// /apply asks the API on the same address, as behind Caddy (see apps/vendor).
+const apiTarget = process.env.API_PROXY || 'https://api.localhost';
+const local = new URL(apiTarget).hostname.endsWith('.localhost');
+const proxy = {
+  '/v1/apply': {
+    target: apiTarget,
+    changeOrigin: true,
+    secure: !local, // Caddy's local certificates are self-signed
+    agent: local
+      ? new https.Agent({
+          lookup: (_host, opts, cb) =>
+            (opts as { all?: boolean })?.all ? cb(null, [{ address: '127.0.0.1', family: 4 }] as never, 4) : cb(null, '127.0.0.1', 4),
+        })
+      : undefined,
+  },
+};
+
 export default defineConfig({
   plugins: [site()],
   build: {
@@ -40,5 +58,6 @@ export default defineConfig({
       input: Object.fromEntries(inputs.map((p) => [p.replace(/\/?index\.html$|\.html$/, '').replace(/\//g, '-') || 'home', resolve(__dirname, p)])),
     },
   },
-  server: { port: 5178 },
+  server: { port: 5178, proxy },
+  preview: { proxy },
 });

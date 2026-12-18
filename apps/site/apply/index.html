@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>สมัครเปิดร้านหรือร่วมงานกับ SLUXPOP | SLUXPOP</title>
+  <meta name="description" content="สมัครเปิดร้าน เป็นพาร์ตเนอร์ หรือคุยเรื่ององค์กรกับ SLUXPOP กรอก 4 ขั้นสั้นๆ ทีมงานตรวจแล้วติดต่อกลับ">
+  <link rel="canonical" href="%SITE%/apply/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="%SITE%/apply/">
+  <meta property="og:title" content="สมัครเปิดร้านหรือร่วมงานกับ SLUXPOP">
+  <meta property="og:description" content="กรอก 4 ขั้นสั้นๆ ทีมงานตรวจแล้วติดต่อกลับ">
+  <meta property="og:image" content="%SITE%/og.png">
+  <meta name="theme-color" content="#12091A">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body data-signup="%SIGNUP%">
+<a class="skip" href="#main">ข้ามไปเนื้อหา</a>
+<!--@header-->
+<main id="main"><div class="wrap"><div class="flow apply" id="flow">
+  <div class="flow-main">
+    <h1>สมัครกับ SLUXPOP</h1>
+    <noscript><div class="note warn" style="margin-top:20px"><span>ฟอร์มนี้ต้องเปิด JavaScript ในเบราว์เซอร์ก่อน</span></div></noscript>
+    <form id="apply" novalidate hidden>
+      <p class="step-of" id="stepOf"></p>
+      <ol class="stepper" id="stepper" aria-hidden="true"><li><i></i><span>คุณคือใคร</span></li><li><i></i><span>ข้อมูลธุรกิจ</span></li><li><i></i><span>ที่ตั้ง</span></li><li><i></i><span>ติดต่อกลับ</span></li></ol>
+
+      <section data-step="1">
+        <h2 tabindex="-1">คุณสมัครในฐานะอะไร</h2>
+        <div class="field" data-f="role"><div class="opts" role="radiogroup" aria-label="สมัครในฐานะ">
+          <label class="opt"><input type="radio" name="role" value="shop"><span><b>ร้านค้า</b><small>เปิดร้านและออกคูปองของร้าน</small></span></label>
+          <label class="opt"><input type="radio" name="role" value="partner"><span><b>พาร์ตเนอร์</b><small>เอเจนซี่ KOL แนะนำร้าน หรือระบบร้าน</small></span></label>
+          <label class="opt"><input type="radio" name="role" value="company"><span><b>ห้างหรือองค์กร</b><small>หลายร้าน หลายสาขา หรือทั้งห้าง</small></span></label>
+        </div><p class="err" role="alert"></p></div>
+        <div class="field" data-f="kind" data-for="partner"><span class="legend" id="lKindP">คุณเป็น</span><div class="opts pick" role="radiogroup" aria-labelledby="lKindP">
+          <label class="opt"><input type="radio" name="kindP" value="agency"><span>เอเจนซี่</span></label>
+          <label class="opt"><input type="radio" name="kindP" value="creator"><span>KOL / ครีเอเตอร์</span></label>
+          <label class="opt"><input type="radio" name="kindP" value="refer"><span>แนะนำร้าน</span></label>
+          <label class="opt"><input type="radio" name="kindP" value="pos"><span>ระบบร้าน / POS</span></label>
+        </div><p class="err" role="alert"></p></div>
+        <div class="field" data-f="kind" data-for="company"><span class="legend" id="lKindC">ประเภทองค์กร</span><div class="opts pick" role="radiogroup" aria-labelledby="lKindC">
+          <label class="opt"><input type="radio" name="kindC" value="mall"><span>ห้างสรรพสินค้า</span></label>
+          <label class="opt"><input type="radio" name="kindC" value="market"><span>ตลาด</span></label>
+          <label class="opt"><input type="radio" name="kindC" value="franchise"><span>แฟรนไชส์</span></label>
+          <label class="opt"><input type="radio" name="kindC" value="brand"><span>แบรนด์หลายสาขา</span></label>
+        </div><p class="err" role="alert"></p></div>
+      </section>
+
+      <section data-step="2" hidden>
+        <h2 tabindex="-1" id="h2biz"></h2>
+        <div class="field" data-f="name"><label for="aName" id="lName"></label><input id="aName" name="name" maxlength="80" autocomplete="organization"><p class="err" role="alert"></p></div>
+        <div class="field" data-f="category" data-for="shop"><label for="aCat">ประเภทร้าน</label><select id="aCat" name="category">
+          <option value="">เลือกประเภท</option><option value="food">อาหาร</option><option value="drink">กาแฟและเครื่องดื่ม</option><option value="dessert">ขนมและของหวาน</option><option value="beauty">ความงามและสปา</option><option value="fashion">แฟชั่น</option><option value="travel">ท่องเที่ยวและที่พัก</option><option value="lifestyle">ไลฟ์สไตล์และบันเทิง</option><option value="other">อื่นๆ</option>
+        </select><p class="err" role="alert"></p></div>
+        <div class="field" data-f="channel" data-for="creator"><label for="aCh">ช่องทางหลัก</label><select id="aCh" name="channel">
+          <option value="">เลือกช่องทาง</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="line">LINE VOOM</option><option value="other">อื่นๆ</option>
+        </select><p class="err" role="alert"></p></div>
+        <div class="field" data-f="profileUrl" data-for="creator"><label for="aUrl">ลิงก์โปรไฟล์</label><input id="aUrl" name="profileUrl" type="url" inputmode="url" maxlength="300" placeholder="https://" autocomplete="url" autocapitalize="none"><p class="err" role="alert"></p></div>
+        <div class="field" data-f="size"><span class="legend" id="lSize"></span><div class="opts three" id="sizes" role="radiogroup" aria-labelledby="lSize"></div><p class="hint" id="sizeHint"></p><p class="err" role="alert"></p></div>
+      </section>
+
+      <section data-step="3" hidden>
+        <h2 tabindex="-1" id="h2loc"></h2>
+        <div class="field" data-f="province"><label for="aProv">จังหวัด</label><select id="aProv" name="province"><option value="">เลือกจังหวัด</option></select><p class="err" role="alert"></p></div>
+        <div class="field" data-f="place" data-for="shop"><label for="aPlace">ห้าง ตลาด หรือย่าน <span class="opt-l">(ไม่บังคับ)</span></label>
+          <div id="placePicked" class="picked" hidden><span></span><button class="linkish" type="button" id="placeClear">เปลี่ยน</button></div>
+          <div id="placeFind"><input id="aPlace" type="text" maxlength="80" placeholder="พิมพ์ชื่อ แล้วเลือกจากรายการ" autocomplete="off"><div id="placeList" class="found" role="group" aria-label="สถานที่ที่พบ" hidden></div></div>
+          <p class="err" role="alert"></p></div>
+      </section>
+
+      <section data-step="4" hidden>
+        <h2 tabindex="-1">ให้ทีมงานติดต่อใคร</h2>
+        <div class="field" data-f="contactName"><label for="aWho">ชื่อผู้ติดต่อ</label><input id="aWho" name="contactName" maxlength="60" autocomplete="name"><p class="err" role="alert"></p></div>
+        <div class="field" data-f="phone"><label for="aTel">เบอร์มือถือ</label><input id="aTel" name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel"><p class="err" role="alert"></p></div>
+        <details class="more"><summary>เพิ่มอีเมลหรือ LINE ID (ไม่บังคับ)</summary>
+          <div class="field" data-f="email"><label for="aMail">อีเมล</label><input id="aMail" name="email" type="email" inputmode="email" maxlength="120" autocomplete="email"><p class="err" role="alert"></p></div>
+          <div class="field" data-f="lineId"><label for="aLine">LINE ID</label><input id="aLine" name="lineId" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false"><p class="err" role="alert"></p></div>
+        </details>
+        <div class="field" data-f="consent"><label class="agree"><input type="checkbox" name="consent"><span>ยินยอมให้ SLUXPOP ใช้ข้อมูลนี้เพื่อพิจารณาและติดต่อเรื่องการสมัคร ตาม<a href="/legal/privacy/" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a></span></label><p class="err" role="alert"></p></div>
+        <div id="human"></div>
+      </section>
+
+      <div class="note bad" id="formErr" role="alert" hidden><span></span></div>
+      <div class="actions"><button class="btn ghost lg" type="button" id="back" hidden>ย้อนกลับ</button><button class="btn lg grow" type="submit" id="next">ถัดไป</button></div>
+    </form>
+
+    <section id="done" style="margin-top:24px" hidden>
+      <span class="chip">ส่งใบสมัครแล้ว</span>
+      <h2 tabindex="-1" style="margin:16px 0 0">เราได้รับใบสมัครของคุณแล้ว</h2>
+      <p class="muted" style="margin-top:10px">เลขใบสมัคร <b id="ref" class="num" style="color:var(--text)"></b> เก็บไว้ใช้เมื่อติดต่อทีมงาน</p>
+      <p class="muted" style="margin-top:10px">ทีมงานจะอ่านใบสมัครและติดต่อกลับทางเบอร์ที่ให้ไว้</p>
+      <div class="cta-row"><a class="btn ghost lg" href="/">กลับหน้าแรก</a></div>
+    </section>
+  </div>
+  <aside class="card"><h3>หลังส่งใบสมัคร</h3>
+    <ol class="steps steps-v" style="margin-top:20px">
+      <li><h4>ทีมงานอ่านใบสมัคร</h4><p>อาจโทรถามเพิ่มเล็กน้อย</p></li>
+      <li><h4>ได้รับคำตอบ</h4><p>ร้านที่ผ่านจะได้ลิงก์ไปเปิดร้าน ส่วนพาร์ตเนอร์และองค์กรคุยกับทีมต่อ</p></li>
+      <li><h4>เริ่มทดลองใช้</h4><p>ร้านค้าทดลองฟรี %TRIAL_DAYS% วัน ได้สูงสุด %TRIAL_CAP% สิทธิ์ ไม่ต้องใช้บัตรเครดิต</p></li>
+    </ol>
+  </aside>
+</div></div></main>
+<!--@footer-->
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

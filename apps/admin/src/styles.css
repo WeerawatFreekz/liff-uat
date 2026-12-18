@@ -465,8 +465,8 @@ p.ok { color: var(--ok); }
 }
 /* a coupon's details / conditions, as the app's two tabs */
 .text-tabs { gap: 8px; }
-.tt-tabs { display: flex; border-bottom: 1px solid var(--line); gap: 4px; }
-.tt-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tt-tabs { display: flex; border-bottom: 1px solid var(--line); gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tt-tabs button { flex: none; white-space: nowrap; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .tt-tabs button[aria-selected='true'] { color: var(--brand-deep); border-bottom-color: var(--brand-deep); }
 .tt-tabs button:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
 .tt-empty { font-weight: 400; font-size: 0.8rem; }
@@ -511,7 +511,7 @@ p.ok { color: var(--ok); }
 .desk-list button:hover { background: var(--surface); }
 .desk-list button[aria-current] { background: var(--surface); box-shadow: var(--shadow); }
 .desk-list button:focus-visible { outline: 2px solid var(--brand-deep); outline-offset: 2px; }
-.desk-one { gap: 18px; }
+.desk-one { gap: 18px; scroll-margin-top: 72px; }
 .desk-one h2 { font-size: 1.3rem; }
 .desk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
 .desk-photo { display: block; width: 100%; max-height: 280px; object-fit: cover; border-radius: 10px; background: var(--bg); }

@@ -37,3 +37,6 @@
 .shop-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
 .shop-facts dt { color: var(--muted); }
 .shop-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* a link that looks like a button */
+a.btn { display: block; text-align: center; text-decoration: none; }

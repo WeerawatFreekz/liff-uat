@@ -42,6 +42,7 @@ const state = {
   again: null, // shows the screen again, in another language
   source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
   start: null, // the page a link opens: { near } (?near=1), { series } (?s=) or { shop } (?shop), once
+  shopInvite: '', // a shop's invitation (?shop=...), until the server has answered it
   near: false, // the "near me" campaign is on (the server says so)
   position: null, // { lat, lng, accuracy, at }: stays in this phone, only while the app is open
   search: { q: '', category: '' }, // last search, kept while the app is open
@@ -3232,7 +3233,7 @@ function searchView() {
   }
 }
 
-// A shop joining (?shop): its own file, loaded when opened.
+// A shop joining (?shop=invitation): its own file, loaded when opened.
 function openShop() {
   state.again = openShop;
   const kit = { h, render, spinner, api, errorView, topbar, icon, busy, framed, state, homeView };
@@ -3267,6 +3268,7 @@ async function boot() {
     const link = new URLSearchParams(location.search);
     state.campaignId = link.get('c');
     state.start = { near: link.has('near'), series: link.get('s'), shop: link.has('shop') };
+    state.shopInvite = link.get('shop') || '';
     state.linkCampaign = state.campaignId;
     state.loginId = sessionStorage.getItem('login') || '';
     if (!state.loginId) newLoginId();

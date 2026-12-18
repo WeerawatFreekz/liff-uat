@@ -50,7 +50,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
       ['coupons', 'คูปองของร้าน'],
       ['places', 'สถานที่ / ห้าง'],
       ['shops', 'ร้านค้า / สาขา'],
-      ['join', 'ร้านสมัคร'],
+      ['join', 'ใบสมัคร'],
       ['usage', 'ตรวจการใช้'],
     ],
   },
@@ -175,7 +175,7 @@ export function Shell({
                       <Icon k={s} />
                       {label}
                       {s === 'join' && waiting > 0 && (
-                        <span className="count" aria-label={`รอตรวจ ${waiting} ร้าน`}>
+                        <span className="count" aria-label={`รอตรวจ ${waiting} ใบ`}>
                           {waiting}
                         </span>
                       )}

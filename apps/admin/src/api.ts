@@ -607,6 +607,52 @@ export const placeKinds: [PlaceKind, string][] = [
   ['other', 'ถนน ตึก หรืออื่นๆ'],
 ];
 
+// Applications from the website, sluxpop.com/apply (SiteApplications.tsx).
+export interface SiteApplication {
+  id: string;
+  ref: string; // AP-7K2MQD, what the applicant quotes
+  status: 'new' | 'talking' | 'approved' | 'rejected';
+  rev: number;
+  role: 'shop' | 'partner' | 'company';
+  kind: string;
+  name: string;
+  category: string;
+  size: string;
+  channel: string;
+  profileUrl: string;
+  province: string;
+  place: string;
+  placeNew: boolean; // not in our list
+  contactName: string;
+  phone: string; // masked; "" = removed
+  hasEmail: boolean;
+  hasLine: boolean;
+  samePhone: number;
+  src: string;
+  note: string;
+  reviewedBy: string;
+  reviewedAt: string | null;
+  createdAt: string;
+  invite: SiteInvite | null; // the latest link sent
+}
+export interface SiteInvite {
+  expiresAt: string;
+  by: string;
+  claimedAt: string | null; // opened by an account
+  usedAt: string | null; // the full form was sent
+  shop: '' | 'pending' | 'changes' | 'approved' | 'rejected'; // that form's status
+}
+export interface SiteApplications {
+  counts: Partial<Record<SiteApplication['status'], number>>;
+  list: SiteApplication[];
+  more: boolean;
+}
+export interface SiteApplicationChecks {
+  samePhone: { ref: string; name: string; status: SiteApplication['status'] }[];
+  ownerShops: number;
+  similar: { name: string; place: string; metres: number | null }[];
+}
+
 // Shops joining (JoinDesk.tsx).
 export interface Area {
   id: string;
@@ -654,6 +700,7 @@ export interface ApplicationChecks {
   link: LinkCheck;
   ownerShops: number;
   similar: { name: string; place: string; metres: number | null }[];
+  site: { ref: string; samePhone: boolean | null } | null; // the website's form it began with
 }
 export type SpecialKind = 'area' | 'place' | 'brand' | 'system' | 'rude';
 export const linkKinds: [SpecialKind | 'shop', string][] = [
@@ -804,7 +851,13 @@ export const api = {
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
   applications: () => call<Application[]>('GET', '/shops/applications'),
-  applicationsWaiting: () => call<{ waiting: number }>('GET', '/shops/applications/waiting'),
+  applicationsWaiting: () => call<{ waiting: number; shops: number; site: number }>('GET', '/shops/applications/waiting'),
+  siteApplications: (f: { status: string; role: string; q: string }) => call<SiteApplications>('GET', `/site-applications?${new URLSearchParams(f)}`),
+  siteApplicationChecks: (id: string) => call<SiteApplicationChecks>('GET', `/site-applications/${id}/checks`),
+  siteApplicationContact: (id: string) => call<{ phone: string; email: string; lineId: string }>('GET', `/site-applications/${id}/contact`),
+  inviteSiteApplication: (id: string) => call<{ token: string; invite: SiteInvite }>('POST', `/site-applications/${id}/invite`),
+  saveSiteApplication: (id: string, body: { rev: number; status: SiteApplication['status']; note: string }) =>
+    call<{ ok: boolean }>('POST', `/site-applications/${id}`, body),
   applicationChecks: (id: string) => call<ApplicationChecks>('GET', `/shops/applications/${id}/checks`),
   replyApplication: (id: string, body: { rev: number; status: 'changes' | 'rejected'; note: string }) =>
     call<{ ok: boolean }>('POST', `/shops/applications/${id}/reply`, body),
@@ -946,8 +999,10 @@ function appLink(query: string): string {
   // Local / no LIFF ID: open the LIFF site directly (admin.x -> liff.x).
   return `${location.origin.replace('//admin', '//liff').replace(':5174', ':5173')}/?${query}`;
 }
-/** The form a shop fills in to join. */
-export const shopJoinLink = () => appLink('shop=1');
+/** The full form, for one shop, once. */
+export const shopInviteLink = (token: string) => appLink(`shop=${token}`);
+/** The website's short form, where everyone starts. */
+export const siteApplyLink = () => `${import.meta.env.VITE_SITE_URL || 'https://sluxpop.com'}/apply/`;
 export const campaignLink = (id: string) => appLink(`c=${id}`);
 /** Straight to a campaign's page, or to "near me": for a rich menu or a message. */
 export const seriesLink = (name: string) => appLink(name === NEAR ? 'near=1' : `s=${encodeURIComponent(name)}`);

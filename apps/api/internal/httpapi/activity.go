@@ -14,6 +14,7 @@ type actRecorder struct {
 	status int
 	code   string // writeErr's error code
 	actor  string // the customer, when the handler learns it (sign-in)
+	target string // the thing made, when the handler makes it
 }
 
 func (a *actRecorder) WriteHeader(code int) {
@@ -31,8 +32,8 @@ func (a *actRecorder) Write(b []byte) (int, error) {
 // Unwrap lets http.ResponseController reach the real writer.
 func (a *actRecorder) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
-// noteError and noteActor tell the recorder, when there is one, what the
-// handler knows. Both are no-ops for requests that are not logged.
+// noteError, noteActor and noteTarget tell the recorder, when there is one,
+// what the handler knows. All are no-ops for requests that are not logged.
 func noteError(w http.ResponseWriter, code string) {
 	if a, ok := w.(*actRecorder); ok {
 		a.code = code
@@ -42,6 +43,12 @@ func noteError(w http.ResponseWriter, code string) {
 func noteActor(w http.ResponseWriter, userID string) {
 	if a, ok := w.(*actRecorder); ok {
 		a.actor = userID
+	}
+}
+
+func noteTarget(w http.ResponseWriter, id string) {
+	if a, ok := w.(*actRecorder); ok {
+		a.target = id
 	}
 }
 
@@ -55,7 +62,7 @@ func (s *Server) act(action, targetType, target string, next http.HandlerFunc) h
 		next(rec, r)
 		e := activity.Entry{
 			RequestID: reqid.From(r.Context()), ActorType: activity.Customer, ActorID: rec.actor,
-			Action: action, TargetType: targetType, IP: clientIP(r),
+			Action: action, TargetType: targetType, TargetID: rec.target, IP: clientIP(r),
 		}
 		if target != "" {
 			e.TargetID = r.PathValue(target)

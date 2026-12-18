@@ -47,6 +47,11 @@ type turnstileResult struct {
 // with a nil error means "not human / expired / reused"; an error means
 // Cloudflare could not be asked.
 func (t *Turnstile) Verify(ctx context.Context, token, ip string) (bool, []string, error) {
+	return t.VerifyAction(ctx, turnstileAction, token, ip)
+}
+
+// VerifyAction is Verify for a page with its own action (the website's form).
+func (t *Turnstile) VerifyAction(ctx context.Context, action, token, ip string) (bool, []string, error) {
 	if token == "" || len(token) > 2048 {
 		return false, []string{"invalid-input-response"}, nil
 	}
@@ -84,7 +89,7 @@ func (t *Turnstile) Verify(ctx context.Context, token, ip string) (bool, []strin
 	}
 	// Cloudflare's test keys report hostname "example.com" and no action, so
 	// these checks only apply when a hostname is configured (real keys).
-	if t.Hostname != "" && (!turnstileHost(t.Hostname, res.Hostname) || res.Action != turnstileAction) {
+	if t.Hostname != "" && (!turnstileHost(t.Hostname, res.Hostname) || res.Action != action) {
 		return false, []string{"wrong-hostname-or-action"}, nil
 	}
 	return true, nil, nil

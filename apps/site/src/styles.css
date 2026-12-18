@@ -750,3 +750,33 @@ body.has-mcta .toast{bottom:92px}
 .steps.steps-v{grid-template-columns:1fr;gap:0}
 .steps.steps-v li{padding:0 0 24px 60px;min-height:64px}
 .steps.steps-v li::after{top:46px;left:20px;right:auto;bottom:4px;border-top:0;border-left:1.5px dashed var(--border-strong)}
+
+/* ---------- /apply: the step-by-step form ---------- */
+.apply [hidden]{display:none!important}
+.apply form{margin-top:20px}
+.apply section h2{font-size:clamp(22px,2.6vw,28px);margin-bottom:20px}
+.apply h2:focus{outline:none}
+.opts.pick{grid-template-columns:1fr 1fr}
+.opts.three{grid-template-columns:repeat(3,1fr)}
+.opts.pick .opt,.opts.three .opt{align-items:center;min-height:52px;padding:10px 12px;gap:10px}
+.opts.pick .opt input,.opts.three .opt input{margin:0}
+.opt:has(input:focus-visible){outline:3px solid var(--c-rose-ring);outline-offset:2px}
+.opt input:focus,.agree input:focus{box-shadow:none}
+.field>.agree{display:flex;gap:12px;align-items:flex-start;font-weight:400;color:var(--text-2);cursor:pointer}
+.agree input{width:24px;height:24px;min-height:0;padding:0;margin:0;accent-color:var(--primary);flex:none}
+.picked{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 4px 0 14px;border:1px solid var(--c-pink);border-radius:var(--r-ctl);background:var(--primary-soft)}
+.picked button{min-height:44px;padding:0 10px}
+.found{margin-top:8px;border:1px solid var(--border-strong);border-radius:var(--r-ctl);background:var(--surface-2);overflow:hidden}
+.found button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:8px 14px;border:0;background:none;color:var(--text);font:16px/1.4 var(--font-b);text-align:left;cursor:pointer}
+.found button+button{border-top:1px solid var(--border)}
+.found button:hover,.found button:focus-visible{background:var(--muted-bg)}
+.found small{color:var(--text-3);font-size:14px;text-align:right}
+.more{margin-bottom:18px}
+.more summary{display:flex;align-items:center;min-height:44px;color:var(--c-pink-text);cursor:pointer}
+.more[open] summary{margin-bottom:8px}
+.hint:empty{display:none}
+#formErr{margin-top:8px}
+@media (max-width:600px){.apply .actions{flex-wrap:nowrap}.apply .actions .btn.grow{flex:1;width:auto;order:0}.apply .actions .btn{padding:0 18px}}
+/* one thing at a time on a phone: what happens next is told at the start and the end */
+@media (max-width:960px){.apply:is([data-at='2'],[data-at='3'],[data-at='4']) aside{display:none}}
+@media (max-width:400px){.opts.three .opt,.opts.pick .opt{padding:10px 8px;gap:8px;font-size:15px}}

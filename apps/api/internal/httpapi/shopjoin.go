@@ -1,8 +1,8 @@
 package httpapi
 
-// A shop joining by itself: its owner signs in as a customer does (phone and
-// OTP), fills in the shop, and SLUXPOP approves it or says what to change
-// (shopapprove.go). Nothing of it is shown to customers before that.
+// A shop joining: SLUXPOP sends its owner a link (shopinvite.go); they sign in
+// as a customer does (phone and OTP), fill in the shop, and SLUXPOP approves it
+// or says what to change (shopapprove.go). Nothing of it is shown to customers before that.
 
 import (
 	"context"
@@ -261,7 +261,8 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
 	var in struct {
 		shopDetails
-		Terms bool `json:"terms"` // accepted the shops' agreement
+		Terms    bool   `json:"terms"`    // accepted the shops' agreement
+		InviteID string `json:"inviteId"` // a new one only: the invitation it answers
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -321,11 +322,14 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion}
 	var id string
 	if r.PathValue("id") == "" {
-		err = s.DB.QueryRow(ctx, `
+		err = s.useInvite(ctx, in.InviteID, sess.UserID, func(tx pgx.Tx) (string, error) {
+			err := tx.QueryRow(ctx, `
 			INSERT INTO shop_applications (user_id, shop_name, link_name, category, in_place, place_id, place_other, floor, area_id, area_other,
 				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version)
 			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, $8, NULLIF($9, '')::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 			RETURNING id::text`, args...).Scan(&id)
+			return id, err
+		})
 	} else {
 		err = s.DB.QueryRow(ctx, `
 			UPDATE shop_applications SET shop_name = $2, link_name = $3, category = $4, in_place = $5, place_id = NULLIF($6, '')::uuid, place_other = $7,
@@ -335,6 +339,8 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 			WHERE id = $19 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
 	}
 	switch {
+	case errors.Is(err, errInviteGone):
+		writeErr(w, http.StatusForbidden, "invite_gone", shopInviteGone)
 	case isUniqueViolation(err):
 		writeErr(w, http.StatusConflict, "exists", "มีร้านที่รอตรวจอยู่แล้ว")
 	case pgCode(err) == "23503":

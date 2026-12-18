@@ -1,12 +1,14 @@
-// Shops that asked to join (they fill in the form in the customers' app,
-// "?shop"), the areas they can be in, and the link names. Only SLUXPOP says
+// Who asked to join: the website's short form first (SiteApplications.tsx),
+// then shops filling in the full form in the customers' app,
+// opened with the invitation they were sent ("?shop=..."). Also
+// the areas shops can be in, and the link names. Only SLUXPOP says
 // where a shop is and what its link is called: docs/shop-links-rules.md.
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   api,
   categories,
   linkKinds,
-  shopJoinLink,
+  siteApplyLink,
   type Application,
   type ApplicationChecks,
   type Area,
@@ -17,6 +19,7 @@ import {
 } from './api';
 import { copyLink } from './CouponGroups';
 import { ProvinceOptions, useRegions } from './Places';
+import { SiteApplications } from './SiteApplications';
 
 interface PageProps {
   notify: (m: string) => void;
@@ -34,34 +37,44 @@ const statusOf: Record<Application['status'], [string, string]> = {
   rejected: ['ไม่อนุมัติ', 'closed'],
 };
 
-type Tab = 'asked' | 'areas' | 'names';
+type Tab = 'site' | 'asked' | 'areas' | 'names';
 const tabs: [Tab, string][] = [
+  ['site', 'จากเว็บไซต์'],
   ['asked', 'คำขอเปิดร้าน'],
   ['areas', 'ย่าน'],
   ['names', 'ชื่อลิงก์'],
 ];
 
 export function JoinDesk({ reviewed, ...page }: { reviewed: () => void } & PageProps) {
-  const [tab, setTab] = useState<Tab>('asked');
+  const [tab, setTab] = useState<Tab>('site');
+  const [waiting, setWaiting] = useState<Partial<Record<Tab, number>>>({});
+  const count = useCallback(() => void api.applicationsWaiting().then((r) => setWaiting({ site: r.site, asked: r.shops }), () => undefined), []);
+  useEffect(count, [count]);
+  const changed = () => {
+    count();
+    reviewed(); // the menu's number
+  };
   return (
     <main className="page">
       <div className="head">
         <div>
-          <h1>ร้านสมัคร</h1>
-          <p className="muted small">ร้านกรอกข้อมูลเองในแอปลูกค้า ลูกค้ายังไม่เห็นร้านจนกว่าจะอนุมัติที่นี่</p>
+          <h1>ใบสมัคร</h1>
+          <p className="muted small">คัดใบสมัครจากเว็บไซต์ก่อน ร้านที่ผ่านกรอกข้อมูลเต็ม แล้วมาอนุมัติที่แท็บคำขอเปิดร้าน</p>
         </div>
-        <button type="button" className="btn ghost" onClick={() => copyLink(shopJoinLink(), page.notify)}>
-          คัดลอกลิงก์สมัคร
+        <button type="button" className="btn ghost" onClick={() => copyLink(siteApplyLink(), page.notify)}>
+          คัดลอกลิงก์ใบสมัคร
         </button>
       </div>
       <div className="tt-tabs" role="tablist">
         {tabs.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
             {label}
+            {!!waiting[id] && ` (${num(waiting[id])})`}
           </button>
         ))}
       </div>
-      {tab === 'asked' && <Applications toAreas={() => setTab('areas')} reviewed={reviewed} {...page} />}
+      {tab === 'site' && <SiteApplications changed={changed} {...page} />}
+      {tab === 'asked' && <Applications toAreas={() => setTab('areas')} reviewed={changed} {...page} />}
       {tab === 'areas' && <Areas {...page} />}
       {tab === 'names' && <LinkNames {...page} />}
     </main>
@@ -99,7 +112,7 @@ function Applications({ toAreas, reviewed, notify, onAuthError }: { toAreas: () 
     return (
       <div className="card empty">
         <h2>ยังไม่มีร้านสมัคร</h2>
-        <p className="muted">กด "คัดลอกลิงก์สมัคร" ด้านบน แล้วส่งให้ร้าน</p>
+        <p className="muted">ให้ใบสมัครผ่านที่แท็บ "จากเว็บไซต์" แล้วส่งข้อความเชิญให้ร้านกรอกข้อมูลเต็ม</p>
       </div>
     );
   const a = list.find((x) => x.id === chosen);
@@ -273,6 +286,12 @@ function Desk({
       {open && checks && (
         <ul className="desk-checks" aria-label="ผลตรวจ">
           <Check ok>เบอร์ยืนยันด้วย OTP แล้ว</Check>
+          {checks.site &&
+            (checks.site.samePhone === false ? (
+              <Check>เบอร์ไม่ตรงกับใบสมัคร {checks.site.ref} จากเว็บไซต์ โทรถามร้านก่อนอนุมัติ</Check>
+            ) : (
+              <Check ok>มาจากใบสมัคร {checks.site.ref} จากเว็บไซต์{checks.site.samePhone && ' เบอร์ตรงกัน'}</Check>
+            ))}
           <Check ok={!checks.ownerShops}>{checks.ownerShops ? `เบอร์นี้มีร้านอยู่แล้ว ${num(checks.ownerShops)} ร้าน` : 'เบอร์นี้ยังไม่เคยเปิดร้าน'}</Check>
           {checks.similar.map((x, i) => (
             <Check key={i}>

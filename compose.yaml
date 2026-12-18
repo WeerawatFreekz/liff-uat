@@ -180,6 +180,7 @@ services:
       dockerfile: infra/web/Dockerfile
       args:
         APP: admin
+        VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # for the application form's link
         VITE_LIFF_ID: ${VITE_LIFF_ID:-}   # for the "copy link" button
     image: platform/admin:latest
     networks: [edge]
@@ -195,6 +196,7 @@ services:
       args:
         APP: liff
         VITE_LIFF_ID: ${VITE_LIFF_ID:-}
+        VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # the application form
     image: platform/liff:latest
     networks: [edge]
     deploy:
@@ -211,6 +213,7 @@ services:
       args:
         APP: liff
         VITE_WEB: "1"
+        VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # the application form
     image: platform/web:latest
     networks: [edge]
     deploy:

@@ -1,4 +1,6 @@
-// "?shop": a shop's owner asks to join SLUXPOP and follows what becomes of it.
+// "?shop=<invitation>": a shop SLUXPOP has let through fills in its details and
+// follows what becomes of it. The invitation works once; "?shop" alone shows how
+// far it has come, or goes on with the form.
 // Loaded only when opened, so customers do not download it. In Thai on
 // purpose, like the staff screen: it is for shops in Thailand.
 //
@@ -24,6 +26,7 @@ const TERMS = [
 ];
 const OTHER = '-'; // not in the list
 const PHOTO_SIDE = 1600;
+const APPLY_URL = `${import.meta.env?.VITE_SITE_URL || 'https://sluxpop.com'}/apply/`;
 
 // What is typed so far, until sent: opening Google Maps may close this page.
 export const DRAFT = 'shopDraft';
@@ -59,18 +62,58 @@ export function parsePosition(text) {
 
 // kit: the helpers of main.js (it loads this file, so this one cannot import it).
 export async function shopView(kit) {
-  const { h, render, spinner, api, errorView } = kit;
+  const { h, render, spinner, api, errorView, state } = kit;
   const shown = render(spinner());
   try {
-    const [list, options, regions] = await Promise.all([api('/shop/applications'), api('/shop/options'), api('/provinces')]);
+    const [{ invite, gone }, list, options, regions] = await Promise.all([
+      openInvite(kit),
+      api('/shop/applications'),
+      api('/shop/options'),
+      api('/provinces'),
+    ]);
+    state.shopInvite = ''; // answered: from now on the account has it
     if (!shown()) return;
-    const ctx = { ...kit, options, regions, home: () => shopView(kit) };
+    const ctx = { ...kit, invite, options, regions, home: () => shopView(kit) };
     const last = list[0];
-    if (!last) formView(ctx);
-    else statusView(ctx, last);
+    const open = last?.status === 'pending' || last?.status === 'changes'; // one at a time
+    if (open) statusView(ctx, last);
+    else if (invite) formView(ctx);
+    else if (last && !gone) statusView(ctx, last);
+    else needInviteView(ctx, gone);
   } catch (e) {
     if (shown()) errorView(e);
   }
+}
+
+// The invitation in the link, or the one this account opened before.
+async function openInvite({ api, state }) {
+  if (state.shopInvite.length < 20) return api('/shop/invite'); // "?shop", or the old "?shop=1"
+  try {
+    return await api('/shop/invite', { method: 'POST', body: { token: state.shopInvite } });
+  } catch (e) {
+    if (e.code !== 'invite_gone') throw e;
+    return { invite: null, gone: e.thai || e.message };
+  }
+}
+
+const applyLink = ({ h }, label) => h('a', { class: 'btn secondary', href: APPLY_URL, target: '_blank', rel: 'noopener' }, label);
+
+// gone: why the link does not work; none = they came without one.
+function needInviteView(ctx, gone) {
+  const { h, render, icon } = ctx;
+  const title = h('h1', { tabIndex: -1 }, gone ? 'ลิงก์เชิญใช้ไม่ได้' : 'เปิดร้านด้วยลิงก์เชิญ');
+  render(
+    header(ctx),
+    h(
+      'section',
+      { class: `card stack shop-status ${gone ? 'changes' : ''}`, role: 'status' },
+      h('div', { class: 'icon' }, icon(gone ? 'alert' : 'search')),
+      title,
+      h('p', null, gone || 'กรอกใบสมัครสั้นๆ ก่อน เมื่อผ่านแล้วทีมงาน SLUXPOP จะส่งลิงก์ให้กรอกข้อมูลร้านต่อ'),
+    ),
+    gone ? null : applyLink(ctx, 'ไปกรอกใบสมัคร'),
+  );
+  title.focus({ preventScroll: true });
 }
 
 const header = ({ h, topbar, homeView }) => topbar({ label: '‹ หน้าแรก', fn: homeView });
@@ -113,20 +156,21 @@ function statusView(ctx, a) {
     a.status === 'changes' ? h('button', { class: 'btn', type: 'button', onclick: () => formView(ctx, a) }, 'แก้ไขข้อมูลร้าน') : null,
     summary(ctx, a),
     a.status === 'rejected' || a.status === 'approved'
-      ? h('button', { class: 'btn secondary', type: 'button', onclick: () => formView(ctx) }, a.status === 'approved' ? 'สมัครอีกร้าน' : 'สมัครใหม่')
+      ? applyLink(ctx, a.status === 'approved' ? 'สมัครอีกร้าน' : 'สมัครใหม่')
       : null,
     a.status === 'pending' ? h('button', { class: 'btn secondary', type: 'button', onclick: ctx.home }, 'ดูผลล่าสุด') : null,
   );
   title2.focus({ preventScroll: true });
 }
 
-// old: the application to change; none = a new one.
+// old: the application to change; none = a new one, begun with what the invitation knows.
 function formView(ctx, old) {
-  const { h, render, api, busy, state, options, regions, framed } = ctx;
+  const { h, render, api, busy, state, options, regions, framed, invite } = ctx;
+  const draftId = old?.id ?? invite.id;
   const kept = readDraft();
-  const v = kept && kept.id === (old?.id ?? '') ? kept.v : { inPlace: false, ...old };
+  const v = kept && kept.id === draftId ? kept.v : { inPlace: false, ...(old ?? invite) };
   if (old && v === kept?.v) v.note = old.note;
-  const keep = () => keepDraft({ id: old?.id ?? '', v: values() });
+  const keep = () => keepDraft({ id: draftId, v: values() });
 
   const text = (props) => h('input', { type: 'text', class: 'shop-input', autocomplete: 'off', ...props });
   const field = (label, input, hint) => h('label', { class: 'field' }, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
@@ -347,7 +391,7 @@ function formView(ctx, old) {
     if (bad) return bad[1].focus();
     busy(btn, true, 'กำลังส่ง…');
     try {
-      const list = await api(`/shop/applications${old ? `/${old.id}` : ''}`, { method: old ? 'PUT' : 'POST', body: { ...values(), terms: true } });
+      const list = await api(`/shop/applications${old ? `/${old.id}` : ''}`, { method: old ? 'PUT' : 'POST', body: { ...values(), terms: true, inviteId: old ? undefined : invite.id } });
       sessionStorage.removeItem(DRAFT);
       statusView(ctx, list[0]);
     } catch (x) {
@@ -363,6 +407,7 @@ function formView(ctx, old) {
       'form',
       { class: 'card stack shop-form', onsubmit: send, novalidate: true, oninput: keep, onchange: () => (where(), keep()) },
       h('div', null, h('h1', null, old ? 'แก้ไขข้อมูลร้าน' : 'เปิดร้านใน SLUXPOP'), h('p', { class: 'muted' }, phone ? `เบอร์ติดต่อของร้าน ${phone} ยืนยันแล้ว` : 'ใช้เบอร์ที่เข้าสู่ระบบเป็นเบอร์ติดต่อของร้าน')),
+      old ? null : h('p', { class: 'hint' }, 'เราใส่ข้อมูลจากใบสมัครไว้ให้แล้ว ตรวจและเติมส่วนที่เหลือ'),
       old?.note ? h('p', { class: 'shop-note' }, `SLUXPOP ขอให้แก้: ${old.note}`) : null,
       field('ชื่อร้าน', name),
       h('div', { class: 'field-group' }, field('ชื่อลิงก์ของร้าน (ไม่บังคับ)', h('span', { class: 'shop-slug' }, h('span', { 'aria-hidden': 'true' }, '/s/'), link)), linkHint, linkUse),

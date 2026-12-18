@@ -17,7 +17,8 @@ const NAV: [string, string][] = [
   ['/about/', 'เกี่ยวกับเรา'],
 ];
 
-const signup = (l: Links) => `${l.app}/?shop`;
+// Every "start" button: the short form, read by the team first.
+const SIGNUP = '/apply/?as=shop';
 
 function header(path: string, l: Links) {
   const cur = (p: string) => (p === path ? ' aria-current="page"' : '');
@@ -27,24 +28,24 @@ function header(path: string, l: Links) {
     <nav class="nav" aria-label="เมนูหลัก">${links}</nav>
     <div class="hdr-act">
       <a class="btn quiet" href="${l.vendor}/">เข้าสู่ระบบร้าน</a>
-      <a class="btn cta" href="${signup(l)}">เริ่มทดลองใช้ฟรี</a>
+      <a class="btn cta" href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a>
       <button class="btn ghost menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="mnav" aria-label="เปิดเมนู">${ic('menu')}</button>
     </div>
   </div>
-  <nav class="mnav" id="mnav" aria-label="เมนูหลัก (มือถือ)">${links}<a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a class="btn block lg" href="${signup(l)}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></nav>
+  <nav class="mnav" id="mnav" aria-label="เมนูหลัก (มือถือ)">${links}<a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a class="btn block lg" href="${SIGNUP}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></nav>
   </header>`;
 }
 
-function footer(l: Links) {
+function footer(path: string, l: Links) {
   return `<footer class="site" id="ftr"><div class="wrap"><div class="f-grid">
     <div><a class="logo" href="/"><img class="logo-img" src="/logo.webp" width="129" height="45" alt="SLUXPOP"></a><p class="muted" style="margin-top:14px;max-width:32ch">แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ ลูกค้ากดรับผ่าน LINE และมาใช้ที่ร้านของคุณ</p></div>
     <div><h4>ผลิตภัณฑ์</h4><a href="/solutions/">โซลูชัน</a><a href="/pricing/">แพ็กเกจและราคา</a><a href="/pricing/#calc">คำนวณค่าใช้จ่าย</a><a href="/enterprise/">สำหรับองค์กร</a></div>
-    <div><h4>สำหรับร้านค้า</h4><a href="${signup(l)}">เริ่มทดลองใช้ฟรี</a><a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a href="/partners/">ร่วมเป็นพาร์ตเนอร์</a></div>
+    <div><h4>สำหรับร้านค้า</h4><a href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a><a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a href="/partners/">ร่วมเป็นพาร์ตเนอร์</a></div>
     <div><h4>SLUXPOP</h4><a href="/about/">เกี่ยวกับเรา</a><a href="${l.app}/">ดูสิทธิพิเศษทั้งหมด</a></div>
     <div><h4>ข้อตกลงและนโยบาย</h4>${LEGAL.map(([p, t]) => `<a href="/legal/${p}/">${t}</a>`).join('')}</div>
   </div>
   <div class="f-bottom"><span>© 2569 SLUXPOP</span><span>ราคาบนหน้านี้เป็นราคาช่วงเปิดตัว อาจเปลี่ยนก่อนเปิดขายแพ็กเกจ</span></div></div></footer>
-  <div class="mcta show" id="mcta"><a class="btn ghost" href="/pricing/">ดูแพ็กเกจ</a><a class="btn" href="${signup(l)}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></div>`;
+  ${path === '/apply/' ? '' : `<div class="mcta show" id="mcta"><a class="btn ghost" href="/pricing/">ดูแพ็กเกจ</a><a class="btn" href="${SIGNUP}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></div>`}`;
 }
 
 function planCard(p: Plan, l: Links) {
@@ -66,7 +67,7 @@ function planCard(p: Plan, l: Links) {
         <li>${ic('check')}<span>ใช้เกินได้อีก ${fmt(maxClaims(p) - p.quota)} สิทธิ์ต่อเดือน</span></li>
         ${i >= 3 ? `<li>${ic('check')}<span>ใบแจ้งหนี้รายเดือนสำหรับองค์กร</span></li>` : ''}
       </ul>
-      <a class="btn${p.tag ? '' : ' ghost'} block" href="${signup(l)}">เริ่มทดลองใช้ฟรี</a>
+      <a class="btn${p.tag ? '' : ' ghost'} block" href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a>
     </div>
   </article>`;
 }
@@ -230,16 +231,15 @@ function solutions() {
 const solNav = () =>
   `<nav class="sol-nav" aria-label="ประเภทธุรกิจ">${SEG.map((s) => `<a href="${s.to || `#${s.k}`}">${ic(s.i)}${s.n}</a>`).join('')}</nav>`;
 
-// How a company or a partner reaches the team. Until a channel is set
-// (VITE_CONTACT_EMAIL / VITE_CONTACT_LINE), the page says so honestly.
-function contact(l: Links, subject: string) {
+// How a company or a partner reaches the team: the form, and the direct
+// channels once they are set (VITE_CONTACT_EMAIL / VITE_CONTACT_LINE).
+function contact(l: Links, as: 'partner' | 'company', label: string, subject: string) {
   const ways = [
-    l.contactLine ? `<a class="btn lg" href="${l.contactLine}" rel="noopener">${ic('phone')}ทักทีมงานทาง LINE</a>` : '',
-    l.contactEmail ? `<a class="btn lg${l.contactLine ? ' ghost' : ''}" href="mailto:${l.contactEmail}?subject=${encodeURIComponent(subject)}">ส่งอีเมลถึงทีมงาน</a>` : '',
+    `<a class="btn lg" href="/apply/?as=${as}">${label}</a>`,
+    l.contactLine ? `<a class="btn lg ghost" href="${l.contactLine}" rel="noopener">${ic('phone')}ทักทีมงานทาง LINE</a>` : '',
+    l.contactEmail ? `<a class="btn lg ghost" href="mailto:${l.contactEmail}?subject=${encodeURIComponent(subject)}">ส่งอีเมลถึงทีมงาน</a>` : '',
   ].join('');
-  return ways
-    ? `<div class="cta-row">${ways}</div>${l.contactEmail ? `<p class="small muted fine">อีเมล ${l.contactEmail}</p>` : ''}`
-    : `<div class="note" style="margin-top:24px">${ic('info')}<span>ช่องทางติดต่อทีมงานจะเปิดเร็วๆ นี้ ระหว่างนี้ร้านค้าเริ่มทดลองใช้ได้เลย</span></div>`;
+  return `<div class="cta-row">${ways}</div>${l.contactEmail ? `<p class="small muted fine">อีเมล ${l.contactEmail}</p>` : ''}`;
 }
 
 const FEAT_READY: [string, string, string][] = [
@@ -282,14 +282,14 @@ export function layout(html: string, path: string, l: Links) {
   const page = path.replace(/index\.html$/, '');
   const blocks: Record<string, () => string> = {
     header: () => header(page, l),
-    footer: () => footer(l),
+    footer: () => footer(page, l),
     hero: () => `${dashMock()}${phoneMock()}`,
     segments: () =>
       `<div class="g4 keep2">${SEG.map((s) => `<a class="tile" href="${s.to || `/solutions/#${s.k}`}"><div class="ico">${ic(s.i)}</div><h3>${s.n}</h3><p>${s.d}</p></a>`).join('')}</div>`,
     solutions,
     'sol-nav': solNav,
-    'contact-ent': () => contact(l, 'SLUXPOP สำหรับองค์กร'),
-    'contact-partner': () => contact(l, 'สมัครเป็น SLUXPOP Partner'),
+    'contact-ent': () => contact(l, 'company', 'ให้ทีมธุรกิจติดต่อกลับ', 'SLUXPOP สำหรับองค์กร'),
+    'contact-partner': () => contact(l, 'partner', 'กรอกใบสมัคร', 'สมัครเป็น SLUXPOP Partner'),
     features,
     'plans-home': () => [...RULE.plans].sort((a, b) => a.price - b.price).slice(0, 3).map((p) => planCard(p, l)).join(''), // the three cheapest
     'plans-small': () => RULE.plans.filter((p) => p.small).map((p) => planCard(p, l)).join(''),
@@ -301,7 +301,7 @@ export function layout(html: string, path: string, l: Links) {
     .replace(/%(\w+)%/g, (m, k) => {
       const v: Record<string, string | number> = {
         SITE: l.site,
-        SIGNUP: signup(l),
+        SIGNUP,
         VENDOR: l.vendor,
         TRIAL_DAYS: RULE.trialDays,
         TRIAL_CAP: RULE.trialCap,

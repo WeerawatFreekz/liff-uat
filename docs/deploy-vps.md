@@ -68,6 +68,8 @@ example.com        → <VPS IP>   # เว็บไซต์หลัก (SITE_D
 
 เพิ่มชื่อ `VENDOR_DOMAIN` ใน Turnstile widget (Cloudflare > Turnstile > Hostnames) และใน `TURNSTILE_HOSTNAME` ถ้าตั้งไว้ ไม่อย่างนั้นหน้าเข้าระบบของร้านจะส่ง OTP ไม่ได้
 
+ทำแบบเดียวกันกับ `SITE_DOMAIN` (และ `www.` ถ้าใช้) สำหรับใบสมัครที่ `/apply` ไม่อย่างนั้นจะส่งใบสมัครไม่ได้
+
 ### 3. ตั้งค่าและรัน
 
 ```bash

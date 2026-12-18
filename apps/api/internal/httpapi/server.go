@@ -118,9 +118,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))
 	mux.HandleFunc("GET /v1/shop/link-name", s.requireUser(s.shopLinkName))
 	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.shopPhoto))
+	mux.HandleFunc("GET /v1/shop/invite", s.requireUser(s.shopInvite))
+	mux.HandleFunc("POST /v1/shop/invite", s.requireUser(s.act("shop.invite_open", "site_application", "", s.claimShopInvite)))
 	mux.HandleFunc("GET /v1/shop/applications", s.requireUser(s.myApplications))
 	mux.HandleFunc("POST /v1/shop/applications", s.requireUser(s.act("shop.application_send", "", "", s.sendApplication)))
 	mux.HandleFunc("PUT /v1/shop/applications/{id}", s.requireUser(s.act("shop.application_send", "application", "id", s.sendApplication)))
+
+	// The website's form (sluxpop.com/apply): no sign-in.
+	mux.HandleFunc("GET /v1/apply/options", s.applyOptions)
+	mux.HandleFunc("POST /v1/apply", s.act("site.apply", "site_application", "", s.siteApply))
 
 	mux.HandleFunc("POST /v1/admin/auth/login", s.adminLogin)
 	mux.HandleFunc("POST /v1/admin/auth/mfa", s.adminMFA)
@@ -213,6 +219,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/shops/applications/{id}/checks", s.can(perm.ShopsApprove, s.adminApplicationChecks))
 	mux.HandleFunc("POST /v1/admin/shops/applications/{id}/reply", s.can(perm.ShopsApprove, s.adminReplyApplication))
 	mux.HandleFunc("POST /v1/admin/shops/applications/{id}/approve", s.can(perm.ShopsApprove, s.adminApproveApplication))
+	mux.HandleFunc("GET /v1/admin/site-applications", s.can(perm.ShopsApprove, s.adminSiteApplications))
+	mux.HandleFunc("GET /v1/admin/site-applications/{id}/checks", s.can(perm.ShopsApprove, s.adminSiteApplicationChecks))
+	mux.HandleFunc("GET /v1/admin/site-applications/{id}/contact", s.can(perm.ShopsApprove, s.can(perm.CustomersPhone, s.adminSiteApplicationContact)))
+	mux.HandleFunc("POST /v1/admin/site-applications/{id}", s.can(perm.ShopsApprove, s.adminSaveSiteApplication))
+	mux.HandleFunc("POST /v1/admin/site-applications/{id}/invite", s.can(perm.ShopsApprove, s.adminInviteSiteApplication))
 	mux.HandleFunc("GET /v1/admin/link-names", s.can(perm.ContentEdit, s.adminLinkNames))
 	mux.HandleFunc("POST /v1/admin/link-names", s.can(perm.ContentEdit, s.adminAddLinkName))
 	mux.HandleFunc("GET /v1/admin/link-names/check", s.requireAdmin(s.adminCheckLinkName))

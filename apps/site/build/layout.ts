@@ -5,16 +5,17 @@ import { RULE, fmt, baht, baht2, maxClaims, type Plan } from '../src/plans';
 import { ic, qrSvg } from '../src/icons';
 
 // contactEmail / contactLine: how companies and partners reach the team; empty = not set yet.
-export type Links = { site: string; app: string; vendor: string; contactEmail: string; contactLine: string };
+export type Links = { site: string; app: string; account: string; contactEmail: string; contactLine: string };
 
 // Pages that exist. A link to a page that is not built yet is left out.
 const NAV: [string, string][] = [
-  ['/', 'หน้าแรก'],
+  ['/business/', 'หน้าแรก'],
   ['/solutions/', 'โซลูชัน'],
   ['/pricing/', 'แพ็กเกจและราคา'],
   ['/enterprise/', 'สำหรับองค์กร'],
   ['/partners/', 'พาร์ตเนอร์'],
   ['/about/', 'เกี่ยวกับเรา'],
+  ['/', 'ดูคูปอง'], // the customers' side: index.html, with its own header, footer and style
 ];
 
 // Every "start" button: the short form, read by the team first.
@@ -24,24 +25,24 @@ function header(path: string, l: Links) {
   const cur = (p: string) => (p === path ? ' aria-current="page"' : '');
   const links = NAV.map(([p, t]) => `<a href="${p}"${cur(p)}>${t}</a>`).join('');
   return `<header class="site" id="hdr"><div class="wrap hdr">
-    <a class="logo" href="/" aria-label="SLUXPOP หน้าแรก"><img class="logo-img" src="/logo.webp" width="106" height="37" alt=""></a>
+    <a class="logo" href="/business/" aria-label="SLUXPOP สำหรับธุรกิจ"><img class="logo-img" src="/logo.webp" width="106" height="37" alt=""></a>
     <nav class="nav" aria-label="เมนูหลัก">${links}</nav>
     <div class="hdr-act">
-      <a class="btn quiet" href="${l.vendor}/">เข้าสู่ระบบร้าน</a>
+      <a class="btn quiet" href="${l.account}/">เข้าสู่ระบบร้าน</a>
       <a class="btn cta" href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a>
       <button class="btn ghost menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="mnav" aria-label="เปิดเมนู">${ic('menu')}</button>
     </div>
   </div>
-  <nav class="mnav" id="mnav" aria-label="เมนูหลัก (มือถือ)">${links}<a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a class="btn block lg" href="${SIGNUP}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></nav>
+  <nav class="mnav" id="mnav" aria-label="เมนูหลัก (มือถือ)">${links}<a href="${l.account}/">เข้าสู่ระบบร้าน</a><a class="btn block lg" href="${SIGNUP}">เริ่มทดลองใช้ฟรี ${RULE.trialDays} วัน</a></nav>
   </header>`;
 }
 
 function footer(path: string, l: Links) {
   return `<footer class="site" id="ftr"><div class="wrap"><div class="f-grid">
-    <div><a class="logo" href="/"><img class="logo-img" src="/logo.webp" width="129" height="45" alt="SLUXPOP"></a><p class="muted" style="margin-top:14px;max-width:32ch">แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ ลูกค้ากดรับผ่าน LINE และมาใช้ที่ร้านของคุณ</p></div>
+    <div><a class="logo" href="/business/"><img class="logo-img" src="/logo.webp" width="129" height="45" alt="SLUXPOP"></a><p class="muted" style="margin-top:14px;max-width:32ch">แพลตฟอร์มสิทธิพิเศษสำหรับธุรกิจ ลูกค้ากดรับผ่าน LINE และมาใช้ที่ร้านของคุณ</p></div>
     <div><h4>ผลิตภัณฑ์</h4><a href="/solutions/">โซลูชัน</a><a href="/pricing/">แพ็กเกจและราคา</a><a href="/pricing/#calc">คำนวณค่าใช้จ่าย</a><a href="/enterprise/">สำหรับองค์กร</a></div>
-    <div><h4>สำหรับร้านค้า</h4><a href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a><a href="${l.vendor}/">เข้าสู่ระบบร้าน</a><a href="/partners/">ร่วมเป็นพาร์ตเนอร์</a></div>
-    <div><h4>SLUXPOP</h4><a href="/about/">เกี่ยวกับเรา</a><a href="${l.app}/">ดูสิทธิพิเศษทั้งหมด</a></div>
+    <div><h4>สำหรับร้านค้า</h4><a href="${SIGNUP}">เริ่มทดลองใช้ฟรี</a><a href="${l.account}/">เข้าสู่ระบบร้าน</a><a href="/partners/">ร่วมเป็นพาร์ตเนอร์</a></div>
+    <div><h4>SLUXPOP</h4><a href="/about/">เกี่ยวกับเรา</a><a href="/">ดูคูปองทั้งหมด</a></div>
     <div><h4>ข้อตกลงและนโยบาย</h4>${LEGAL.map(([p, t]) => `<a href="/legal/${p}/">${t}</a>`).join('')}</div>
   </div>
   <div class="f-bottom"><span>© 2569 SLUXPOP</span><span>ราคาบนหน้านี้เป็นราคาช่วงเปิดตัว อาจเปลี่ยนก่อนเปิดขายแพ็กเกจ</span></div></div></footer>
@@ -302,7 +303,8 @@ export function layout(html: string, path: string, l: Links) {
       const v: Record<string, string | number> = {
         SITE: l.site,
         SIGNUP,
-        VENDOR: l.vendor,
+        ACCOUNT: l.account,
+        APP: l.app,
         TRIAL_DAYS: RULE.trialDays,
         TRIAL_CAP: RULE.trialCap,
         PLAN_COUNT: RULE.plans.length + 1,

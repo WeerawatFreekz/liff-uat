@@ -9,12 +9,13 @@ import { layout, type Links } from './build/layout';
 const links: Links = {
   site: (process.env.VITE_SITE_URL || 'https://sluxpop.com').replace(/\/$/, ''),
   app: (process.env.VITE_APP_URL || 'https://app.sluxpop.com').replace(/\/$/, ''),
-  vendor: (process.env.VITE_VENDOR_URL || 'https://vendor.sluxpop.com').replace(/\/$/, ''),
+  account: (process.env.VITE_ACCOUNT_URL || 'https://account.sluxpop.com').replace(/\/$/, ''),
   contactEmail: process.env.VITE_CONTACT_EMAIL || '',
   contactLine: (process.env.VITE_CONTACT_LINE || '').startsWith('https://') ? process.env.VITE_CONTACT_LINE! : '',
 };
 
-const pages = ['index.html', 'solutions/index.html', 'pricing/index.html', 'enterprise/index.html', 'partners/index.html', 'about/index.html', 'apply/index.html'];
+// index.html is for customers (coupons); the rest is for businesses.
+const pages = ['index.html', 'business/index.html', 'solutions/index.html', 'pricing/index.html', 'enterprise/index.html', 'partners/index.html', 'about/index.html', 'apply/index.html'];
 // Drafts until a lawyer has checked them: built, marked noindex, left out of the sitemap.
 const legal = ['terms', 'billing', 'privacy', 'partner'].map((p) => `legal/${p}/index.html`);
 const inputs = [...pages, ...legal, '404.html']; // 404 is built but not listed in the sitemap
@@ -34,11 +35,11 @@ const site = (): Plugin => ({
   },
 });
 
-// /apply asks the API on the same address, as behind Caddy (see apps/vendor).
+// The first page and /apply ask the API on the same address, as behind Caddy (see apps/vendor).
 const apiTarget = process.env.API_PROXY || 'https://api.localhost';
 const local = new URL(apiTarget).hostname.endsWith('.localhost');
 const proxy = {
-  '/v1/apply': {
+  '^/v1/(apply|site)': {
     target: apiTarget,
     changeOrigin: true,
     secure: !local, // Caddy's local certificates are self-signed

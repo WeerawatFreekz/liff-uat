@@ -200,15 +200,6 @@ func (s *Server) loadSession(ctx context.Context, token string) (auth.Session, e
 	}, nil
 }
 
-// closeSession ends one session.
-func (s *Server) closeSession(ctx context.Context, sess auth.Session) error {
-	pipe := s.Redis.TxPipeline()
-	pipe.Del(ctx, sessKey+sess.ID)
-	pipe.SRem(ctx, sessUserKey+sess.UserID, sess.ID)
-	_, err := pipe.Exec(ctx)
-	return err
-}
-
 // endSessions ends every session of the customer, on every device.
 func (s *Server) endSessions(ctx context.Context, userID string) error {
 	ids, err := s.Redis.SMembers(ctx, sessUserKey+userID).Result()

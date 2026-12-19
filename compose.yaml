@@ -29,13 +29,14 @@ services:
       LIFF_DOMAIN: ${LIFF_DOMAIN}
       WEB_DOMAIN: ${WEB_DOMAIN:-app.localhost}
       VENDOR_DOMAIN: ${VENDOR_DOMAIN:-vendor.localhost}
+      ACCOUNT_DOMAIN: ${ACCOUNT_DOMAIN:-account.localhost}
       SITE_DOMAIN: ${SITE_DOMAIN:-sluxpop.localhost}
       IMG_SRC: ${IMG_SRC:-https:}            # CSP img-src for campaign pictures; set to IMAGE_PUBLIC_URL once all are uploaded
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [api, admin, liff, web, vendor, site]
+    depends_on: [api, admin, liff, web, vendor, account, site]
     networks: [edge]
     deploy:
       resources:
@@ -231,14 +232,33 @@ services:
       dockerfile: infra/web/Dockerfile
       args:
         APP: vendor
+        VITE_ACCOUNT_URL: https://${ACCOUNT_DOMAIN:-account.localhost}
     image: platform/vendor:latest
     networks: [edge]
     deploy:
       resources:
         limits: { cpus: "0.25", memory: 64M }
 
+  # The shop's account (ACCOUNT_DOMAIN, account.sluxpop.com): owners see the
+  # plan, how much of it is used, and bills. Built from the back office's code.
+  account:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+      args:
+        APP: vendor
+        VITE_ACCOUNT: "1"
+        VITE_VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}
+        VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}
+    image: platform/account:latest
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
   # The public website (SITE_DOMAIN, sluxpop.com): plain pages, no sign-in.
-  # Its buttons lead to the customers' app (shop sign-up) and the back office.
+  # Its buttons lead to the customers' app and the shop's account.
   site:
     <<: *restart
     build:
@@ -249,7 +269,7 @@ services:
         NGINX_CONF: infra/web/nginx-site.conf
         VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}
         VITE_APP_URL: https://${WEB_DOMAIN:-app.localhost}
-        VITE_VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}
+        VITE_ACCOUNT_URL: https://${ACCOUNT_DOMAIN:-account.localhost}
         VITE_CONTACT_EMAIL: ${SITE_CONTACT_EMAIL:-}
         VITE_CONTACT_LINE: ${SITE_CONTACT_LINE:-}
     image: platform/site:latest

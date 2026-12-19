@@ -49,6 +49,7 @@ type Server struct {
 
 	campaigns rowCache
 	home      homeCache
+	site      siteHomeCache
 	texts     textsCache
 	search    searchCache
 	llmFlight flight // one language-model call per search text at a time
@@ -70,6 +71,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/line", s.authLine)
 	mux.HandleFunc("POST /v1/auth/otp", s.loginOTP)
 	mux.HandleFunc("POST /v1/auth/verify", s.act("customer.login", "", "", s.loginVerify))
+	mux.HandleFunc("POST /v1/auth/pass", notActing(s.requireUser(s.sessionPass)))
+	mux.HandleFunc("POST /v1/auth/pass/use", s.act("customer.login_pass", "", "", s.useSessionPass))
 	mux.HandleFunc("POST /v1/auth/logout", s.requireUser(s.act("customer.logout", "", "", s.logout)))
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
 	mux.HandleFunc("PUT /v1/me/profile", s.requireUser(s.act("customer.profile_save", "", "", s.saveProfile)))
@@ -106,6 +109,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/help", s.shopCan(perm.ShopOverview, s.vendorShopHelp))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/usage", s.shopCan(perm.ShopOverview, s.vendorUsage))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/overview", s.shopCan(perm.ShopOverview, s.vendorOverview))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/account", s.shopCan(perm.ShopBilling, s.vendorAccount))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/team", s.shopCan(perm.ShopTeam, s.vendorTeam))
 	mux.HandleFunc("POST /v1/vendor/shops/{ws}/invites", s.shopCan(perm.ShopTeam, s.vendorCreateInvite))
 	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/invites/{id}", s.shopCan(perm.ShopTeam, s.vendorRevokeInvite))
@@ -124,6 +128,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/shop/applications", s.requireUser(s.myApplications))
 	mux.HandleFunc("POST /v1/shop/applications", s.requireUser(s.act("shop.application_send", "", "", s.sendApplication)))
 	mux.HandleFunc("PUT /v1/shop/applications/{id}", s.requireUser(s.act("shop.application_send", "application", "id", s.sendApplication)))
+
+	// The website's first page: the coupons open now, no sign-in.
+	mux.HandleFunc("GET /v1/site/home", s.siteHome)
 
 	// The website's form (sluxpop.com/apply): no sign-in.
 	mux.HandleFunc("GET /v1/apply/options", s.applyOptions)

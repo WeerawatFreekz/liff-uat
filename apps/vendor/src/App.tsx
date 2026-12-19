@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, acting, can, forgetAct, newLoginId, vendor, type Me, type MyShop } from './api';
+import { ApiError, acting, can, cross, forgetAct, newLoginId, vendor, type Me, type MyShop } from './api';
 import { startHuman } from './human';
 import { Login } from './Login';
 import { Join } from './Join';
@@ -21,6 +21,7 @@ function parse(hash: string): Route {
 }
 
 const SHOP = 'vendorShop';
+const ACCOUNT = import.meta.env.VITE_ACCOUNT_URL || (import.meta.env.DEV ? 'http://account.localhost:5177' : ''); // the owner's website for the plan and bills
 
 export function App() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
@@ -181,6 +182,17 @@ export function App() {
             {t.label}
           </a>
         ))}
+        {ACCOUNT && can(shop, 'shop.billing') && !acting() && (
+          <a
+            href={ACCOUNT}
+            onClick={(e) => {
+              e.preventDefault();
+              void cross(ACCOUNT);
+            }}
+          >
+            แพ็กและบิล
+          </a>
+        )}
       </nav>
       <main className="page" key={shop.id}>
         {route.name === 'help' && can(shop, 'shop.overview') ? (

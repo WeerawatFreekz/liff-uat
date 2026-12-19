@@ -11,6 +11,7 @@ const (
 	ShopBranches    Perm = "shop.branches"
 	ShopAllBranches Perm = "shop.all_branches"
 	ShopTeam        Perm = "shop.team"
+	ShopBilling     Perm = "shop.billing"
 )
 
 // ShopDefs is every shop permission.
@@ -21,6 +22,7 @@ var ShopDefs = []Def{
 	{Key: ShopBranches, Group: "ร้าน", Label: "ดูสาขาและรหัสสาขา"},
 	{Key: ShopAllBranches, Group: "ร้าน", Label: "เห็นทุกสาขา", Note: "ไม่มีสิทธิ์นี้ = เห็นเฉพาะสาขาที่ได้รับมอบหมาย"},
 	{Key: ShopTeam, Group: "ร้าน", Label: "จัดการทีม: เชิญ เปลี่ยน Role ถอดออก"},
+	{Key: ShopBilling, Group: "ร้าน", Label: "ดูแพ็กและบิลของร้าน"},
 }
 
 // Built-in shop roles.

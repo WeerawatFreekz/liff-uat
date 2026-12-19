@@ -4,7 +4,7 @@ import { withHuman } from './human';
 
 // Sign in with the phone number and a code by SMS: the same account as in
 // the SLUXPOP app.
-export function Login({ joining, onDone }: { joining: boolean; onDone: () => Promise<void> }) {
+export function Login({ joining, account, onDone }: { joining?: boolean; account?: boolean; onDone: () => Promise<void> }) {
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -75,10 +75,14 @@ export function Login({ joining, onDone }: { joining: boolean; onDone: () => Pro
     <main className="center narrow">
       <div className="brand big">
         <span className="dot" aria-hidden="true" />
-        SLUXPOP <span className="muted">สำหรับร้าน</span>
+        SLUXPOP <span className="muted">{account ? 'บัญชีร้าน' : 'สำหรับร้าน'}</span>
       </div>
-      <h1>{joining ? 'เข้าระบบเพื่อรับคำเชิญจากร้าน' : 'เข้าระบบหลังบ้านร้าน'}</h1>
-      <p className="muted">ใช้เบอร์มือถือเดียวกับที่ใช้ในแอป SLUXPOP ถ้ายังไม่เคยใช้ ระบบจะสร้างบัญชีให้</p>
+      <h1>{joining ? 'เข้าระบบเพื่อรับคำเชิญจากร้าน' : account ? 'เข้าระบบร้าน' : 'เข้าระบบหลังบ้านร้าน'}</h1>
+      <p className="muted">
+        {account
+          ? 'ใช้เบอร์มือถือที่ผูกกับร้าน เข้าครั้งเดียวใช้ได้ทั้งบัญชีร้านและหลังบ้านร้าน'
+          : 'ใช้เบอร์มือถือเดียวกับที่ใช้ในแอป SLUXPOP ถ้ายังไม่เคยใช้ ระบบจะสร้างบัญชีให้'}
+      </p>
 
       {step === 'phone' ? (
         <form className="card form" onSubmit={send}>

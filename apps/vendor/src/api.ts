@@ -53,7 +53,43 @@ export async function api<T>(path: string, { method = 'GET', body }: { method?: 
   return data as T;
 }
 
-export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team';
+// Coming from the shop's other website (account. or vendor.) already signed in:
+// the link brings a one-time pass, traded for a session here when there is none.
+const ENTER = /^#\/enter\/([A-Za-z0-9_-]{40,64})$/;
+let pass = location.hash.match(ENTER)?.[1] ?? '';
+if (pass) history.replaceState(null, '', `${location.pathname}#/`);
+let entering: Promise<unknown> | null = null;
+
+async function me(): Promise<Me> {
+  try {
+    return await api<Me>('/vendor/me');
+  } catch (e) {
+    if ((e as ApiError).status !== 401 || (!pass && !entering)) throw e;
+    entering ??= api('/auth/pass/use', { method: 'POST', body: { pass } });
+    pass = '';
+    try {
+      await entering;
+    } catch {
+      throw e; // expired: sign in as usual
+    } finally {
+      entering = null;
+    }
+    return api<Me>('/vendor/me');
+  }
+}
+
+// cross goes to the shop's other website without a second OTP. When no pass
+// can be had, that website asks for the sign-in itself.
+export async function cross(url: string, replace = false) {
+  const to = await api<{ pass: string }>('/auth/pass', { method: 'POST' }).then(
+    (r) => `${url.replace(/\/$/, '')}/#/enter/${r.pass}`,
+    () => url,
+  );
+  if (replace) location.replace(to);
+  else location.assign(to);
+}
+
+export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team' | 'shop.billing';
 
 export interface Branch {
   id: string;
@@ -120,6 +156,16 @@ export interface Overview {
   days: number;
   openCoupons: number;
   branches: { id: string; name: string; claimed: number; used: number }[];
+}
+
+// The shop's account website: the cap and a month's numbers.
+export interface Account {
+  month: string; // 2026-12
+  claimCap: number | null; // null = no cap
+  taken: number; // handed out since the shop opened
+  claimed: number;
+  used: number;
+  coupons: { id: string; title: string; claimed: number; used: number }[];
 }
 
 export interface Member {
@@ -202,8 +248,9 @@ export const vendor = {
   verify: (code: string, remember: boolean) => api<unknown>('/auth/verify', { method: 'POST', body: { code, remember } }),
   logout: () => api<unknown>('/auth/logout', { method: 'POST' }),
   human: (token: string) => api<{ validFor: number }>('/human', { method: 'POST', body: { token } }),
-  me: () => api<Me>('/vendor/me'),
+  me,
   overview: (ws: string, days: number) => api<Overview>(`${shop(ws)}/overview?days=${days}`),
+  account: (ws: string, month: string) => api<Account>(`${shop(ws)}/account?month=${month}`),
   team: (ws: string) => api<Team>(`${shop(ws)}/team`),
   invite: (ws: string, role: string, branchIds: string[], note: string) =>
     api<{ id: string; token: string; expiresAt: string }>(`${shop(ws)}/invites`, { method: 'POST', body: { role, branchIds, note } }),

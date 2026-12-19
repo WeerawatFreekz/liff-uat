@@ -198,7 +198,7 @@ func (s *Server) authLine(w http.ResponseWriter, r *http.Request) {
 				s.copyLinePicture(sess.UserID)
 				return
 			}
-			s.closeSession(ctx, sess) // the LINE account moved to another wallet
+			s.closeGroup(ctx, sess.UserID, sess.ID) //nolint:errcheck // the LINE account moved to another wallet
 		}
 	}
 
@@ -667,10 +667,10 @@ func (s *Server) loginVerify(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /v1/auth/logout — this device only.
+// POST /v1/auth/logout — this browser only (both shop websites, see sessionpass.go).
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	sess, _ := sessionFrom(r)
-	if err := s.closeSession(r.Context(), sess); err != nil {
+	if err := s.closeGroup(r.Context(), sess.UserID, sess.ID); err != nil {
 		s.internal(w, "logout", err)
 		return
 	}

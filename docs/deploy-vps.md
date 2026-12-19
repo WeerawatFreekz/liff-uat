@@ -63,10 +63,11 @@ admin.example.com  → <VPS IP>
 liff.example.com   → <VPS IP>
 app.example.com    → <VPS IP>   # แอปลูกค้าบนเว็บ (WEB_DOMAIN)
 vendor.example.com → <VPS IP>   # หลังบ้านร้าน (VENDOR_DOMAIN)
+account.example.com → <VPS IP>  # บัญชีร้าน แพ็กและบิล (ACCOUNT_DOMAIN)
 example.com        → <VPS IP>   # เว็บไซต์หลัก (SITE_DOMAIN)
 ```
 
-เพิ่มชื่อ `VENDOR_DOMAIN` ใน Turnstile widget (Cloudflare > Turnstile > Hostnames) และใน `TURNSTILE_HOSTNAME` ถ้าตั้งไว้ ไม่อย่างนั้นหน้าเข้าระบบของร้านจะส่ง OTP ไม่ได้
+เพิ่มชื่อ `VENDOR_DOMAIN` และ `ACCOUNT_DOMAIN` ใน Turnstile widget (Cloudflare > Turnstile > Hostnames) และใน `TURNSTILE_HOSTNAME` ถ้าตั้งไว้ ไม่อย่างนั้นหน้าเข้าระบบของร้านจะส่ง OTP ไม่ได้
 
 ทำแบบเดียวกันกับ `SITE_DOMAIN` (และ `www.` ถ้าใช้) สำหรับใบสมัครที่ `/apply` ไม่อย่างนั้นจะส่งใบสมัครไม่ได้
 

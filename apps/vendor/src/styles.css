@@ -667,3 +667,47 @@ a {
   background: #fff;
   border: 1px solid var(--line);
 }
+
+/* The shop's account: how much of the plan is used */
+.quota {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.quota-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.quota p {
+  margin: 0;
+}
+.quota progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--brand);
+}
+.card > p:last-child {
+  margin-bottom: 0;
+}
+.go-work {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.go-work > p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.go-work > .btn {
+  flex: 0 1 auto;
+}
+@media (max-width: 560px) {
+  .go-work > .btn {
+    flex: 1 1 100%;
+  }
+}

@@ -41,7 +41,7 @@ const state = {
   fromList: null, // campaign opened from a list of coupons: { banner }, { series }, { place } or { near } (the near me page), and source
   again: null, // shows the screen again, in another language
   source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
-  start: null, // the page a link opens: { near } (?near=1), { series } (?s=) or { shop } (?shop), once
+  start: null, // the page a link opens: { near } (?near=1), { series } (?s=), { wallet } (?wallet) or { shop } (?shop), once
   shopInvite: '', // a shop's invitation (?shop=...), until the server has answered it
   near: false, // the "near me" campaign is on (the server says so)
   position: null, // { lat, lng, accuracy, at }: stays in this phone, only while the app is open
@@ -3287,6 +3287,7 @@ function route() {
   const to = state.start;
   state.start = null;
   if (to?.shop) return openShop();
+  if (to?.wallet) return walletView();
   if (to?.near) return nearAnswer() === '1' ? nearView() : (homeView(), settingsMenu({ highlightNear: true }));
   if (to?.series) return listView({ series: to.series, source: 'link' });
   return homeView();
@@ -3308,7 +3309,7 @@ async function boot() {
     }
     const link = new URLSearchParams(location.search);
     state.campaignId = link.get('c');
-    state.start = { near: link.has('near'), series: link.get('s'), shop: link.has('shop') };
+    state.start = { near: link.has('near'), series: link.get('s'), wallet: link.has('wallet'), shop: link.has('shop') };
     state.shopInvite = link.get('shop') || '';
     state.linkCampaign = state.campaignId;
     state.loginId = sessionStorage.getItem('login') || '';

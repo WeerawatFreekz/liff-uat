@@ -13,8 +13,9 @@ const localAgent = new https.Agent({
     (opts as { all?: boolean })?.all ? cb(null, [{ address: '127.0.0.1', family: 4 }] as never, 4) : cb(null, '127.0.0.1', 4),
 });
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  cacheDir: mode === 'account' ? 'node_modules/.vite-account' : undefined, // both dev servers may run at once
   server: {
     port: 5176,
     proxy: {
@@ -33,4 +34,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

@@ -55,6 +55,7 @@ const proxy = {
 export default defineConfig({
   plugins: [site()],
   build: {
+    assetsInlineLimit: 0, // small fonts stay files: the CSP (font-src 'self') blocks data: ones
     rollupOptions: {
       input: Object.fromEntries(inputs.map((p) => [p.replace(/\/?index\.html$|\.html$/, '').replace(/\//g, '-') || 'home', resolve(__dirname, p)])),
     },

@@ -1492,7 +1492,7 @@ function timedOutView(c) {
       h(
         'div',
         { class: 'card stack result' },
-        timeoutStamp(),
+        lateStamp(t('หมดเวลา')),
         h('h1', null, t('หมดเวลาใช้สิทธิ์')),
         h('p', { class: 'result-title' }, c.title),
         h('p', { class: 'muted small' }, t('คุณเคยรับคูปองนี้แล้วแต่ไม่ได้ใช้ในเวลาที่กำหนด จึงรับซ้ำไม่ได้')),
@@ -1501,7 +1501,7 @@ function timedOutView(c) {
     ),
   );
 }
-const timeoutStamp = () => h('div', { class: 'stamp late' }, h('span', null, t('หมดเวลา')));
+const lateStamp = (text) => h('div', { class: 'stamp late' }, h('span', null, text));
 
 // A coupon with a time that starts at "ใช้คูปองนี้" (set per coupon in the
 // console). Until then its code is not here; when the time ends it is used by
@@ -1700,56 +1700,53 @@ async function couponView(it) {
     Object.assign(it, it.autoUsedAt ? { state: 'used', redeemedAt: it.autoUsedAt } : { state: 'expired', timedOut: true });
   const img = safeImage(it.imageUrl);
   const claimed = h('p', { class: 'muted small' }, t('รับเมื่อ {date}', { date: fmtDate(it.claimedAt) }));
-  const head = [
-    framed(img, 'hero', { alt: it.title }),
-    h(
-      'section',
-      { class: 'card stack' },
-      h('div', null, pillOf(it), couponTitle(it, 'margin-top:8px')),
-      h('p', { class: 'muted' }, it.shopName),
-      usableIn(it.places),
-      claimed,
-    ),
-  ];
+  // The picture stays 1:1 beside the name, small enough that the code, or the
+  // stamp, is on the first screen. The same in every state.
+  const brief = h(
+    'section',
+    { class: 'card coupon-brief' },
+    framed(img, 'square', { small: true }),
+    h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
+  );
+  const details = h(
+    'section',
+    { class: 'card stack' },
+    h('h2', null, t('รายละเอียด')),
+    usableIn(it.places),
+    claimed,
+  );
   const back = { label: t('‹ สิทธิ์ของฉัน'), fn: walletView };
 
-  if (it.state === 'used') {
-    const ago = h('p', { class: 'muted' }, fmtAgo(it.redeemedAt));
-    const clock = h('p', { class: 'clock' });
+  // Used, timed out, expired: one layout, a stamp with when, how long ago and
+  // a line under it.
+  if (it.state !== 'ready') {
+    const used = it.state === 'used';
+    const at = used ? it.redeemedAt : it.expiresAt;
+    const date = { date: fmtDate(at) };
+    const ago = h('p', { class: 'muted' });
+    const clock = used ? h('p', { class: 'clock' }) : null;
     const tick = () => {
-      ago.textContent = fmtAgo(it.redeemedAt);
-      clock.textContent = t('เวลาขณะนี้ {time}', { time: fmtClock() });
+      ago.textContent = fmtAgo(at);
+      if (clock) clock.textContent = t('เวลาขณะนี้ {time}', { time: fmtClock() });
     };
     render(
       topbar(back),
-      ...head,
+      brief,
       h(
         'section',
         { class: 'card stack', style: 'text-align:center' },
-        h('div', { class: 'stamp' }, h('span', null, t('ใช้แล้ว'))),
-        lang() === 'th' ? null : h('p', { lang: 'th' }, h('strong', null, STAFF.used)),
-        h('p', null, h('strong', null, t('ใช้เมื่อ {date}', { date: fmtDate(it.redeemedAt) }))),
+        used ? h('div', { class: 'stamp' }, h('span', null, t('ใช้แล้ว'))) : lateStamp(it.timedOut ? t('หมดเวลา') : t('หมดอายุ')),
+        used && lang() !== 'th' ? h('p', { lang: 'th' }, h('strong', null, STAFF.used)) : null,
+        h('p', null, h('strong', null, used ? t('ใช้เมื่อ {date}', date) : it.timedOut ? t('หมดเวลาเมื่อ {date}', date) : t('สิทธิ์นี้หมดอายุเมื่อ {date}', date))),
         ago,
         clock,
-        it.code ? h('p', { class: 'muted small' }, t('รหัสคูปอง {code}', { code: groupCode(it.code, it.codeMode) })) : null,
+        it.timedOut ? h('p', { class: 'muted small' }, t('ไม่ได้ใช้คูปองในเวลาที่กำหนด สิทธิ์นี้ใช้ไม่ได้แล้ว')) : null,
+        used && it.code ? h('p', { class: 'muted small' }, t('รหัสคูปอง {code}', { code: groupCode(it.code, it.codeMode) })) : null,
       ),
+      details,
     );
     tick();
     every(1000, tick);
-    return;
-  }
-
-  if (it.state === 'expired') {
-    const stamp = it.timedOut
-      ? h(
-          'section',
-          { class: 'card stack', style: 'text-align:center' },
-          timeoutStamp(),
-          h('p', null, h('strong', null, t('หมดเวลาเมื่อ {date}', { date: fmtDate(it.expiresAt) }))),
-          h('p', { class: 'muted' }, t('ไม่ได้ใช้คูปองในเวลาที่กำหนด สิทธิ์นี้ใช้ไม่ได้แล้ว')),
-        )
-      : null;
-    render(topbar(back), stamp, ...head, stamp ? null : h('p', { class: 'notice' }, t('สิทธิ์นี้หมดอายุเมื่อ {date}', { date: fmtDate(it.expiresAt) })));
     return;
   }
 
@@ -1765,21 +1762,6 @@ async function couponView(it) {
     : it.noCode
       ? h('button', { class: 'btn big', type: 'button', onclick: () => useNowView(it) }, t('ใช้คูปองนี้'))
       : h('button', { class: 'btn big', type: 'button', onclick: () => staffView(it) }, t('ให้พนักงานกดยืนยันการใช้สิทธิ์'));
-  // The picture stays 1:1 beside the name, small enough that the code is on
-  // the first screen.
-  const brief = h(
-    'section',
-    { class: 'card coupon-brief' },
-    framed(img, 'square', { small: true }),
-    h('div', null, couponTitle(it, 'margin:0'), h('p', { class: 'muted' }, it.shopName)),
-  );
-  const details = h(
-    'section',
-    { class: 'card stack' },
-    h('h2', null, t('รายละเอียด')),
-    usableIn(it.places),
-    claimed,
-  );
   // Online, the code is typed or pasted, never scanned: text only, and the
   // buttons straight under it.
   const card = it.code ? codeCard(it.code, online ? 'text' : it.codeDisplay, it.codeMode) : h('section', { class: 'card stack code-card' });

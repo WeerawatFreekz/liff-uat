@@ -5,6 +5,9 @@
 // Title: the page first, the brand last, about 60 characters. Description: what
 // the visitor gets, about 70-155 characters, different on every page. Say only
 // what the page itself says. Pictures are made from share/card.html.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Links } from './layout';
 
 type Page = {
@@ -121,6 +124,13 @@ function data(path: string, p: Page, l: Links) {
   return `\n  <script type="application/ld+json">${json}</script>`;
 }
 
+// Chats remember a picture by its address, so a changed picture gets a new one.
+const picture = (file: string) =>
+  `${file}?v=${createHash('sha256')
+    .update(readFileSync(resolve(__dirname, '../public' + file)))
+    .digest('hex')
+    .slice(0, 8)}`;
+
 export function head(path: string, l: Links) {
   const p = PAGES[path];
   if (!p) throw new Error(`build/seo.ts has no entry for ${path}`);
@@ -138,7 +148,7 @@ export function head(path: string, l: Links) {
     found && meta('property', 'og:url', url),
     meta('property', 'og:title', p.share ?? p.title.replace(/ \| SLUXPOP$/, '')),
     meta('property', 'og:description', p.description),
-    meta('property', 'og:image', l.site + p.image),
+    meta('property', 'og:image', l.site + picture(p.image)),
     meta('property', 'og:image:width', '1200'),
     meta('property', 'og:image:height', '630'),
     meta('property', 'og:image:alt', p.alt),

@@ -28,6 +28,10 @@ type seoView struct {
 	SiteURL   string    `json:"siteUrl"` // https://app.sluxpop.com
 	UpdatedBy string    `json:"updatedBy"`
 	UpdatedAt time.Time `json:"updatedAt"`
+
+	// For a link to one coupon (share.go).
+	Page     string `json:"-"` // "/?c=<id>"; "" = the first page
+	ImageAlt string `json:"-"`
 }
 
 func (s *Server) loadSEO(ctx context.Context) (seoView, error) {
@@ -38,6 +42,7 @@ func (s *Server) loadSEO(ctx context.Context) (seoView, error) {
 }
 
 // The page has one address in search results, whatever the link carried (?c=, ?s=).
+// og:url is the link itself: Facebook reads that address instead of the one sent.
 var seoHead = template.Must(template.New("seo").Parse(`<title>{{.Title}}</title>
 <meta name="description" content="{{.Description}}">
 {{if not .Indexed}}<meta name="robots" content="noindex">
@@ -48,18 +53,22 @@ var seoHead = template.Must(template.New("seo").Parse(`<title>{{.Title}}</title>
 <meta property="og:locale" content="th_TH">
 <meta property="og:title" content="{{.Title}}">
 <meta property="og:description" content="{{.Description}}">
-<meta property="og:url" content="{{.SiteURL}}/">
+<meta property="og:url" content="{{.SiteURL}}{{or .Page "/"}}">
 <meta property="og:image" content="{{if .ImageURL}}{{.ImageURL}}{{else}}{{.SiteURL}}/og.png{{end}}">
-<meta name="twitter:card" content="summary_large_image">
+{{with .ImageAlt}}<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{.}}">
+{{end}}<meta name="twitter:card" content="summary_large_image">
 `))
 
-// GET /v1/seo/head — a piece of HTML, not JSON.
+// GET /v1/seo/head?c=<coupon> — a piece of HTML, not JSON.
 func (s *Server) seoHeadHTML(w http.ResponseWriter, r *http.Request) {
 	v, err := s.loadSEO(r.Context())
 	if err != nil {
 		s.internal(w, "seo head", err) // the page keeps its built-in title
 		return
 	}
+	s.couponHead(r.Context(), &v, r.URL.Query().Get("c"))
 	var b bytes.Buffer
 	if err := seoHead.Execute(&b, v); err != nil {
 		s.internal(w, "seo head", err)

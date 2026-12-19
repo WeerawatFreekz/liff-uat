@@ -1,6 +1,7 @@
 // Makes public/share/*.jpg from card.html with Chrome or Edge on this computer:
 //   node share/make.mjs            all of them
 //   node share/make.mjs pricing    one
+//   node share/make.mjs frame plain   the ones for shared coupons, kept with the API (coupon.html)
 // CHROME=/path/to/chrome if it is installed somewhere else.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,6 +42,18 @@ const run = (url, ...more) =>
   );
 
 for (const name of names) {
+  if (name === 'frame' || name === 'plain') {
+    const png = resolve(here, `../../api/internal/images/share/${name}.png`);
+    run(
+      `${pathToFileURL(join(here, 'coupon.html'))}#${name}`,
+      `--screenshot=${png}`,
+      '--window-size=1200,630',
+      '--hide-scrollbars',
+      '--default-background-color=00000000',
+    );
+    console.log(name);
+    continue;
+  }
   const png = join(profile, `${name}.png`);
   run(`${pathToFileURL(join(here, 'card.html'))}#${name}`, `--screenshot=${png}`, '--window-size=1200,630', '--hide-scrollbars');
   // PNG to JPEG in the browser as well: no image library needed.

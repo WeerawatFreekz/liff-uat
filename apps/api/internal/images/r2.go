@@ -74,6 +74,34 @@ func (s *Store) Put(ctx context.Context, img Image) error {
 	return nil
 }
 
+// Get fetches one of our pictures by its public address.
+func (s *Store) Get(ctx context.Context, u string) ([]byte, error) {
+	if !s.Owns(u) {
+		return nil, fmt.Errorf("not our picture: %s", u)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	client := s.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get picture: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get picture: %s", resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxBytes+1))
+	if err == nil && len(data) > MaxBytes {
+		err = ErrTooLarge
+	}
+	return data, err
+}
+
 // Prefix holds the pictures of coupons, banners and shops.
 const Prefix = "i/"
 

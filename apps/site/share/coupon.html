@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- The picture of a shared coupon (app.sluxpop.com/?c=...): the API puts the
+     coupon's own picture behind the hole of #frame (apps/api/internal/images/
+     sharecard.go knows where it is); #plain is for coupons without one.
+     Not part of the website. `node share/make.mjs frame plain` makes both. -->
+<html lang="th">
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/anuphan/index.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-thai/700.css">
+<style>
+  *{box-sizing:border-box;margin:0}
+  html{background:transparent}
+  body{width:1200px;height:630px;overflow:hidden;position:relative;font-family:'Anuphan Variable',sans-serif}
+  .all{position:absolute;inset:0;overflow:hidden;background:repeating-conic-gradient(from 4deg at 72% 50%,#ff2e8a 0 9deg,#ff4a72 9deg 18deg)}
+  .all:before{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 40%,#ff7a2dcc)}
+  .ticket{position:absolute;left:54px;top:62px;width:1092px;height:506px;transform:rotate(-2deg);filter:drop-shadow(0 22px 0 #8f0f45)}
+  .paper{position:absolute;inset:0;background:#fff;border-radius:38px}
+  .stub{position:absolute;left:560px;right:20px;top:0;bottom:0;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;color:#22102d}
+  .stub img{width:124px;border-radius:30px}
+  .stub b{font:700 80px/1.28 'IBM Plex Sans Thai';white-space:nowrap}
+  .stub b em{display:block;font-style:normal;color:#e6157a}
+  .go{background:#22102d;color:#fff;font-weight:700;font-size:33px;padding:14px 34px;border-radius:99px}
+  .perf{position:absolute;left:548px;top:56px;bottom:56px;border-left:5px dashed #e7cfdc}
+  /* the hole: 455 x 455 at 98,87, turned with the ticket */
+  .frame .all{mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630'%3E%3Crect x='98' y='87' width='455' height='455' rx='24' transform='rotate(-2 600 315)'/%3E%3C/svg%3E"),linear-gradient(#000,#000);mask-composite:exclude}
+  .frame .paper{-webkit-mask:radial-gradient(circle 34px at 550px 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 34px at 550px 100%,#0000 98%,#000) bottom/100% 51% no-repeat}
+  .plain .stub{left:20px}.plain .perf{display:none}
+</style>
+<div class="all">
+  <div class="ticket">
+    <div class="paper"></div>
+    <div class="perf"></div>
+    <div class="stub"><img src="../public/icon.png" alt=""><b>คูปองนี้<em>กดรับฟรี!</em></b><div class="go">เปิดดูคูปอง</div></div>
+  </div>
+</div>
+<script>document.body.className = location.hash.slice(1);</script>
+</html>

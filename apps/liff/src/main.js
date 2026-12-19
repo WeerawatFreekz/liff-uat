@@ -747,6 +747,25 @@ function errorView(e) {
   );
 }
 
+// A link to a coupon that is not there.
+function goneView(e) {
+  render(
+    topbar(campaignBack()),
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'stack' },
+        h('div', { class: 'icon no' }, icon('alert')),
+        h('h2', null, e.message),
+        h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองที่ยังรับได้')),
+      ),
+    ),
+    bottomNav(null),
+  );
+}
+
 // A link next to the consent box, when the console has one.
 function docLink(url, label) {
   const u = safeLink(url);
@@ -1241,6 +1260,107 @@ function branchFull(c, name) {
   campaignView();
 }
 
+// Send the coupon's page to friends, who claim their own: in the LINE app as a
+// card to the chats they pick, elsewhere as a link. say shows how it went.
+async function shareCoupon(c, say) {
+  say('');
+  try {
+    if (inLine() && liff.isApiAvailable('shareTargetPicker')) {
+      const sent = await liff.shareTargetPicker([await couponCard(c)]);
+      if (sent) say(t('ส่งคูปองให้เพื่อนแล้ว'));
+      return;
+    }
+  } catch {
+    // not switched on for this channel, or LINE said no: the link still works
+  }
+  if (navigator.share) {
+    try {
+      return await navigator.share({ title: c.title, url: c.shareUrl });
+    } catch (x) {
+      if (x?.name === 'AbortError') return; // they closed it
+    }
+  }
+  say((await copyText(c.shareUrl)) ? t('คัดลอกลิงก์แล้ว วางส่งให้เพื่อนได้เลย') : t('แชร์ไม่ได้ ลองใหม่อีกครั้ง'));
+}
+
+// The layout is LINE's own for messages shared from a MINI App; only the texts,
+// the picture and the button's colour are ours to choose:
+// https://developers.line.biz/en/docs/line-mini-app/develop/share-messages/
+async function couponCard(c) {
+  const app = `https://miniapp.line.me/${LIFF_ID}`;
+  const src = safeImage(c.imageUrl);
+  const picture = smallImage(src) ?? src;
+  const box = (contents, more = {}) => ({ type: 'box', layout: 'vertical', contents, spacing: 'none', ...more });
+  const text = (s, more) => ({ type: 'text', text: s, ...more });
+  const row = (label, value) =>
+    box([text(label, { size: 'sm', color: '#555555', wrap: false, flex: 20 }), text(value, { size: 'sm', color: '#111111', wrap: false, flex: 55 })], {
+      layout: 'horizontal',
+      spacing: 'sm',
+      flex: 1,
+    });
+  const when = c.phase === 'upcoming' ? [t('เปิดให้รับ'), c.opensAt] : [t('รับได้ถึง'), c.closesAt];
+  const rows = [c.shopName ? row(t('ร้าน'), c.shopName) : null, row(when[0], fmtDate(when[1]))].filter(Boolean);
+  return {
+    type: 'flex',
+    altText: c.title,
+    contents: {
+      type: 'bubble',
+      ...(picture && { hero: { type: 'image', url: picture, size: 'full', aspectRatio: await ratioOf(picture), aspectMode: 'cover' } }),
+      body: box(
+        [
+          box([text(c.title, { size: 'lg', color: '#000000', weight: 'bold', wrap: true, maxLines: 2 })]),
+          box(rows, { spacing: 'sm', margin: 'lg', flex: 1 }),
+          box(
+            [
+              {
+                type: 'button',
+                action: { type: 'uri', label: t('ดูคูปอง'), uri: `${app}?c=${encodeURIComponent(c.id)}` },
+                style: 'primary',
+                height: 'md',
+                color: '#e11d48',
+              },
+            ],
+            { spacing: 'xs', margin: 'lg' },
+          ),
+        ],
+        { spacing: 'md' },
+      ),
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          { type: 'separator', color: '#f0f0f0' },
+          box(
+            [
+              { type: 'image', url: new URL('/icon.png', c.shareUrl).href, flex: 1, gravity: 'center' },
+              text('SLUXPOP', { flex: 19, size: 'xs', color: '#999999', weight: 'bold', gravity: 'center', wrap: false }),
+              {
+                type: 'image',
+                url: 'https://vos.line-scdn.net/service-notifier/footer_go_btn.png',
+                flex: 1,
+                gravity: 'center',
+                size: 'xxs',
+                action: { type: 'uri', label: 'SLUXPOP', uri: app },
+              },
+            ],
+            { layout: 'horizontal', flex: 1, spacing: 'md', margin: 'md' },
+          ),
+        ],
+      },
+    },
+  };
+}
+
+// The picture's own shape, so the card cuts nothing off it, up to a square:
+// a taller one would make the card longer than the screen.
+async function ratioOf(src) {
+  const img = new Image();
+  img.src = src;
+  await Promise.race([img.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
+  const { naturalWidth: w, naturalHeight: h } = img;
+  return w > h && h ? `${w}:${h}` : '1:1';
+}
+
 async function campaignView() {
   state.again = campaignView; // also from the queue and the result: it leads back to them
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
@@ -1248,7 +1368,7 @@ async function campaignView() {
   try {
     c = await api(`/campaigns/${encodeURIComponent(state.campaignId)}?from=${state.source}`);
   } catch (x) {
-    return alive() && errorView(x);
+    return alive() && (x.code === 'not_found' ? goneView(x) : errorView(x));
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(c.now) - Date.now();
@@ -1270,9 +1390,16 @@ async function campaignView() {
   btn.textContent = {
     upcoming: t('ยังไม่เปิดรับสิทธิ์'),
     open: t('รับสิทธิ์'),
-    full: t('สิทธิ์เต็มแล้ว'),
-    closed: t('ปิดรับสิทธิ์แล้ว'),
   }[c.phase];
+  // Nothing to claim here any more, as a friend's link may well find it: on to those there are.
+  const over = c.phase === 'full' || c.phase === 'closed';
+  const said = h('p', { class: 'muted small said', role: 'status' });
+  const share = h(
+    'button',
+    { class: 'share-btn', type: 'button', onclick: () => shareCoupon(c, (s) => (said.textContent = s)) },
+    icon('share'),
+    t('แชร์'),
+  );
   // Every coupon is paused: what has not ended yet says so.
   const paused = c.paused && (c.phase === 'open' || c.phase === 'upcoming');
 
@@ -1361,28 +1488,34 @@ async function campaignView() {
 
   render(
     topbar(campaignBack()),
-    framed(img, 'hero', { alt: c.title }),
+    h('div', { class: over ? 'over' : '' }, framed(img, 'hero', { alt: c.title })),
     h(
       'section',
       { class: 'card stack' },
       // What people look for, in order: seats left, what it is, the rest. The
       // picture has told most of the story; the text comes last.
       h('div', null, paused ? h('span', { class: 'pill warn' }, t('หยุดรับชั่วคราว')) : pills[c.phase]),
-      c.byBranch ? null : seats,
+      c.byBranch || c.phase === 'closed' ? null : seats,
       opening,
       h('h1', { style: 'margin:0' }, c.title),
+      c.phase === 'closed' ? h('p', { class: 'muted' }, t('คูปองใบนี้ปิดรับเมื่อ {date}', { date: fmtDate(c.closesAt) })) : null,
       paused ? h('p', { class: 'notice', role: 'status' }, t('หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ')) : null,
       note,
-      picker,
-      c.byBranch ? seats : null,
+      c.phase === 'closed' ? null : picker,
+      c.byBranch && c.phase !== 'closed' ? seats : null,
       c.byBranch ? null : usableIn(c.branches?.length ? c.branches.map((b) => t('สาขา{name}', { name: b.name })) : c.provinces),
-      h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
+      c.phase === 'closed' ? null : h('p', { class: 'muted small' }, `${t('เปิด {date}', { date: fmtDate(c.opensAt) })} · ${t('ปิด {date}', { date: fmtDate(c.closesAt) })}`),
       c.useMinutes ? h('p', { class: 'use-within' }, icon('alert'), t('กดรับแล้วต้องใช้ภายใน {time}', { time: fmtWithin(c.useMinutes) })) : null,
       c.timerMinutes ? h('p', { class: 'muted small' }, timerRule(c)) : null,
       textTabs(c.description, c.conditions, 'muted'),
     ),
-    h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
-    bottomNav(null, h('div', { class: 'claim-bar' }, err, btn)),
+    over ? null : h('p', { class: 'muted small', style: 'text-align:center' }, t('ระบบจัดลำดับตามเวลาที่กด 1 บัญชี LINE รับได้ 1 สิทธิ์')),
+    bottomNav(
+      null,
+      over
+        ? h('div', { class: 'claim-bar' }, h('button', { class: 'btn big', type: 'button', onclick: () => homeView() }, t('ดูคูปองที่ยังรับได้')))
+        : h('div', { class: 'claim-bar' }, err, said, h('div', { class: 'row' }, share, btn)),
+    ),
   );
   if (opening) {
     tick();
@@ -1429,6 +1562,17 @@ function resultView(c, st, fresh = false) {
     busy(wallet, true, t('กำลังโหลด…'));
     onDone = walletView;
   };
+  const said = h('p', { class: 'muted small said', role: 'status' });
+  const invite =
+    granted && c.phase === 'open'
+      ? h(
+          'section',
+          { class: 'card stack invite' },
+          h('div', null, h('h2', null, t('ชวนเพื่อนมารับด้วย')), h('p', { class: 'muted small' }, t('เพื่อนกดรับของตัวเองได้จากลิงก์นี้'))),
+          h('button', { class: 'btn secondary', type: 'button', onclick: () => shareCoupon(c, (s) => (said.textContent = s)) }, icon('share'), t('แชร์คูปองนี้')),
+          said,
+        )
+      : null;
   const until = fresh && c.useMinutes ? Math.min(Date.now() + (state.clockOffset || 0) + c.useMinutes * 60e3, Date.parse(c.closesAt)) : 0;
   const within = !c.useMinutes ? null : until ? t('ต้องใช้ก่อน {date}', { date: fmtDate(until) }) : t('ต้องใช้ภายใน {time} หลังกดรับ', { time: fmtWithin(c.useMinutes) });
   const where = branchName(c, st) ? t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }) : '';
@@ -1460,6 +1604,7 @@ function resultView(c, st, fresh = false) {
             h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ลองดูคูปองอื่นที่ยังรับได้')),
             h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองอื่น')),
           ),
+      invite,
     ),
   );
   if (!pending) return;

@@ -18,6 +18,8 @@ type campaignRow struct {
 	ByBranch                         bool
 	Branches                         []campaignBranch
 	I18n                             translations
+	ShopName                         string
+	ShopI18n                         translations
 	UseMinutes                       int
 	useTimer
 }

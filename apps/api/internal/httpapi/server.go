@@ -50,6 +50,7 @@ type Server struct {
 	campaigns rowCache
 	home      homeCache
 	site      siteHomeCache
+	cards     shareCards
 	texts     textsCache
 	search    searchCache
 	llmFlight flight // one language-model call per search text at a time
@@ -80,6 +81,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/me/picture", s.requireUser(s.act("customer.picture_remove", "", "", s.removePicture)))
 	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.act("customer.province_set", "", "", s.setProvince)))
 	mux.HandleFunc("GET /v1/seo/head", s.seoHeadHTML)
+	mux.HandleFunc("GET /v1/share/{id}", s.sharePicture)
 	mux.HandleFunc("GET /v1/provinces", s.listProvinces)
 	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
 	mux.HandleFunc("POST /v1/human", s.optionalUser(s.human))

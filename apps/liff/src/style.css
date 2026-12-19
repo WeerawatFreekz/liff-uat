@@ -62,7 +62,7 @@ p { margin: 0; }
 .muted { color: var(--muted); font-size: 0.92rem; }
 .small { font-size: 0.82rem; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
-.center { flex: 1; display: grid; place-items: center; text-align: center; }
+.center { flex: 1; display: grid; place-items: center; align-content: center; text-align: center; }
 
 /* form */
 label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.92rem; }
@@ -367,6 +367,15 @@ div.banner { cursor: default; }
 .dock .bottomnav { position: static; border-top: 0; }
 .claim-bar { max-width: 480px; margin: 0 auto; padding: 10px 16px 6px; }
 .claim-bar .btn { display: block; padding: 14px 18px; }
+.claim-bar .row { display: flex; align-items: stretch; gap: 10px; }
+.claim-bar .said { text-align: center; margin-bottom: 8px; }
+.said:empty { display: none; }
+.share-btn { width: 54px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--brand-deep); font: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.3; padding: 4px 0; cursor: pointer; }
+.share-btn svg { width: 24px; height: 24px; }
+.invite { width: 100%; max-width: 380px; margin: 16px auto 0; text-align: center; }
+.invite .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.invite .btn svg { width: 22px; height: 22px; }
+.over .frame { filter: grayscale(1); opacity: 0.55; }
 .claim-bar .err { min-height: 0; text-align: center; }
 .claim-bar .err:not(:empty) { margin-bottom: 8px; }
 .bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--nav-inset); }

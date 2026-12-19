@@ -1,6 +1,7 @@
 // The form at /apply: one short step at a time. Each step is a history entry,
 // so the phone's back button goes one step back instead of leaving the page.
 
+import { typeahead } from './typeahead';
 import { bindWhere, type Chosen, type Spot } from './where';
 
 type Options = { turnstileSiteKey: string; regions: { name: string; provinces: string[] }[]; places: Spot[]; areas: Spot[] };
@@ -192,6 +193,7 @@ export function bindApply(form: HTMLFormElement) {
       changed();
     },
   );
+  typeahead($('aProv') as HTMLSelectElement);
   el('province').addEventListener('change', () => {
     where.province(val('province'));
     clearErr($('where').closest('[data-f]'));

@@ -117,6 +117,7 @@
       {"th": "ยังเปลี่ยนรูปไม่ได้ในตอนนี้", "en": "You cannot change your picture right now.", "zh": "暂时无法更换头像。"},
       {"th": "เปลี่ยนรูปบ่อยเกินไป ลองใหม่พรุ่งนี้", "en": "You have changed your picture too often. Please try again tomorrow.", "zh": "更换头像过于频繁，请明天再试。"},
       {"th": "เลือกจังหวัด", "en": "Choose a province", "zh": "选择府"},
+      {"th": "ไม่พบ ลองพิมพ์คำอื่น", "en": "Nothing found. Try another word", "zh": "未找到，请换个词试试"},
       {"th": "จังหวัดที่อยู่ (ไม่บังคับ)", "en": "Province you live in (optional)", "zh": "居住的府（可选）"},
       {"th": "ใช้หาคูปองใกล้บ้านให้คุณ ไม่เก็บตำแหน่ง GPS", "en": "Used to find coupons near your home. We do not keep your GPS location.", "zh": "用于为您查找家附近的优惠券。我们不保存您的 GPS 位置。"},
       {"th": "ยินดีด้วย! ได้คูปองแล้ว", "en": "Congratulations! The coupon is yours", "zh": "恭喜！您已领到优惠券"},

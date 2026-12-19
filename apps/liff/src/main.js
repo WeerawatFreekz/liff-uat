@@ -15,6 +15,7 @@ import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import { openPicture } from './picture.js';
+import { typeahead } from './typeahead.js';
 import './style.css';
 import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
@@ -514,10 +515,13 @@ function provinceSelect(first, value = '') {
   return el;
 }
 
+// The same, to type in and search.
+const provinceBox = (select) => typeahead(select, { blank: true, none: t('ไม่พบ ลองพิมพ์คำอื่น') });
+
 // Which province the person lives in, and whether they want offers over LINE
 // for it and for the places they claim or use coupons at: two separate answers, both optional, both can be changed or taken back.
 function provinceSheet(done = () => {}) {
-  const select = provinceSelect('ไม่ระบุ', state.user.province);
+  const select = provinceSelect(t('ไม่ระบุ'), state.user.province);
   const offers = h('input', { type: 'checkbox' });
   offers.checked = !!state.user.offers;
   const err = h('p', { class: 'err' });
@@ -539,7 +543,7 @@ function provinceSheet(done = () => {}) {
     return [
       h('h2', null, t('จังหวัดของคุณ')),
       h('p', { class: 'muted small' }, t('เราใช้ดูว่าลูกค้าอยู่จังหวัดไหน เพื่อหาคูปองใกล้บ้านมาให้ ไม่เก็บตำแหน่ง GPS เปลี่ยนหรือลบได้ที่ปุ่มตั้งค่า')),
-      h('label', { class: 'field' }, t('จังหวัดที่อยู่'), select),
+      h('label', { class: 'field' }, t('จังหวัดที่อยู่'), provinceBox(select)),
       h('label', { class: 'check' }, offers, h('span', null, t('ยินยอมรับข่าวโปรโมชั่นทาง LINE โดยดูจากจังหวัดที่อยู่ และสาขาหรือสถานที่ที่รับหรือใช้คูปอง (ไม่บังคับ)'))),
       err,
       save,
@@ -1059,7 +1063,7 @@ async function profileView() {
         'label',
         { class: 'field' },
         t('จังหวัดที่อยู่ (ไม่บังคับ)'),
-        province,
+        provinceBox(province),
         h('span', { class: 'small muted hint' }, t('ใช้หาคูปองใกล้บ้านให้คุณ ไม่เก็บตำแหน่ง GPS')),
       ),
       err,

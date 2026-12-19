@@ -302,6 +302,16 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--c-pink);
 .err{font-size:14px;color:var(--bad);display:flex;gap:6px;align-items:flex-start}
 .err:empty{display:none}
 .field.bad input,.field.bad select,.field.bad textarea{border-color:var(--bad)}
+/* a long list to type in and search (typeahead.ts) */
+.ta{position:relative;scroll-margin-top:110px}
+.ta input{padding-right:38px;text-overflow:ellipsis;background:var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a8a3b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center}
+.ta ul{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 6px);max-height:264px;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:4px;list-style:none;background:var(--surface-2);border:1px solid var(--border-strong);border-radius:var(--r-ctl);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.ta li{display:flex;align-items:center;min-height:44px;margin:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+.ta li.on,.ta li[role=option]:hover{background:var(--muted-bg)}
+.ta li[aria-selected=true]{font-weight:600;color:var(--c-pink-text)}
+.ta li.ta-group{min-height:0;padding:10px 12px 2px;font-size:14px;font-weight:600;color:var(--text-3);cursor:default}
+.ta li.ta-none{color:var(--text-3);cursor:default}
+.ta [hidden]{display:none}
 .fg2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 @media (max-width:600px){.fg2{grid-template-columns:1fr}}
 .opts{display:grid;gap:10px}

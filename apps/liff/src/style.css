@@ -78,6 +78,18 @@ select {
 input:focus, select:focus { border-color: #c4cad3; box-shadow: none; outline: none; }
 input[aria-invalid], select[aria-invalid] { border-color: var(--danger); }
 
+/* a long list to type in and search (typeahead.js) */
+.ta { position: relative; scroll-margin-top: 44px; font-weight: 400; }
+.ta input[type='text'] { font-size: 1.05rem; font-weight: 400; letter-spacing: 0; min-height: 52px; padding: 13px 34px 13px 14px; text-overflow: ellipsis; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 13px center; }
+.ta input[type='text']:focus { border-color: var(--brand-deep); }
+.ta ul { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); max-height: 264px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); font-size: 1.02rem; }
+.ta li { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
+.ta li.on, .ta li[role='option']:hover { background: var(--brand-soft); }
+.ta li[aria-selected='true'] { font-weight: 700; color: var(--brand-deep); }
+.ta li.ta-group { min-height: 0; padding: 10px 12px 2px; font-size: 0.82rem; font-weight: 600; color: var(--muted); cursor: default; }
+.ta li.ta-none { color: var(--muted); cursor: default; }
+.ta [hidden] { display: none; }
+
 /* your details: picture */
 .avatar.big { width: 84px; height: 84px; box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line); }
 .pic-edit { display: flex; align-items: center; gap: 16px; }

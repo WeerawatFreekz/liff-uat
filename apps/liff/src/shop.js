@@ -9,6 +9,7 @@
 import './shop.css';
 import { cropSheet } from './crop.js';
 import { openPicture } from './picture.js';
+import { typeahead } from './typeahead.js';
 import { NEAR, about, metresBetween, whereLabel } from './where.js';
 
 const CATEGORIES = [
@@ -223,7 +224,7 @@ function formView(ctx, old) {
       sited(true, 'ในห้างหรือตลาด', 'เลือกชื่อจากรายการด้านล่าง'),
     ),
   );
-  const provinceField = field('จังหวัด', province);
+  const provinceField = field('จังหวัด', typeahead(province));
   const placeOtherField = field('ชื่อห้างหรือตลาด', placeOther);
   const inBox = h('div', { class: 'stack' }, field('ห้างหรือตลาด', place), placeOtherField);
   const floorField = field('ชั้นหรือล็อก (ไม่บังคับ)', floor);
@@ -248,8 +249,8 @@ function formView(ctx, old) {
   const spot = h('select');
   const spotOther = text({ value: v.areaOther || '', maxLength: 80, placeholder: 'เช่น ชื่อถนน หรือชื่อที่คนแถวนั้นเรียก' });
   const districtLabel = h('span', null, 'เขตหรืออำเภอ');
-  const districtField = h('label', { class: 'field' }, districtLabel, district);
-  const tambonField = field('ตำบล (ไม่บังคับ)', tambon);
+  const districtField = h('label', { class: 'field' }, districtLabel, typeahead(district));
+  const tambonField = field('ตำบล (ไม่บังคับ)', typeahead(tambon, { blank: true }));
   const spotField = field('จุดที่ลูกค้ารู้จัก (ไม่บังคับ)', spot);
   const spotOtherField = field('ชื่อจุดใกล้เคียง', spotOther);
   const stationList = h('div', { class: 'shop-stations' });

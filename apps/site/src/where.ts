@@ -2,6 +2,8 @@
 // railway, else the district; a shop near no station can add a mall or a road
 // people know. The label is made as the API makes it (httpapi/geo.go).
 
+import { typeahead } from './typeahead';
+
 type Line = { system: string; name: string; color: string };
 type Station = { id: string; name: string; title: string; district: string; lines: number[] };
 type Province = {
@@ -245,7 +247,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     box.append(q, list);
     if (metro)
       box.append(
-        button('linkish swap', () => choose({ ...NOTHING, byDistrict: true }, 'select'), 'ไม่มีสถานีใกล้เคียง'),
+        button('linkish swap', () => choose({ ...NOTHING, byDistrict: true }, '#aDistrictQ'), 'ไม่มีสถานีใกล้เคียง'),
         credit(),
       );
     fill();
@@ -265,12 +267,13 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     sel.id = 'aDistrict';
     sel.append(new Option(`เลือก${p!.unit}`, ''), ...p!.districts.map((d) => new Option(d.name, d.name)));
     sel.value = s.district;
-    sel.addEventListener('change', () => choose({ district: sel.value, spot: null, inside: null }, 'select'));
+    sel.addEventListener('change', () => choose({ district: sel.value, spot: null, inside: null }, '.swap'));
     box.append(
       labelled(`อยู่${p!.unit}ไหน`, 'aDistrict'),
       sel,
       button('linkish swap', () => choose({ ...NOTHING }, '#aWhere'), 'กลับไปเลือกสถานี'),
     );
+    typeahead(sel);
     if (!s.district) return;
     if (s.spot?.id) {
       box.append(

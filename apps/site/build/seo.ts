@@ -17,13 +17,13 @@ type Page = {
   noindex?: boolean; // drafts and errors
 };
 
-const BUSINESS = { image: '/og.png', alt: 'SLUXPOP แจกคูปองผ่าน LINE ให้ลูกค้ามาที่ร้าน' };
+const BUSINESS = { image: '/share/business.jpg', alt: 'SLUXPOP แจกคูปองผ่าน LINE ให้ลูกค้ามาที่ร้าน' };
 const DRAFT = { ...BUSINESS, noindex: true }; // until a lawyer has checked them
 
 export const PAGES: Record<string, Page> = {
   '/': {
     title: 'SLUXPOP คูปองร้านดัง กดรับฟรี ใช้ที่ร้านได้เลย',
-    description: 'รวมคูปองส่วนลด 1 แถม 1 และของฟรีจากร้านอาหาร คาเฟ่ ความงาม แฟชั่น และที่เที่ยว กดรับฟรีบนมือถือ แล้วโชว์ให้พนักงานที่ร้านได้เลย',
+    description: 'รวมคูปองส่วนลดและของแถมจากร้านอาหาร คาเฟ่ ความงาม แฟชั่น และที่เที่ยว กดรับฟรีบนมือถือ แล้วโชว์ให้พนักงานที่ร้านได้เลย',
     share: 'คูปองร้านดัง กดรับฟรี ใช้ที่ร้านได้เลย',
     image: '/share/home.jpg',
     alt: 'คูปองร้านดัง กดรับฟรี ใช้ที่ร้านได้เลย กับ SLUXPOP',

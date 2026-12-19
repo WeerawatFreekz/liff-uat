@@ -1,47 +1,79 @@
 <!DOCTYPE html>
-<!-- The pictures of shared links (public/share/*.jpg, 1200 x 630), one per page.
-     Not part of the website. To change one: edit CARDS, then `node share/make.mjs`.
-     No prices and no real shop names: a picture stays in chats for years. -->
+<!-- The pictures of shared links (public/share/*.jpg, 1200 x 630), one per page:
+     one giant coupon. Not part of the website. To change one: edit CARDS, then
+     `node share/make.mjs`.
+     No prices, offers, numbers or shop names, not even made-up ones: a picture
+     stays in chats for years and people take an offer on it as real. -->
 <html lang="th">
 <meta charset="UTF-8">
 <link rel="stylesheet" href="../node_modules/@fontsource-variable/anuphan/index.css">
-<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-thai/600.css">
 <link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-thai/700.css">
 <style>
   *{box-sizing:border-box;margin:0}
-  body{width:1200px;height:630px;overflow:hidden;position:relative;color:#f7f0fb;font-family:'Anuphan Variable',sans-serif;
-    background:radial-gradient(50% 90% at 88% 40%,rgba(255,46,138,.3),transparent 70%),radial-gradient(40% 60% at 0% 100%,rgba(240,83,47,.2),transparent 70%),#12091a}
-  .logo{position:absolute;left:72px;top:60px;width:176px}
-  h1{position:absolute;left:72px;top:190px;font:700 64px/1.3 'IBM Plex Sans Thai'}
-  h1 b{display:block;width:max-content;padding:.3em 0;margin:-.3em 0;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f);-webkit-background-clip:text;color:transparent}
-  p{position:absolute;left:72px;top:392px;width:590px;font-size:28px;line-height:1.5;white-space:pre-line;color:#d8cbe2}
-  .go{position:absolute;left:72px;bottom:54px;font:600 24px 'Anuphan Variable';color:#fff;padding:12px 24px;border-radius:99px;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f)}
-  .tk{position:absolute;width:330px;height:400px;left:780px;top:112px;border-radius:26px;background:#241431;border:1.5px solid #5a3b69;padding:34px 30px;box-shadow:0 30px 60px -10px #000a}
-  .tk small{font-size:21px;color:#a796b4}.tk strong{display:block;font:700 56px/1.25 'IBM Plex Sans Thai';margin:6px 0 4px}.tk span{font-size:22px;color:#d8cbe2}
-  .tk hr{position:absolute;left:22px;right:22px;top:236px;border:0;border-top:3px dashed #5a3b69}
-  .tk i{position:absolute;left:30px;right:30px;bottom:34px;height:64px;border-radius:14px;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f);display:grid;place-items:center;font:600 24px 'Anuphan Variable'}
-  .a{transform:translate(-92px,26px) rotate(-11deg);opacity:.75}.b{transform:translate(82px,22px) rotate(11deg);opacity:.75}.c{transform:rotate(-2deg)}
+  body{width:1200px;height:630px;overflow:hidden;position:relative;font-family:'Anuphan Variable',sans-serif;background:repeating-conic-gradient(from 4deg at 72% 50%,#ff2e8a 0 9deg,#ff4a72 9deg 18deg)}
+  body:before{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 40%,#ff7a2dcc)}
+  .ticket{position:absolute;left:54px;top:62px;width:1092px;height:506px;transform:rotate(-2deg);filter:drop-shadow(0 22px 0 #8f0f45)}
+  .paper{position:absolute;inset:0;background:#fff;border-radius:38px;-webkit-mask:radial-gradient(circle 34px at 770px 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 34px at 770px 100%,#0000 98%,#000) bottom/100% 51% no-repeat}
+  .text{position:absolute;left:56px;top:44px;bottom:44px;display:flex;flex-direction:column;color:#22102d;white-space:nowrap}
+  .brand{display:flex;align-items:center;gap:14px;font-weight:800;font-size:34px}
+  .brand img{width:60px;border-radius:15px}
+  h1{font:700 112px/1.28 'IBM Plex Sans Thai';width:max-content;margin:auto 0}
+  h1 b{display:block;color:#e6157a}
+  p{font-size:31px;font-weight:500;color:#5d4a69}
+  .perf{position:absolute;left:768px;top:52px;bottom:52px;border-left:5px dashed #e7cfdc}
+  .stub{position:absolute;right:0;top:0;bottom:0;width:322px;display:grid;place-content:center;justify-items:center;gap:26px}
+  .art{position:relative;width:250px;height:250px}
+  .art svg{position:absolute;overflow:visible;filter:drop-shadow(5px 0 0 #fff) drop-shadow(-5px 0 0 #fff) drop-shadow(0 5px 0 #fff) drop-shadow(0 -5px 0 #fff) drop-shadow(0 12px 14px #7a103844)}
+  .art svg:first-child{left:76px;top:0;width:170px;transform:rotate(8deg)}
+  .art svg:last-child{left:-6px;top:92px;width:156px;transform:rotate(-10deg)}
+  .go{background:#22102d;color:#fff;font-weight:700;font-size:31px;padding:15px 28px;border-radius:99px;white-space:nowrap}
 </style>
-<img class="logo" src="../public/logo.webp" alt="">
-<h1></h1><p></p><div class="go"></div>
+<div class="ticket">
+  <div class="paper"></div>
+  <div class="text">
+    <div class="brand"><img src="../public/icon.png" alt="">SLUXPOP</div>
+    <h1></h1>
+    <p></p>
+  </div>
+  <div class="perf"></div>
+  <div class="stub"><div class="art"></div><div class="go"></div></div>
+</div>
 <script>
-  // headline, gradient line, text, button, then the ticket in front (who, what, note) and its button
+  // headline, pink line, text, button, and two stickers (behind, in front)
   const CARDS = {
-    home: ['คูปองร้านดัง', 'กดรับฟรี ใช้ได้เลย', 'ส่วนลด 1 แถม 1 และของฟรี จากร้านที่คุณไปอยู่แล้ว', 'ดูคูปองทั้งหมด', ['คาเฟ่', '1 แถม 1', 'เครื่องดื่มทุกเมนู'], 'รับคูปองฟรี'],
-    solutions: ['คูปองแบบไหน', 'เหมาะกับธุรกิจคุณ', 'ตัวอย่างสำหรับร้านอาหาร คาเฟ่ ค้าปลีก\nความงาม โรงแรม แฟรนไชส์ และห้าง', 'ดูตัวอย่าง', ['ความงาม', 'ลด 20%', 'ทรีตเมนต์ครั้งแรก'], 'ใช้ที่ร้าน'],
-    pricing: ['แพ็กเกจและราคา', 'จ่ายตามสิทธิ์ที่กดรับ', 'เลือกแพ็กตามจำนวนสิทธิ์ที่ลูกค้ากดรับ\nสร้างคูปองได้ไม่จำกัด', 'ดูแพ็กเกจ', ['คูปอง', 'ไม่จำกัด', 'ทุกแพ็กเกจ'], 'ทดลองใช้ฟรี'],
-    enterprise: ['ระบบคูปองสำหรับ', 'ห้าง เชนร้าน องค์กร', 'คุยได้ทั้ง White Label และ SLA\nเชื่อม API กับ POS และ CRM', 'คุยกับทีมงาน', ['องค์กร', 'API', 'เชื่อมกับระบบเดิม'], 'ดูผลรวมที่เดียว'],
-    partners: ['ร่วมเป็นพาร์ตเนอร์', 'โตไปพร้อมร้านค้า', 'ช่วยร้านในพื้นที่เริ่มใช้คูปอง และดูแลให้ได้ผลต่อเนื่อง', 'สมัครพาร์ตเนอร์', ['พาร์ตเนอร์', 'ดูแลร้าน', 'ในพื้นที่ของคุณ'], 'ไม่มีค่าสมัคร'],
-    about: ['พาลูกค้ามาที่ร้าน', 'ด้วยสิทธิที่วัดผลได้', 'SLUXPOP ช่วยร้านที่มีหน้าร้านจริง\nแจกคูปองผ่าน LINE', 'รู้จัก SLUXPOP', ['ลูกค้า', 'มาที่ร้าน', 'สแกนใช้ที่หน้าร้าน'], 'ใช้สิทธิ์แล้ว'],
-    apply: ['สมัครกับ SLUXPOP', 'กรอกสั้นๆ 4 ขั้น', 'เปิดร้าน เป็นพาร์ตเนอร์ หรือคุยเรื่ององค์กร\nทีมงานตรวจแล้วติดต่อกลับ', 'เริ่มสมัคร', ['ร้านค้า', 'เปิดร้าน', 'กรอกบนมือถือได้'], 'ส่งใบสมัคร'],
+    home: ['คูปองร้านดัง', 'กดรับฟรี!', 'อาหาร คาเฟ่ ความงาม ที่เที่ยว', 'ดูคูปองเลย', 'bowl', 'cup'],
+    business: ['คูปองผ่าน LINE', 'ลูกค้ามาถึงร้าน', 'ตั้งจำนวนสิทธิ์ สแกนที่หน้าร้าน ดูผลได้ทันที', 'ทดลองใช้ฟรี', 'qr', 'shop'],
+    solutions: ['คูปองแบบไหน', 'ใช่สำหรับร้านคุณ', 'ร้านอาหาร ค้าปลีก ความงาม โรงแรม และอื่นๆ', 'ดูตัวอย่าง', 'bagg', 'lip'],
+    pricing: ['แพ็กเกจและราคา', 'เลือกตามขนาดร้าน', 'จ่ายรายเดือนตามสิทธิ์ที่ลูกค้ากดรับ', 'ดูแพ็กเกจ', 'chart', 'tag'],
+    enterprise: ['ระบบคูปอง', 'ห้าง เชน องค์กร', 'คุยได้ทั้ง White Label, API และ SLA', 'คุยกับทีมงาน', 'tower', 'qr'],
+    partners: ['มาเป็นพาร์ตเนอร์', 'พาร้านโตไปด้วยกัน', 'ดูแลร้านในพื้นที่ของคุณ ไม่มีค่าสมัคร', 'สมัครเลย', 'pin', 'shop'],
+    about: ['รู้จัก SLUXPOP', 'พาลูกค้ามาที่ร้าน', 'คูปองผ่าน LINE สำหรับร้านที่มีหน้าร้านจริง', 'อ่านต่อ', 'chat', 'shop'],
+    apply: ['เปิดร้านกับเรา', 'สมัครง่าย 4 ขั้น', 'ร้านค้า พาร์ตเนอร์ และองค์กร กรอกบนมือถือได้', 'เริ่มสมัคร', 'form', 'shop'],
   };
-  const [h, g, p, go, [who, what, note], button] = CARDS[location.hash.slice(1)];
-  const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-  document.querySelector('h1').append(h, el('b', g));
-  document.querySelector('p').textContent = p;
-  document.querySelector('.go').textContent = go;
-  const front = el('div', '', 'tk c');
-  front.append(el('small', who), el('strong', what), el('span', note), el('hr', ''), el('i', button));
-  document.body.append(el('div', '', 'tk a'), el('div', '', 'tk b'), front);
+  // drawn for these pictures, 120 x 120
+  const STICKERS = {
+    cup: '<path d="M66 4 60 30" stroke="#e6157a" stroke-width="8" stroke-linecap="round"/><path d="M26 34h68l-9 78a8 8 0 0 1-8 7H43a8 8 0 0 1-8-7z" fill="#c98a55"/><path d="M29 58h62l-4 34H33z" fill="#fff3e4"/><circle cx="60" cy="75" r="11" fill="#f0532f"/><rect x="18" y="24" width="84" height="15" rx="7" fill="#5b2f1c"/>',
+    bowl: '<path d="M88 2 58 58M102 8 66 60" stroke="#8a4b22" stroke-width="6" stroke-linecap="round"/><path d="M16 58c4-20 16-12 22-18s16-8 24 0 18-4 24 4 12 6 18 14z" fill="#ffd23f"/><circle cx="42" cy="50" r="11" fill="#fff"/><circle cx="42" cy="50" r="5" fill="#ff9d1c"/><path d="M66 56c0-12 18-12 18 0z" fill="#37b36b"/><path d="M6 58h108c0 30-18 48-36 52H42C24 106 6 88 6 58z" fill="#e8362f"/><path d="M10 72h100" stroke="#fff" stroke-width="6" stroke-dasharray="10 8"/>',
+    shop: '<rect x="16" y="50" width="88" height="66" rx="5" fill="#fff3e4"/><rect x="26" y="66" width="34" height="32" rx="4" fill="#8fd3ff"/><rect x="70" y="66" width="24" height="50" rx="3" fill="#8a4b22"/><path d="M14 14h92l10 34H4z" fill="#e6157a"/><path d="M32 14h18l-2 34H25zM69 14h18l8 34H72z" fill="#fff"/><path d="M4 47a13 13 0 0 0 23 4 13 13 0 0 0 22 0 13 13 0 0 0 22 0 13 13 0 0 0 22 0 13 13 0 0 0 23-4z" fill="#b30f5c"/>',
+    qr: '<rect x="4" y="4" width="112" height="112" rx="16" fill="#22102d"/><g fill="none" stroke="#fff" stroke-width="8"><rect x="22" y="22" width="28" height="28"/><rect x="70" y="22" width="28" height="28"/><rect x="22" y="70" width="28" height="28"/></g><path d="M68 68h12v12H68zM88 68h12v12H88zM78 80h12v12H78zM68 90h12v12H68zM90 90h12v12H90z" fill="#ffd23f"/>',
+    lip: '<path d="M44 50V22c0-8 22-20 32-18v46z" fill="#ff2e6e"/><rect x="38" y="46" width="44" height="22" fill="#ffd23f"/><rect x="30" y="64" width="60" height="54" rx="7" fill="#3b1a4c"/><rect x="40" y="72" width="8" height="38" rx="4" fill="#7b4a94"/>',
+    bagg: '<path d="M42 30V16a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v14" fill="none" stroke="#174a7c" stroke-width="8"/><rect x="12" y="28" width="96" height="82" rx="14" fill="#2b8fe0"/><path d="M34 28v82M86 28v82" stroke="#174a7c" stroke-width="8"/><circle cx="60" cy="68" r="15" fill="#ffd23f"/><circle cx="34" cy="114" r="6" fill="#22102d"/><circle cx="86" cy="114" r="6" fill="#22102d"/>',
+    tag: '<path d="M10 26h100a8 8 0 0 1 8 8v12a14 14 0 0 0 0 28v12a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V74a14 14 0 0 0 0-28V34a8 8 0 0 1 8-8z" fill="#ffd23f"/><path d="M42 32v56" stroke="#c98a1c" stroke-width="5" stroke-dasharray="8 7"/><path d="M80 40l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="#e6157a"/>',
+    chart: '<rect x="4" y="10" width="112" height="100" rx="16" fill="#37b36b"/><g fill="#fff"><rect x="22" y="70" width="16" height="26" rx="4"/><rect x="46" y="54" width="16" height="42" rx="4"/><rect x="70" y="38" width="16" height="58" rx="4"/></g><path d="M22 52 48 36l18 2 30-18" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
+    tower: '<rect x="10" y="44" width="42" height="72" rx="5" fill="#ffd23f"/><rect x="42" y="8" width="66" height="108" rx="7" fill="#2b8fe0"/><g fill="#fff"><path d="M54 22h14v14H54zM82 22h14v14H82zM54 46h14v14H54zM82 46h14v14H82zM54 70h14v14H54zM82 70h14v14H82z"/><path d="M20 56h12v12H20zM20 78h12v12H20z"/></g><rect x="66" y="94" width="18" height="22" rx="2" fill="#174a7c"/>',
+    pin: '<path d="M60 116C34 84 20 68 20 46a40 40 0 0 1 80 0c0 22-14 38-40 70z" fill="#e8362f"/><circle cx="60" cy="46" r="19" fill="#fff"/><path d="M60 58c-9-7-12-10-12-15 0-7 9-9 12-3 3-6 12-4 12 3 0 5-3 8-12 15z" fill="#e6157a"/>',
+    chat: '<path d="M22 10h76a18 18 0 0 1 18 18v40a18 18 0 0 1-18 18H58L34 108V86H22A18 18 0 0 1 4 68V28a18 18 0 0 1 18-18z" fill="#2b8fe0"/><g fill="#fff"><circle cx="36" cy="48" r="8"/><circle cx="60" cy="48" r="8"/><circle cx="84" cy="48" r="8"/></g>',
+    form: '<rect x="14" y="14" width="92" height="104" rx="12" fill="#2b8fe0"/><rect x="24" y="26" width="72" height="82" rx="6" fill="#fff"/><rect x="40" y="4" width="40" height="22" rx="8" fill="#22102d"/><path d="M34 48l6 6 10-11M34 72l6 6 10-11" fill="none" stroke="#37b36b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M60 49h26M60 73h26M36 94h50" stroke="#c9bccf" stroke-width="6" stroke-linecap="round"/>',
+  };
+  const [line, pink, text, button, ...art] = CARDS[location.hash.slice(1)];
+  const h1 = document.querySelector('h1');
+  h1.append(line, Object.assign(document.createElement('b'), { textContent: pink }));
+  document.querySelector('p').textContent = text;
+  document.querySelector('.go').textContent = button;
+  document.querySelector('.art').innerHTML = art.map((n) => `<svg viewBox="0 0 120 120">${STICKERS[n]}</svg>`).join('');
+  // As big as the ticket allows.
+  document.fonts.ready.then(() => {
+    for (let px = 112; h1.offsetWidth > 675; px--) h1.style.fontSize = `${px}px`;
+  });
 </script>
 </html>

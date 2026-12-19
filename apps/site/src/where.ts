@@ -86,7 +86,7 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     s = { ...s, ...v };
     typed = '';
     draw();
-    box.querySelector<HTMLElement>(focus)?.focus();
+    if (focus) box.querySelector<HTMLElement>(focus)?.focus();
     onChange();
   }
 
@@ -267,7 +267,9 @@ export function bindWhere(box: HTMLElement, spots: () => Spot[], onChange: () =>
     sel.id = 'aDistrict';
     sel.append(new Option(`เลือก${p!.unit}`, ''), ...p!.districts.map((d) => new Option(d.name, d.name)));
     sel.value = s.district;
-    sel.addEventListener('change', () => choose({ district: sel.value, spot: null, inside: null }, '.swap'));
+    // Back to the box just used; on a phone that would bring the keyboard up again.
+    const back = matchMedia('(pointer: coarse)').matches ? '' : '#aDistrictQ';
+    sel.addEventListener('change', () => choose({ district: sel.value, spot: null, inside: null }, back));
     box.append(
       labelled(`อยู่${p!.unit}ไหน`, 'aDistrict'),
       sel,

@@ -52,7 +52,6 @@ API_DOMAIN=loadtest-api.localhost
 ADMIN_DOMAIN=loadtest-admin.localhost
 LIFF_DOMAIN=loadtest-liff.localhost
 CADDY_HTTP_PORT=$PORT
-SESSION_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 DATA_KEY=$(openssl rand -base64 32 | tr -d '\n')
 ADMIN_TOKEN=$TOKEN
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
@@ -70,7 +69,7 @@ EOF
 echo "== starting the throwaway stack (first build takes a few minutes)"
 if ! "${DC[@]}" up -d --build --quiet-pull >"$STATS" 2>&1; then tail -30 "$STATS"; exit 1; fi
 for _ in $(seq 1 90); do
-  if curl -fs -H "Host: loadtest-api.localhost" "http://127.0.0.1:$PORT/readyz" | grep -q '"db":"ok"'; then break; fi
+  if "${DC[@]}" exec -T caddy wget -qO- http://api:8080/readyz 2>/dev/null | grep -q '"db":"ok"'; then break; fi
   sleep 2
 done
 curl -fs -H "Host: loadtest-api.localhost" "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "API did not come up"; "${DC[@]}" logs --tail 30 api; exit 1; }

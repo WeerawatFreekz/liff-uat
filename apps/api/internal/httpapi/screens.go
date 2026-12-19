@@ -73,6 +73,7 @@ func (s *Server) requireScreen(next http.HandlerFunc) http.HandlerFunc {
 // POST /v1/admin/dashboard/open {token} — the TV opened its link.
 func (s *Server) openScreen(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !sameOrigin(r) {
+		s.logForeignOrigin(r)
 		writeErr(w, http.StatusForbidden, "forbidden", "คำขอไม่ถูกต้อง")
 		return
 	}

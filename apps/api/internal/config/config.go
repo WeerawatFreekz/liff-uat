@@ -22,11 +22,10 @@ type Config struct {
 	// per stage: Developing, Review, Published). Comma separated.
 	LineChannelIDs []string
 
-	SessionSecret []byte // required at start; customer sessions are now kept in Redis
-	DataKey       []byte // 32 bytes: encrypts and hashes phone numbers
-	AdminToken    string // optional: bearer token for scripts calling /v1/admin/*
-	AdminURL      string // admin console address, used in setup links
-	AdminIssuer   string // name shown in authenticator apps
+	DataKey     []byte // 32 bytes: encrypts and hashes phone numbers
+	AdminToken  string // optional: bearer token for scripts calling /v1/admin/*
+	AdminURL    string // admin console address, used in setup links
+	AdminIssuer string // name shown in authenticator apps
 
 	// OTP delivery: console (logs the code, UAT only) |
 	// thaibulksms-otp (OTP Manager App Key/Secret) | thaibulksms-sms (SMS API key) |
@@ -127,10 +126,6 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("OTP_PER_HOUR must be a number, 0 = no limit")
 	}
 	c.OTPPerHour = perHour
-	c.SessionSecret = []byte(os.Getenv("SESSION_SECRET"))
-	if len(c.SessionSecret) < 32 {
-		return c, fmt.Errorf("SESSION_SECRET must be at least 32 characters")
-	}
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("DATA_KEY"))
 	if err != nil || len(key) != 32 {
 		return c, fmt.Errorf("DATA_KEY must be 32 random bytes, base64 encoded (openssl rand -base64 32)")
@@ -182,6 +177,20 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("LINE_CHANNEL_IDS is required (comma separated channel IDs)")
 	}
 	return c, nil
+}
+
+// ExamplePasswords names the settings that still hold a password from an old
+// .env.example, which is public. Names only, never the values.
+func (c Config) ExamplePasswords() []string {
+	var out []string
+	for _, v := range []struct{ name, value string }{
+		{"APP_DB_PASSWORD", c.DatabaseURL}, {"REDIS_PASSWORD", c.RedisPass}, {"ADMIN_TOKEN", c.AdminToken},
+	} {
+		if strings.Contains(v.value, "change-me") {
+			out = append(out, v.name)
+		}
+	}
+	return out
 }
 
 // R2Endpoint is the bucket's S3 API address. R2_ENDPOINT overrides it (tests).

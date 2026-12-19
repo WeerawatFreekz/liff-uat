@@ -77,7 +77,7 @@ example.com        → <VPS IP>   # เว็บไซต์หลัก (SITE_D
 git clone https://github.com/WeerawatFreekz/liff-uat.git platform
 cd platform
 cp .env.example .env
-nano .env          # ใส่โดเมนจริง, รหัสผ่าน (สุ่มใหม่ทุกตัว), VITE_LIFF_ID
+nano .env          # ใส่โดเมนจริง, รหัสผ่าน (สุ่มใหม่ทุกตัว), VITE_LIFF_ID, CADDY_BIND=0.0.0.0
 chmod 600 .env
 
 docker compose up -d --build
@@ -90,7 +90,7 @@ Caddy จะขอ certificate จาก Let's Encrypt ให้อัตโน�
 
 ```bash
 curl https://api.example.com/healthz     # {"status":"ok"}
-curl https://api.example.com/readyz      # {"db":"ok","redis":"ok"}
+docker compose exec caddy wget -qO- http://api:8080/readyz   # {"db":"ok","redis":"ok"} (เปิดจากข้างนอกไม่ได้)
 docker compose logs -f api
 ```
 
@@ -136,7 +136,7 @@ nano .env    # แก้ API_DOMAIN, ADMIN_DOMAIN, LIFF_DOMAIN, VITE_LIFF_ID
 
 # 2. รัน container (Caddy จะฟังแค่ 127.0.0.1:8081)
 docker compose up -d --build
-curl -s -H "Host: $(grep ^API_DOMAIN .env | cut -d= -f2)" http://127.0.0.1:8081/readyz
+curl -s -H "Host: $(grep ^API_DOMAIN .env | cut -d= -f2)" http://127.0.0.1:8081/healthz
 
 # 3. ตั้ง nginx: แก้ yourdomain.com เป็นโดเมนจริงก่อน
 cp infra/nginx-host/platform.conf /etc/nginx/sites-available/platform.conf
@@ -149,12 +149,12 @@ apt install -y certbot python3-certbot-nginx   # ถ้ายังไม่ม�
 certbot --nginx -d api.yourdomain.com -d admin.yourdomain.com -d liff.yourdomain.com
 
 # 5. เช็ก
-curl https://api.yourdomain.com/readyz
+curl https://api.yourdomain.com/healthz
 ```
 
 ถ้า `nginx -t` ไม่ผ่าน **อย่า reload** ให้ลบลิงก์ใน `sites-enabled` ก่อน เว็บเดิมจะไม่ได้รับผลกระทบ
 
-เมื่อย้ายไปเครื่องใหม่ที่ไม่มี nginx: ลบ 2 บรรทัด `COMPOSE_FILE` และ `CADDY_HTTP_PORT` ใน `.env` ก็กลับเป็นโหมด Direct
+เมื่อย้ายไปเครื่องใหม่ที่ไม่มี nginx: ลบ 2 บรรทัด `COMPOSE_FILE` และ `CADDY_HTTP_PORT` ใน `.env` แล้วใส่ `CADDY_BIND=0.0.0.0` ก็กลับเป็นโหมด Direct
 
 ## ปรับขนาด Redis
 
@@ -428,4 +428,4 @@ docker compose up -d --scale worker=3    # worker เพิ่มได้ทั
 - [ ] เปิด unattended-upgrades ให้ OS อัปเดต security patch เอง
 - [ ] ทดสอบ CSP ของ LIFF ในแอป LINE จริง (ดู `infra/caddy/Caddyfile`)
 - [ ] Backup อัตโนมัติ + ทดสอบ restore
-- [ ] Monitoring อย่างน้อย uptime check ที่ `/readyz`
+- [ ] Monitoring อย่างน้อย uptime check ที่ `/healthz` (API ยังทำงาน) และ `/v1/site/home` ของเว็บไซต์ (ฐานข้อมูลตอบ)

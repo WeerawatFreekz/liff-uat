@@ -182,7 +182,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.can(perm.CampaignsEdit, s.adminUpdateCampaign))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.can(perm.ClaimsView, s.adminClaims))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/codes", s.can(perm.ClaimsView, s.adminCampaignCodes))
-	mux.HandleFunc("POST /v1/admin/images", s.requireAdmin(s.upload(s.adminUploadImage)))
+	mux.HandleFunc("POST /v1/admin/images", s.canAny(pictureForms, s.upload(s.adminUploadImage)))
 	mux.HandleFunc("GET /v1/admin/home", s.can(perm.HomeEdit, s.adminHome))
 	mux.HandleFunc("POST /v1/admin/home/banners", s.can(perm.HomeEdit, s.adminSaveBanner))
 	mux.HandleFunc("PATCH /v1/admin/home/banners/{id}", s.can(perm.HomeEdit, s.adminSaveBanner))

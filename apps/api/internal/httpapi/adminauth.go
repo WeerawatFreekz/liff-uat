@@ -16,8 +16,10 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
@@ -138,15 +140,20 @@ func adminActivity(ctx context.Context, adminID, actor, action, target, ip strin
 // can lets a signed-in Admin (or the script token) through only with
 // permission p. A refusal is written to the Activity log.
 func (s *Server) can(p perm.Perm, next http.HandlerFunc) http.HandlerFunc {
+	return s.canAny([]perm.Perm{p}, next)
+}
+
+// canAny: one of these permissions is enough.
+func (s *Server) canAny(ps []perm.Perm, next http.HandlerFunc) http.HandlerFunc {
 	return s.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
 		a := adminFrom(r)
-		if !a.Perms.Has(p) {
+		if !slices.ContainsFunc(ps, a.Perms.Has) {
 			actor := a.Email
 			if a.ViaToken {
 				actor = "token"
 			}
 			e := adminActivity(r.Context(), a.ID, actor, "permission_denied", r.Pattern, clientIP(r), nil)
-			e.TargetType, e.Result, e.Reason, e.ActorRole = "route", activity.Denied, string(p), a.Role
+			e.TargetType, e.Result, e.Reason, e.ActorRole = "route", activity.Denied, permNames(ps), a.Role
 			if err := activity.Add(context.WithoutCancel(r.Context()), s.DB, e); err != nil {
 				s.Log.ErrorContext(r.Context(), "activity log", "err", err)
 			}
@@ -155,6 +162,14 @@ func (s *Server) can(p perm.Perm, next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	})
+}
+
+func permNames(ps []perm.Perm) string {
+	names := make([]string, len(ps))
+	for i, p := range ps {
+		names[i] = string(p)
+	}
+	return strings.Join(names, " | ")
 }
 
 // auditAs records an action by whoever is signed in.
@@ -176,6 +191,7 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 				next(w, r.WithContext(context.WithValue(r.Context(), adminKey, adminIdentity{Email: "token", ViaToken: true, Perms: perm.ForToken()})))
 				return
 			}
+			s.Log.WarnContext(r.Context(), "wrong admin token", "ip", clientIP(r), "path", r.URL.Path)
 			writeErr(w, http.StatusUnauthorized, "unauthorized", "กรุณาเข้าสู่ระบบ")
 			return
 		}
@@ -188,6 +204,7 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 		// changes must also come as JSON from our own origin.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !sameOrigin(r) {
+				s.logForeignOrigin(r)
 				writeErr(w, http.StatusForbidden, "forbidden", "คำขอไม่ถูกต้อง")
 				return
 			}
@@ -224,13 +241,31 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// sameOrigin: the change was asked for by a page of this same host. Browsers
+// say so in Origin; the few old ones that leave it out send Referer. A request
+// with neither did not come from our pages, so a cookie alone is not enough.
 func sameOrigin(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true // same-origin fetches from older browsers may omit it; SameSite still applies
+	from := r.Header.Get("Origin")
+	if from == "" {
+		from = r.Header.Get("Referer")
 	}
-	u, err := url.Parse(origin)
-	return err == nil && u.Host == r.Host
+	u, err := url.Parse(from)
+	return err == nil && u.Host != "" && u.Host == r.Host
+}
+
+// logForeignOrigin: a change turned away because no page of ours asked for it.
+func (s *Server) logForeignOrigin(r *http.Request) {
+	host := "none"
+	for _, h := range []string{"Origin", "Referer"} {
+		if v := r.Header.Get(h); v != "" {
+			host = "unreadable"
+			if u, err := url.Parse(v); err == nil && u.Host != "" {
+				host = u.Host // not the path: it may carry someone else's data
+			}
+			break
+		}
+	}
+	s.Log.WarnContext(r.Context(), "cookie write refused", "from", host, "host", r.Host, "ip", clientIP(r), "path", r.URL.Path)
 }
 
 func setAdminCookie(w http.ResponseWriter, value string) {
@@ -247,11 +282,28 @@ func clearAdminCookie(w http.ResponseWriter) {
 	})
 }
 
-const errBadLogin = "อีเมลหรือรหัสผ่านไม่ถูกต้อง"
+// errBadLogin is the one answer to every sign-in that fails, a locked account
+// too: anything else would tell a stranger which emails are Admins.
+const errBadLogin = "อีเมลหรือรหัสผ่านไม่ถูกต้อง หากกรอกผิดหลายครั้ง บัญชีจะถูกล็อก 15 นาที"
+
+// maskEmail keeps enough to spot a typing mistake: what was typed for an
+// account that does not exist may be a customer's address, or a password.
+func maskEmail(v string) string {
+	name, host, ok := strings.Cut(v, "@")
+	if !ok || name == "" || len(host) > 100 {
+		return "***"
+	}
+	first, _ := utf8.DecodeRuneInString(name)
+	return string(first) + "***@" + host
+}
 
 func (s *Server) tooManyFromIP(w http.ResponseWriter, r *http.Request) bool {
 	if s.allow(r.Context(), "adm:rl:"+clientIP(r), adminIPLimit, 15*time.Minute) {
 		return false
+	}
+	// Once per address and quarter of an hour: the log is not theirs to fill.
+	if s.allow(r.Context(), "adm:rl:said:"+clientIP(r), 1, 15*time.Minute) {
+		s.audit(r.Context(), r, "", "-", "login_failed", "-", map[string]any{"reason": "too_many_from_ip"})
 	}
 	writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองหลายครั้งเกินไป กรุณารอ 15 นาที")
 	return true
@@ -259,14 +311,20 @@ func (s *Server) tooManyFromIP(w http.ResponseWriter, r *http.Request) bool {
 
 // recordFailure counts a wrong password or code and locks the account after
 // adminMaxFailures in a row.
-func (s *Server) recordFailure(ctx context.Context, adminID string) {
-	_, err := s.DB.Exec(ctx, `
+func (s *Server) recordFailure(ctx context.Context, r *http.Request, adminID, email string) {
+	var locked bool
+	err := s.DB.QueryRow(ctx, `
 		UPDATE admin_users SET
 		  failed_count = CASE WHEN failed_count + 1 >= $2 THEN 0 ELSE failed_count + 1 END,
 		  locked_until = CASE WHEN failed_count + 1 >= $2 THEN now() + $3::interval ELSE locked_until END
-		WHERE id = $1`, adminID, adminMaxFailures, fmt.Sprintf("%d seconds", int(adminLockFor.Seconds())))
+		WHERE id = $1
+		RETURNING failed_count = 0`, adminID, adminMaxFailures, fmt.Sprintf("%d seconds", int(adminLockFor.Seconds()))).Scan(&locked)
 	if err != nil {
 		s.Log.Error("admin failure count", "err", err)
+		return
+	}
+	if locked {
+		s.audit(ctx, r, adminID, email, "account_locked", email, map[string]any{"minutes": int(adminLockFor.Minutes())})
 	}
 }
 
@@ -299,16 +357,22 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil || pwHash == nil || status != "active" {
 		adminauth.BurnTime(in.Password) // same cost as a real check: does not reveal which emails exist
-		s.audit(ctx, r, "", "-", "login_failed", email, map[string]any{"reason": "unknown_or_inactive"})
+		who := email
+		if err != nil { // no such account
+			who = maskEmail(email)
+		}
+		s.audit(ctx, r, "", "-", "login_failed", who, map[string]any{"reason": "unknown_or_inactive"})
 		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
 		return
 	}
 	if lockedUntil != nil && lockedUntil.After(time.Now()) {
-		writeErr(w, http.StatusTooManyRequests, "locked", lockedMessage(*lockedUntil))
+		adminauth.BurnTime(in.Password) // a right password is not told apart either
+		s.audit(ctx, r, id, email, "login_failed", email, map[string]any{"reason": "locked"})
+		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
 		return
 	}
 	if !adminauth.VerifyPassword(in.Password, *pwHash) {
-		s.recordFailure(ctx, id)
+		s.recordFailure(ctx, r, id, email)
 		s.audit(ctx, r, id, email, "login_failed", email, map[string]any{"reason": "password"})
 		writeErr(w, http.StatusUnauthorized, "bad_login", errBadLogin)
 		return
@@ -380,7 +444,7 @@ func (s *Server) adminMFA(w http.ResponseWriter, r *http.Request) {
 		ok = s.useTOTP(ctx, id, in.Code)
 	}
 	if !ok {
-		s.recordFailure(ctx, id)
+		s.recordFailure(ctx, r, id, email)
 		s.audit(ctx, r, id, email, "mfa_failed", email, map[string]any{"method": method})
 		writeErr(w, http.StatusUnauthorized, "bad_code", "รหัสไม่ถูกต้อง")
 		return
@@ -510,7 +574,7 @@ func (s *Server) adminSetupStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if a.pwHash == nil || !adminauth.VerifyPassword(in.Password, *a.pwHash) {
-			s.recordFailure(r.Context(), a.id)
+			s.recordFailure(r.Context(), r, a.id, a.email)
 			s.audit(r.Context(), r, a.id, a.email, "setup_failed", a.email, map[string]any{"reason": "password"})
 			writeErr(w, http.StatusBadRequest, "bad_password", "รหัสผ่านไม่ถูกต้อง ถ้าจำไม่ได้ ให้ผู้ดูแลระบบ Reset ทั้งรหัสผ่านและ MFA")
 			return

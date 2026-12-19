@@ -28,6 +28,7 @@ func (s *Server) userSession(w http.ResponseWriter, r *http.Request) (sess auth.
 		return sess, false, false
 	}
 	if cookie && r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		s.logForeignOrigin(r)
 		writeErr(w, http.StatusForbidden, "bad_origin", "ข้อมูลไม่ถูกต้อง")
 		return sess, false, true
 	}

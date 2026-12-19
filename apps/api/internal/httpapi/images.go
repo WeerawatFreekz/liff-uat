@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/perm"
 )
 
 // uploads: pictures being received at once. Each can hold 20 MB before it is
@@ -31,6 +32,10 @@ func (s *Server) upload(next http.HandlerFunc) http.HandlerFunc {
 		}
 	}
 }
+
+// pictureForms: who has a form with a picture in it (coupons, the first page,
+// the app's texts and SEO). Nobody else needs to fill the bucket.
+var pictureForms = []perm.Perm{perm.CampaignsEdit, perm.HomeEdit, perm.ContentEdit}
 
 // POST /v1/admin/images  {"data": "<base64 of the picture>"}
 //

@@ -25,7 +25,7 @@ docs/         คู่มือ deploy
 Copy-Item .env.example .env
 ```
 
-ใน `.env` ใส่ `SESSION_SECRET`, `DATA_KEY` (คำสั่งสร้างอยู่ใน `.env.example`) แล้วเพิ่มบัญชี Admin ด้วย `docker compose exec api /app/api -admin-invite you@example.com`
+ใน `.env` ใส่ `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `REDIS_PASSWORD`, `DATA_KEY` (คำสั่งสร้างอยู่ใน `.env.example`) แล้วเพิ่มบัญชี Admin ด้วย `docker compose exec api /app/api -admin-invite you@example.com`
 และสำหรับทดสอบบนเครื่อง: `APP_ENV=development`, `AUTH_DEV_BYPASS=true`, `OTP_FIXED_CODE=123456`
 
 ```powershell
@@ -33,7 +33,7 @@ docker compose up -d --build
 ```
 
 แล้วเปิด https://admin.localhost และ https://liff.localhost (Caddy ใช้ certificate ภายในเครื่อง
-browser จะเตือนครั้งแรก) API อยู่ที่ https://api.localhost/readyz
+browser จะเตือนครั้งแรก) API อยู่ที่ https://api.localhost/healthz
 
 ## รันแยกตอนพัฒนา (ไม่ใช้ Docker)
 

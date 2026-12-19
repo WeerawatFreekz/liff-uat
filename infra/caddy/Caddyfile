@@ -30,7 +30,14 @@
 {$SITE_SCHEME:}{$API_DOMAIN} {
 	import security_headers ()
 	header X-Frame-Options "DENY"
-	reverse_proxy api:8080
+	# /readyz names the parts behind the API: only for this machine, see
+	# docs/deploy-vps.md. /healthz stays open for an uptime check.
+	handle /readyz {
+		respond 404
+	}
+	handle {
+		reverse_proxy api:8080
+	}
 }
 
 {$SITE_SCHEME:}{$ADMIN_DOMAIN} {

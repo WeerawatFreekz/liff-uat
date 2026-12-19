@@ -176,6 +176,10 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	if names := cfg.ExamplePasswords(); len(names) > 0 && cfg.Env == "production" {
+		log.Error("settings still hold the example password, which is public: change them", "names", names)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

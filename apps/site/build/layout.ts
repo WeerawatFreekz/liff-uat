@@ -3,6 +3,7 @@
 // the full page without JavaScript. Used by the Vite plugin in vite.config.ts.
 import { RULE, fmt, baht, baht2, maxClaims, type Plan } from '../src/plans';
 import { ic, qrSvg } from '../src/icons';
+import { head } from './seo';
 
 // contactEmail / contactLine: how companies and partners reach the team; empty = not set yet.
 export type Links = { site: string; app: string; account: string; contactEmail: string; contactLine: string };
@@ -282,6 +283,7 @@ function calc() {
 export function layout(html: string, path: string, l: Links) {
   const page = path.replace(/index\.html$/, '');
   const blocks: Record<string, () => string> = {
+    head: () => head(page, l),
     header: () => header(page, l),
     footer: () => footer(page, l),
     hero: () => `${dashMock()}${phoneMock()}`,
@@ -312,6 +314,7 @@ export function layout(html: string, path: string, l: Links) {
         PRICE_LOCK: RULE.priceLockMonths,
         LIMIT_PCT: RULE.overLimitPct,
         LIMIT_ALERTS: RULE.limitAlerts.join('% และ ') + '%',
+        PRICE_FROM: fmt(Math.min(...RULE.plans.map((p) => p.price))),
         ENT_FROM: fmt(RULE.enterpriseFrom),
       };
       return k in v ? String(v[k]) : m;

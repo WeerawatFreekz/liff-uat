@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!-- The pictures of shared links (public/share/*.jpg, 1200 x 630), one per page.
+     Not part of the website. To change one: edit CARDS, then `node share/make.mjs`.
+     No prices and no real shop names: a picture stays in chats for years. -->
+<html lang="th">
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/anuphan/index.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-thai/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-thai/700.css">
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{width:1200px;height:630px;overflow:hidden;position:relative;color:#f7f0fb;font-family:'Anuphan Variable',sans-serif;
+    background:radial-gradient(50% 90% at 88% 40%,rgba(255,46,138,.3),transparent 70%),radial-gradient(40% 60% at 0% 100%,rgba(240,83,47,.2),transparent 70%),#12091a}
+  .logo{position:absolute;left:72px;top:60px;width:176px}
+  h1{position:absolute;left:72px;top:190px;font:700 64px/1.3 'IBM Plex Sans Thai'}
+  h1 b{display:block;width:max-content;padding:.3em 0;margin:-.3em 0;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f);-webkit-background-clip:text;color:transparent}
+  p{position:absolute;left:72px;top:392px;width:590px;font-size:28px;line-height:1.5;white-space:pre-line;color:#d8cbe2}
+  .go{position:absolute;left:72px;bottom:54px;font:600 24px 'Anuphan Variable';color:#fff;padding:12px 24px;border-radius:99px;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f)}
+  .tk{position:absolute;width:330px;height:400px;left:780px;top:112px;border-radius:26px;background:#241431;border:1.5px solid #5a3b69;padding:34px 30px;box-shadow:0 30px 60px -10px #000a}
+  .tk small{font-size:21px;color:#a796b4}.tk strong{display:block;font:700 56px/1.25 'IBM Plex Sans Thai';margin:6px 0 4px}.tk span{font-size:22px;color:#d8cbe2}
+  .tk hr{position:absolute;left:22px;right:22px;top:236px;border:0;border-top:3px dashed #5a3b69}
+  .tk i{position:absolute;left:30px;right:30px;bottom:34px;height:64px;border-radius:14px;background:linear-gradient(100deg,#e6157a,#ff2e8a 45%,#f0532f);display:grid;place-items:center;font:600 24px 'Anuphan Variable'}
+  .a{transform:translate(-92px,26px) rotate(-11deg);opacity:.75}.b{transform:translate(82px,22px) rotate(11deg);opacity:.75}.c{transform:rotate(-2deg)}
+</style>
+<img class="logo" src="../public/logo.webp" alt="">
+<h1></h1><p></p><div class="go"></div>
+<script>
+  // headline, gradient line, text, button, then the ticket in front (who, what, note) and its button
+  const CARDS = {
+    home: ['คูปองร้านดัง', 'กดรับฟรี ใช้ได้เลย', 'ส่วนลด 1 แถม 1 และของฟรี จากร้านที่คุณไปอยู่แล้ว', 'ดูคูปองทั้งหมด', ['คาเฟ่', '1 แถม 1', 'เครื่องดื่มทุกเมนู'], 'รับคูปองฟรี'],
+    solutions: ['คูปองแบบไหน', 'เหมาะกับธุรกิจคุณ', 'ตัวอย่างสำหรับร้านอาหาร คาเฟ่ ค้าปลีก\nความงาม โรงแรม แฟรนไชส์ และห้าง', 'ดูตัวอย่าง', ['ความงาม', 'ลด 20%', 'ทรีตเมนต์ครั้งแรก'], 'ใช้ที่ร้าน'],
+    pricing: ['แพ็กเกจและราคา', 'จ่ายตามสิทธิ์ที่กดรับ', 'เลือกแพ็กตามจำนวนสิทธิ์ที่ลูกค้ากดรับ\nสร้างคูปองได้ไม่จำกัด', 'ดูแพ็กเกจ', ['คูปอง', 'ไม่จำกัด', 'ทุกแพ็กเกจ'], 'ทดลองใช้ฟรี'],
+    enterprise: ['ระบบคูปองสำหรับ', 'ห้าง เชนร้าน องค์กร', 'คุยได้ทั้ง White Label และ SLA\nเชื่อม API กับ POS และ CRM', 'คุยกับทีมงาน', ['องค์กร', 'API', 'เชื่อมกับระบบเดิม'], 'ดูผลรวมที่เดียว'],
+    partners: ['ร่วมเป็นพาร์ตเนอร์', 'โตไปพร้อมร้านค้า', 'ช่วยร้านในพื้นที่เริ่มใช้คูปอง และดูแลให้ได้ผลต่อเนื่อง', 'สมัครพาร์ตเนอร์', ['พาร์ตเนอร์', 'ดูแลร้าน', 'ในพื้นที่ของคุณ'], 'ไม่มีค่าสมัคร'],
+    about: ['พาลูกค้ามาที่ร้าน', 'ด้วยสิทธิที่วัดผลได้', 'SLUXPOP ช่วยร้านที่มีหน้าร้านจริง\nแจกคูปองผ่าน LINE', 'รู้จัก SLUXPOP', ['ลูกค้า', 'มาที่ร้าน', 'สแกนใช้ที่หน้าร้าน'], 'ใช้สิทธิ์แล้ว'],
+    apply: ['สมัครกับ SLUXPOP', 'กรอกสั้นๆ 4 ขั้น', 'เปิดร้าน เป็นพาร์ตเนอร์ หรือคุยเรื่ององค์กร\nทีมงานตรวจแล้วติดต่อกลับ', 'เริ่มสมัคร', ['ร้านค้า', 'เปิดร้าน', 'กรอกบนมือถือได้'], 'ส่งใบสมัคร'],
+  };
+  const [h, g, p, go, [who, what, note], button] = CARDS[location.hash.slice(1)];
+  const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+  document.querySelector('h1').append(h, el('b', g));
+  document.querySelector('p').textContent = p;
+  document.querySelector('.go').textContent = go;
+  const front = el('div', '', 'tk c');
+  front.append(el('small', who), el('strong', what), el('span', note), el('hr', ''), el('i', button));
+  document.body.append(el('div', '', 'tk a'), el('div', '', 'tk b'), front);
+</script>
+</html>

@@ -7,6 +7,8 @@
 // The owner signs in as a customer does; that phone number is the shop's.
 // Rules: docs/shop-links-rules.md.
 import './shop.css';
+import { cropSheet } from './crop.js';
+import { openPicture } from './picture.js';
 import { NEAR, about, metresBetween, whereLabel } from './where.js';
 
 const CATEGORIES = [
@@ -26,10 +28,9 @@ const TERMS = [
   'ชื่อลิงก์เป็นของ SLUXPOP ใช้ได้ระหว่างที่ร่วมกับเรา',
 ];
 const OTHER = '-'; // not in the list
-const PHOTO_SIDE = 1600;
 const APPLY_URL = `${import.meta.env?.VITE_SITE_URL || 'https://sluxpop.com'}/apply/`;
 
-// What is typed so far, until sent: opening Google Maps may close this page.
+// What is typed so far, until sent: looking something up may close this page.
 export const DRAFT = 'shopDraft';
 const readDraft = () => {
   try {
@@ -46,22 +47,6 @@ const keepDraft = (d) => {
   }
 };
 
-// A Google Maps link, or the two numbers it copies.
-export function parsePosition(text) {
-  const n = '(-?\\d{1,3}(?:\\.\\d+)?)';
-  for (const re of [
-    new RegExp(`^\\s*\\(?\\s*${n}\\s*,\\s*${n}\\s*\\)?\\s*$`),
-    new RegExp(`!3d${n}!4d${n}`),
-    new RegExp(`[?&](?:q|query|ll|destination|center)=${n}(?:,|%2C)\\s*${n}`, 'i'),
-    new RegExp(`@${n},${n}`),
-  ]) {
-    const m = text.match(re);
-    if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: +m[1], lng: +m[2] };
-  }
-  return null;
-}
-
-// kit: the helpers of main.js (it loads this file, so this one cannot import it).
 export async function shopView(kit) {
   const { h, render, spinner, api, errorView, state } = kit;
   const shown = render(spinner());
@@ -148,7 +133,7 @@ function summary({ h, framed }, a) {
   return h(
     'section',
     { class: 'card stack' },
-    a.photoUrl ? framed(a.photoUrl, 'wide shop-photo') : null,
+    a.photoUrl ? framed(a.photoUrl, 'square shop-photo') : null,
     h('h2', null, a.shopName),
     h(
       'dl',
@@ -244,15 +229,13 @@ function formView(ctx, old) {
   const floorField = field('ชั้นหรือล็อก (ไม่บังคับ)', floor);
   const pin = v.lat != null ? { lat: v.lat, lng: v.lng } : {};
   const pinText = h('p', { class: 'hint', role: 'status' });
-  const pinPaste = text({ placeholder: 'วางลิงก์ Google Maps', inputmode: 'url', 'aria-label': 'วางลิงก์ Google Maps ของสถานที่' });
-  const pinBtn = h('button', { class: 'btn secondary', type: 'button', onclick: hereNow }, 'ใช้ตำแหน่งที่ฉันอยู่ตอนนี้');
+  const pinBtn = h('button', { class: 'btn secondary', type: 'button', onclick: hereNow });
   const pinGroup = h(
     'fieldset',
     { class: 'field' },
-    h('legend', null, 'ตำแหน่งบนแผนที่'),
-    h('p', { class: 'hint' }, 'ถ้าอยู่ที่นั่นตอนนี้ให้กดปุ่ม หรือวางลิงก์จาก Google Maps'),
+    h('legend', null, 'ตำแหน่งบนแผนที่ (ไม่บังคับ)'),
+    h('p', { class: 'hint' }, 'อยู่ที่ร้านตอนนี้ กดปุ่มเดียวจบ ถ้าไม่ได้อยู่ที่ร้าน ข้ามไปได้เลย ทีมงานจะปักหมุดให้'),
     pinBtn,
-    pinPaste,
     pinText,
   );
 
@@ -260,7 +243,7 @@ function formView(ctx, old) {
   let local = null; // the province's districts; null = not loaded
   let stations = v.stations ?? []; // ids of those ticked
   let picked = stations.length > 0 || !!v.district; // the shop has said where it is: the pin no longer does it for them
-  const district = h('select', { onchange: () => (tambon.replaceChildren(), fillLocal()) });
+  const district = h('select', { onchange: () => (tambon.replaceChildren(), moved(), fillLocal()) });
   const tambon = h('select');
   const spot = h('select');
   const spotOther = text({ value: v.areaOther || '', maxLength: 80, placeholder: 'เช่น ชื่อถนน หรือชื่อที่คนแถวนั้นเรียก' });
@@ -332,9 +315,15 @@ function formView(ctx, old) {
           .filter((x) => x.metres <= NEAR)
           .sort((a, b) => a.metres - b.metres)
           .slice(0, 5);
-  // The pin moved: offer the stations by it.
+  // Another district, and no pin: the stations named were of the old one.
+  function moved() {
+    if (pin.lat != null) return;
+    stations = [];
+    showStations();
+  }
+  // The pin moved: offer the stations by it. No pin: those they named before.
   function showStations() {
-    const list = nearPin();
+    const list = pin.lat == null ? options.stations.filter((x) => stations.includes(x.id)) : nearPin();
     if (pin.lat != null) {
       const before = stations.length;
       stations = stations.filter((id) => list.some((x) => x.id === id));
@@ -361,11 +350,12 @@ function formView(ctx, old) {
           box,
           h('span', { class: 'shop-dots', 'aria-hidden': 'true' }, ...x.lines.map((i) => h('i', { style: `background:${options.lines[i].color}` }))),
           h('span', null, x.title),
-          h('small', null, `ประมาณ ${about(x.metres)}`),
+          x.metres == null ? null : h('small', null, `ประมาณ ${about(x.metres)}`),
         );
       }),
     );
     // Nothing said yet about where: the closest station knows.
+    if (pin.lat == null) return where();
     if (list.length && !province.value) {
       province.value = list[0].province;
       loadLocal({ district: list[0].district });
@@ -466,63 +456,71 @@ function formView(ctx, old) {
     where();
     keep();
   }
-  function showPin(say = '', bad = false) {
-    pinText.classList.toggle('bad', bad);
+  function showPin(say = '') {
+    pinBtn.textContent = pin.lat == null ? 'ฉันอยู่ที่ร้านตอนนี้' : 'หาตำแหน่งใหม่';
     if (say || pin.lat == null) return pinText.replaceChildren(say);
     pinText.replaceChildren(
       'ได้ตำแหน่งแล้ว ',
-      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`, target: '_blank', rel: 'noopener' }, 'ตรวจว่าหมุดตรงจุด'),
+      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`, target: '_blank', rel: 'noopener' }, 'ดูหมุด'),
+      ' หรือ ',
+      h('button', { class: 'linkish', type: 'button', onclick: dropPin }, 'ไม่ใช่ที่ร้าน ให้ทีมงานปักให้'),
       pin.accuracy > 100 ? ` (อาจคลาดเคลื่อนราว ${Math.round(pin.accuracy)} เมตร)` : '',
     );
   }
+  function dropPin() {
+    delete pin.lat;
+    delete pin.lng;
+    moved();
+    showPin('ทีมงานจะปักหมุดให้');
+    pinBtn.focus();
+    keep();
+  }
   function hereNow() {
-    if (!navigator.geolocation) return showPin('เครื่องนี้บอกตำแหน่งไม่ได้ วางลิงก์จาก Google Maps แทน', true);
+    if (!navigator.geolocation) return showPin('เครื่องนี้บอกตำแหน่งไม่ได้ ข้ามไปได้เลย ทีมงานจะปักหมุดให้');
     busy(pinBtn, true, 'กำลังหาตำแหน่ง…');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         busy(pinBtn, false);
         Object.assign(pin, { lat: +coords.latitude.toFixed(6), lng: +coords.longitude.toFixed(6), accuracy: coords.accuracy });
-        pinPaste.value = '';
         showPin();
         showStations();
         keep();
       },
       () => {
         busy(pinBtn, false);
-        showPin('หาตำแหน่งไม่ได้ อนุญาตให้ใช้ตำแหน่ง หรือวางลิงก์จาก Google Maps แทน', true);
+        showPin(pin.lat == null ? 'หาตำแหน่งไม่ได้ ข้ามไปได้เลย ทีมงานจะปักหมุดให้' : 'หาตำแหน่งใหม่ไม่ได้ ยังใช้ตำแหน่งเดิม');
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
   }
-  pinPaste.addEventListener('input', () => {
-    if (!pinPaste.value.trim()) return showPin();
-    const at = parsePosition(pinPaste.value);
-    if (at) {
-      Object.assign(pin, at, { accuracy: 0 });
-      showPin();
-      showStations();
-    } else if (/goo\.gl\/|g\.co\//i.test(pinPaste.value)) showPin('ลิงก์แบบย่อไม่มีตำแหน่งในลิงก์ เปิดลิงก์ในเบราว์เซอร์ก่อน แล้วคัดลอกลิงก์ยาวมาวาง', true);
-    else showPin('อ่านตำแหน่งไม่ได้ ใช้ลิงก์ของสถานที่จาก Google Maps', true);
-  });
 
   // ---- the shopfront's picture
   let photoUrl = v.photoUrl || '';
   const photoBox = h('div');
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: upload });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: pick });
   const photoBtn = h('button', { class: 'btn secondary', type: 'button', onclick: () => file.click() });
   const photoErr = h('p', { class: 'err', role: 'alert' });
   function showPhoto() {
-    photoBox.replaceChildren(...(photoUrl ? [framed(photoUrl, 'wide shop-photo', { alt: 'รูปหน้าร้านหรืออาคาร' })] : []));
-    photoBtn.textContent = photoUrl ? 'เปลี่ยนรูป' : 'ถ่ายหรือเลือกรูป';
+    photoBox.replaceChildren(...(photoUrl ? [framed(photoUrl, 'square shop-photo', { alt: 'รูปหน้าร้านหรืออาคาร' })] : []));
+    photoBtn.textContent = photoUrl ? 'เปลี่ยนรูป' : 'เลือกรูปจากมือถือ';
   }
-  async function upload() {
+  async function pick() {
     const f = file.files[0];
     file.value = '';
     if (!f) return;
     photoErr.textContent = '';
+    busy(photoBtn, true, 'กำลังเปิดรูป…');
+    try {
+      cropSheet(ctx, await openPicture(f), upload);
+    } catch {
+      photoErr.textContent = 'เปิดรูปนี้ไม่ได้ ใช้ไฟล์ JPG หรือ PNG หรือถ่ายรูปใหม่';
+    }
+    busy(photoBtn, false);
+  }
+  async function upload(data) {
     busy(photoBtn, true, 'กำลังอัปโหลด…');
     try {
-      photoUrl = (await api('/shop/photo', { method: 'POST', body: { data: await smallJPEG(f, PHOTO_SIDE) } })).url;
+      photoUrl = (await api('/shop/photo', { method: 'POST', body: { data } })).url;
       keep();
     } catch (e) {
       photoErr.textContent = e.thai || e.message;
@@ -563,7 +561,6 @@ function formView(ctx, old) {
       [!spotOtherField.hidden && !inPlace && empty(spotOther), spotOther, 'กรุณาใส่ชื่อจุดใกล้เคียง'],
       [empty(contact), contact, 'กรุณาใส่ชื่อผู้ดูแล'],
       [options.photo && !photoUrl, photoBtn, 'กรุณาใส่รูปหน้าร้านหรืออาคาร'],
-      [!inPlace && pin.lat == null, pinBtn, 'กรุณาใส่ตำแหน่งบนแผนที่'],
       [empty(hours), hours, 'กรุณาใส่เวลาเปิดปิด'],
       [!terms.checked, terms, 'กรุณายอมรับข้อตกลงร้านค้า'],
     ].find(([is]) => is);
@@ -598,7 +595,7 @@ function formView(ctx, old) {
       old?.note ? h('p', { class: 'shop-note' }, `SLUXPOP ขอให้แก้: ${old.note}`) : null,
       h('section', { class: 'shop-review' }, h('div', { class: 'row' }, h('h2', null, old ? 'ข้อมูลธุรกิจ' : 'ข้อมูลจากใบสมัคร'), editBtn), facts, editBox),
       h('h2', null, old ? 'ข้อมูลเพิ่มเติม' : 'ข้อมูลที่ขอเพิ่ม'),
-      options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้านหรืออาคาร'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อ'), photoBox, photoBtn, file, photoErr) : null,
+      options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้านหรืออาคาร'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อ เลือกแล้วจัดเป็นรูปจัตุรัสได้เลย'), photoBox, photoBtn, file, photoErr) : null,
       pinGroup,
       floorField,
       field('เวลาเปิดปิด', hours),
@@ -610,7 +607,7 @@ function formView(ctx, old) {
     ),
   );
   setEditing(editing);
-  province.addEventListener('change', () => loadLocal());
+  province.addEventListener('change', () => (moved(), loadLocal()));
   loadLocal({
     district: v.district ?? '',
     tambon: v.tambon ?? '',
@@ -619,27 +616,4 @@ function formView(ctx, old) {
   showPin();
   showStations();
   showPhoto();
-}
-
-// smallJPEG: a photo from a phone is far larger than needed.
-async function smallJPEG(file, side) {
-  const url = URL.createObjectURL(file);
-  try {
-    const im = new Image();
-    im.src = url;
-    await im.decode();
-    const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(im.naturalWidth * k));
-    c.height = Math.max(1, Math.round(im.naturalHeight * k));
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(im, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.88).split(',')[1];
-  } catch {
-    throw new Error('รองรับเฉพาะไฟล์รูปภาพ');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }

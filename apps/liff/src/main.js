@@ -14,6 +14,7 @@
 import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
+import { openPicture } from './picture.js';
 import './style.css';
 import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
@@ -380,6 +381,8 @@ function signIn() {
 
 // Signed in: count the visit and show the page.
 function started() {
+  state.guest = false;
+  state.checkHuman();
   newLoginId(); // the next sign-in gets its own
   api('/app/open', { method: 'POST' })
     .then((r) => setNear(r.near))
@@ -787,6 +790,7 @@ const safeLink = (url) => {
 
 // Sign in: the number, the consent boxes and (on the web) "remember this device".
 function phoneView(prefill = '', said = {}) {
+  state.checkHuman();
   state.again = () => phoneView(input.value, { error: err.textContent });
   const input = h('input', {
     type: 'tel',
@@ -1127,13 +1131,9 @@ function pictureEditor(me) {
 // A picture from the phone, cut to the middle square and made small before
 // it is sent (the server decodes and re-encodes it again). Base64 JPEG.
 async function squareJPEG(file, side) {
-  const url = URL.createObjectURL(file);
   try {
-    const im = new Image();
-    im.src = url;
-    await im.decode();
+    const im = await openPicture(file);
     const s = Math.min(im.naturalWidth, im.naturalHeight);
-    if (!s) throw new Error();
     const out = Math.min(side, s);
     const c = document.createElement('canvas');
     c.width = c.height = out;
@@ -1144,8 +1144,6 @@ async function squareJPEG(file, side) {
     return c.toDataURL('image/jpeg', 0.9).split(',')[1];
   } catch {
     throw Object.assign(new Error(t('รองรับเฉพาะไฟล์รูปภาพ')), { code: 'not_image' });
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
@@ -3428,7 +3426,7 @@ function searchView() {
 function openShop() {
   state.again = openShop;
   const switchPhone = () => ((state.start = { shop: true }), logout()); // back here once signed in
-  const kit = { h, render, spinner, api, errorView, topbar, icon, busy, framed, state, homeView, switchPhone };
+  const kit = { h, render, sheet, spinner, api, errorView, topbar, icon, busy, framed, state, homeView, switchPhone };
   return import('./shop.js').then((m) => m.shopView(kit)).catch(errorView);
 }
 
@@ -3471,8 +3469,11 @@ async function boot() {
     if (!state.loginId) newLoginId();
     state.config = await api('/auth/config', { retry: false }).catch(() => ({}));
     await texts;
-    // Bot check: solved in the background while the person reads the page.
-    startHuman(state.config.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
+    // Bot check: solved in the background while the person reads the page. It
+    // may cover the screen, so not over a coupon someone is only looking at:
+    // for them it starts with the sign-in (phoneView).
+    state.checkHuman = () => startHuman(state.config.turnstileSiteKey ?? '', (token) => api('/human', { method: 'POST', body: { token } }));
+    if (!state.guest) state.checkHuman();
     if (await login()) started();
   } catch (e) {
     errorView(e);

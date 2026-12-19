@@ -888,12 +888,24 @@ export const api = {
   inviteSiteApplication: (id: string) => call<{ token: string; invite: SiteInvite }>('POST', `/site-applications/${id}/invite`),
   saveSiteApplication: (id: string, body: { rev: number; status: SiteApplication['status']; note: string }) =>
     call<{ ok: boolean }>('POST', `/site-applications/${id}`, body),
-  applicationChecks: (id: string) => call<ApplicationChecks>('GET', `/shops/applications/${id}/checks`),
+  applicationChecks: (id: string, at?: { lat: number; lng: number } | null) =>
+    call<ApplicationChecks>('GET', `/shops/applications/${id}/checks${at ? `?lat=${at.lat}&lng=${at.lng}` : ''}`),
   replyApplication: (id: string, body: { rev: number; status: 'changes' | 'rejected'; note: string }) =>
     call<{ ok: boolean }>('POST', `/shops/applications/${id}/reply`, body),
   approveApplication: (
     id: string,
-    body: { rev: number; placeId: string; province: string; district: string; areaId: string; branchName: string; linkName: string; brandProven: boolean },
+    body: {
+      rev: number;
+      placeId: string;
+      province: string;
+      district: string;
+      areaId: string;
+      lat: number | null; // the pin; null = the shop's own
+      lng: number | null;
+      branchName: string;
+      linkName: string;
+      brandProven: boolean;
+    },
   ) => call<{ shopId: string }>('POST', `/shops/applications/${id}/approve`, body),
   areas: () => call<Area[]>('GET', '/areas'),
   saveArea: (id: string | null, body: Pick<Area, 'name' | 'province' | 'district' | 'linkName'>) =>

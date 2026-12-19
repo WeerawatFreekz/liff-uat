@@ -17,6 +17,7 @@ import {
   type Place,
   type SpecialKind,
 } from './api';
+import { parsePosition } from './Branches';
 import { copyLink } from './CouponGroups';
 import { DistrictField, ProvinceOptions, useProvince, useRegions } from './Places';
 import { SiteApplications } from './SiteApplications';
@@ -159,6 +160,9 @@ function Applications({ reviewed, notify, onAuthError }: { reviewed: () => void 
 }
 
 const STREET = '-';
+const FAR = 1200; // metres: a station further from the pin is dropped (farthestStation in the API)
+const pinUnread = 'อ่านตำแหน่งไม่ได้ ใช้ตัวเลขสองตัว เช่น 13.766, 100.642 หรือลิงก์ยาวจาก Google Maps';
+const mapsFind = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
 function Desk({
   a,
@@ -182,6 +186,11 @@ function Desk({
   const [district, setDistrict] = useState(a.district);
   const regions = useRegions();
   const detail = useProvince(province);
+  const [pinText, setPinText] = useState(''); // SLUXPOP's own pin: typed or pasted
+  const typedPin = parsePosition(pinText); // undefined = cannot be read
+  const own = typedPin?.lat != null && typedPin.lng != null ? { lat: typedPin.lat, lng: typedPin.lng } : null;
+  const pin = own ?? (a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null);
+  const ownKey = own ? `${own.lat},${own.lng}` : '';
   const [branch, setBranch] = useState('');
   const [link, setLink] = useState(a.linkName);
   const linkTyped = useRef(false);
@@ -192,10 +201,12 @@ function Desk({
   const [err, setErr] = useState('');
   const name = useLinkCheck(link, a.shopId);
   const street = placeId === STREET;
+  const pinId = useId();
 
   useEffect(() => {
     let on = true;
-    api.applicationChecks(a.id).then(
+    const [lat, lng] = ownKey.split(',').map(Number);
+    api.applicationChecks(a.id, ownKey ? { lat, lng } : null).then(
       (c) => {
         if (!on) return;
         setChecks(c);
@@ -206,7 +217,7 @@ function Desk({
     return () => {
       on = false;
     };
-  }, [a.id, onAuthError]);
+  }, [a.id, ownKey, onAuthError]);
 
   async function run(change: () => Promise<unknown>, msg: string) {
     setErr('');
@@ -223,12 +234,16 @@ function Desk({
   function approve() {
     if (!placeId) return setErr('กรุณาเลือกห้างหรือตลาด ถ้ายังไม่มีในรายการ ให้เพิ่มที่เมนู "ร้านค้า / สาขา" ก่อน');
     if (street && !district) return setErr('กรุณาเลือกจังหวัด และเขตหรืออำเภอ');
+    if (street && !typedPin) return setErr(pinUnread);
+    if (street && !pin) return setErr('กรุณาปักหมุดร้านก่อน ค้นหาร้านใน Google Maps แล้ววางตำแหน่งในช่อง "ตำแหน่งร้าน"');
     const body = {
       rev: a.rev,
       placeId: street ? '' : placeId,
       province,
       district,
       areaId: street ? areaId : '',
+      lat: street && own ? own.lat : null,
+      lng: street && own ? own.lng : null,
       branchName: branch,
       linkName: link,
       brandProven: brand && name?.state === 'brand',
@@ -271,7 +286,7 @@ function Desk({
     ? whereLabel(detail, {
         district,
         tambon: same ? a.tambon : '',
-        stations: same && checks ? a.stations.flatMap((id) => checks.stations.find((s) => s.id === id)?.title ?? []) : [],
+        stations: same && checks ? a.stations.flatMap((id) => checks.stations.find((s) => s.id === id && s.metres <= FAR)?.title ?? []) : [],
         spot: areas.find((x) => x.id === areaId)?.name,
         near: a.nearPlace && !areaId ? a.placeName : '',
       })
@@ -300,9 +315,9 @@ function Desk({
           ))}
         </dl>
       </div>
-      {a.lat != null && a.lng != null && (
+      {pin && (!open || street) && (
         <p>
-          <a href={mapsAt(a.lat, a.lng)} target="_blank" rel="noreferrer">
+          <a href={mapsAt(pin.lat, pin.lng)} target="_blank" rel="noreferrer">
             เปิดตำแหน่งร้านบน Google Maps
           </a>{' '}
           <span className="muted small">ตรวจว่าหมุดตรงกับร้านจริง</span>
@@ -331,7 +346,8 @@ function Desk({
               {x.metres != null && ` ห่าง ${x.metres < 1000 ? `${num(x.metres)} เมตร` : `${num(Math.round(x.metres / 1000))} กม.`}`}
             </Check>
           ))}
-          {!checks.similar.length && <Check ok>ไม่พบร้านชื่อคล้ายกัน หรือร้านอื่นในระยะ 100 เมตร</Check>}
+          {!checks.similar.length && <Check ok>{pin ? 'ไม่พบร้านชื่อคล้ายกัน หรือร้านอื่นในระยะ 100 เมตร' : 'ไม่พบร้านชื่อคล้ายกัน'}</Check>}
+          {street && !pin && <Check>ร้านยังไม่มีหมุด ปักให้ที่ช่อง "ตำแหน่งร้าน" ก่อนอนุมัติ</Check>}
         </ul>
       )}
 
@@ -342,9 +358,7 @@ function Desk({
               ห้างหรือตลาด
               <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
                 <option value="">เลือกห้างหรือตลาด</option>
-                <option value={STREET} disabled={a.lat == null}>
-                  นอกห้าง{a.lat == null ? ' (ยังไม่มีตำแหน่งบนแผนที่)' : ''}
-                </option>
+                <option value={STREET}>นอกห้าง</option>
                 {places.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -354,6 +368,25 @@ function Desk({
             </label>
             {street && (
               <>
+                <div className="field">
+                  <label htmlFor={pinId}>
+                    ตำแหน่งร้าน <span className="hint">{a.lat != null ? 'ร้านให้มาแล้ว ใส่เฉพาะเมื่อหมุดผิด' : 'ร้านขอให้ทีมงานปักให้'}</span>
+                  </label>
+                  <input
+                    id={pinId}
+                    value={pinText}
+                    onChange={(e) => (setPinText(e.target.value), setErr(''))}
+                    placeholder="13.766, 100.642"
+                    aria-describedby={`${pinId}-how`}
+                    aria-invalid={!typedPin}
+                  />
+                  <span id={`${pinId}-how`} className="hint">
+                    {typedPin ? 'คลิกขวาที่ร้านบนแผนที่ คลิกตัวเลขบรรทัดแรกเพื่อคัดลอก แล้ววางที่นี่' : pinUnread}
+                  </span>
+                  <a href={mapsFind([a.shopName, a.tambon, district, province].filter(Boolean).join(' '))} target="_blank" rel="noreferrer">
+                    ค้นหาร้านใน Google Maps
+                  </a>
+                </div>
                 <label className="field">
                   จังหวัด
                   <select

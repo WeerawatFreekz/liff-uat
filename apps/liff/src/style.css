@@ -411,7 +411,7 @@ div.banner { cursor: default; }
 .top-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .gear { background: none; border: 0; font-size: 1.25rem; line-height: 1; padding: 6px; color: var(--muted); cursor: pointer; }
 .sheet-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgb(0 0 0 / 0.4); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--surface); width: 100%; max-width: 520px; border-radius: var(--radius) var(--radius) 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.sheet { background: var(--surface); width: 100%; max-width: 520px; max-height: 100dvh; overflow-y: auto; border-radius: var(--radius) var(--radius) 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .sheet h2 { margin: 0 0 4px; }
 .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; }
 button.menu-row { cursor: pointer; }

@@ -514,7 +514,7 @@ p.ok { color: var(--ok); }
 .desk-one { gap: 18px; scroll-margin-top: 72px; }
 .desk-one h2 { font-size: 1.3rem; }
 .desk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
-.desk-photo { display: block; width: 100%; max-height: 280px; object-fit: cover; border-radius: 10px; background: var(--bg); }
+.desk-photo { display: block; width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; background: var(--bg); }
 .desk-photo.none { display: grid; place-items: center; min-height: 140px; }
 .desk-facts { margin: 0; display: grid; gap: 8px; align-content: start; }
 .desk-facts div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }

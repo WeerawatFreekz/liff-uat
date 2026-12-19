@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -131,7 +132,8 @@ const similarSQL = `
 		WHERE w.id::text <> $4) x
 	WHERE alike OR (kind = 'store' AND metres <= 100) ORDER BY metres NULLS LAST, name LIMIT 5`
 
-// GET /v1/admin/shops/applications/{id}/checks — what to look at before approving.
+// GET /v1/admin/shops/applications/{id}/checks?lat=&lng= — what to look at
+// before approving. With a position: as if the shop were there.
 func (s *Server) adminApplicationChecks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	list, err := s.loadApplications(ctx, s.DB, `WHERE a.id = $1`, r.PathValue("id"))
@@ -140,6 +142,15 @@ func (s *Server) adminApplicationChecks(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var out applicationChecks
+	if q := r.URL.Query(); err == nil && q.Has("lat") {
+		lat, e1 := strconv.ParseFloat(q.Get("lat"), 64)
+		lng, e2 := strconv.ParseFloat(q.Get("lng"), 64)
+		if e1 != nil || e2 != nil || !inThailand(lat, lng) {
+			writeErr(w, http.StatusBadRequest, "bad_request", pinAbroad)
+			return
+		}
+		list[0].pinAt(lat, lng)
+	}
 	if err == nil {
 		err = s.checkApplication(ctx, list[0], &out)
 	}
@@ -224,12 +235,15 @@ type approval struct {
 	PlaceID string `json:"placeId"` // the mall or market it is in; "" = on the street
 	// Where a shop on the street is. Its sub-district and stations are kept
 	// as the shop gave them while the district is the same.
-	Province    string `json:"province"`
-	District    string `json:"district"`
-	AreaID      string `json:"areaId"`     // a road or a spot people know; "" = none
-	BranchName  string `json:"branchName"` // customers read "สาขา" before it; "" = the place's, or where it is
-	LinkName    string `json:"linkName"`   // "" = none yet
-	BrandProven bool   `json:"brandProven"`
+	Province string `json:"province"`
+	District string `json:"district"`
+	AreaID   string `json:"areaId"` // a road or a spot people know; "" = none
+	// The pin, when the shop gave none or a wrong one; null = the shop's.
+	Lat         *float64 `json:"lat"`
+	Lng         *float64 `json:"lng"`
+	BranchName  string   `json:"branchName"` // customers read "สาขา" before it; "" = the place's, or where it is
+	LinkName    string   `json:"linkName"`   // "" = none yet
+	BrandProven bool     `json:"brandProven"`
 }
 
 // POST /v1/admin/shops/applications/{id}/approve — open the shop.
@@ -245,6 +259,10 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 	}
 	if in.AreaID != "" && !uuidRe.MatchString(in.AreaID) || in.PlaceID != "" && !uuidRe.MatchString(in.PlaceID) || utf8.RuneCountInString(in.BranchName) > maxPlaceName {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ข้อมูลไม่ถูกต้อง")
+		return
+	}
+	if (in.Lat == nil) != (in.Lng == nil) || in.Lat != nil && !inThailand(*in.Lat, *in.Lng) {
+		writeErr(w, http.StatusBadRequest, "bad_request", pinAbroad)
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("id")
@@ -264,7 +282,7 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 	case err != nil:
 		s.internal(w, "approve application", err)
 	default:
-		s.auditAs(r, "shop_application_approved", id, map[string]any{"shop": shop, "linkName": in.LinkName, "brandProven": in.BrandProven})
+		s.auditAs(r, "shop_application_approved", id, map[string]any{"shop": shop, "linkName": in.LinkName, "brandProven": in.BrandProven, "pinned": in.PlaceID == "" && in.Lat != nil})
 		writeJSON(w, http.StatusOK, map[string]string{"shopId": shop})
 	}
 }
@@ -296,8 +314,14 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 		}
 		branch = or(branch, name)
 	} else {
+		if in.Lat != nil {
+			a.pinAt(*in.Lat, *in.Lng)
+			if _, err = tx.Exec(ctx, `UPDATE shop_applications SET lat = $2, lng = $3, stations = $4 WHERE id = $1`, id, a.Lat, a.Lng, a.Stations); err != nil {
+				return "", err
+			}
+		}
 		if a.Lat == nil {
-			return "", badInput{"ร้านนี้ไม่ได้ให้ตำแหน่งไว้ เลือกห้างหรือตลาด หรือขอให้ร้านแก้ไข"}
+			return "", badInput{"กรุณาปักหมุดร้าน หรือเลือกห้างหรือตลาด"}
 		}
 		var at whereabouts
 		if at, err = approvedWhere(ctx, tx, &a, in); err != nil {
@@ -343,6 +367,20 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 	_, err = tx.Exec(ctx, `UPDATE shop_applications SET status = 'approved', note = '', workspace_id = $2, link_name = $3, reviewed_by = $4, reviewed_at = now()
 		WHERE id = $1`, id, shop, in.LinkName, by)
 	return shop, err
+}
+
+const pinAbroad = "ตำแหน่งต้องอยู่ในประเทศไทย"
+
+// pinAt puts the shop there; the stations it named that are too far from it go.
+func (a *shopApplication) pinAt(lat, lng float64) {
+	a.Lat, a.Lng = &lat, &lng
+	near := []string{}
+	for _, id := range a.Stations {
+		if st := stationByID(id); st != nil && metresBetween(lat, lng, st.Lat, st.Lng) <= farthestStation {
+			near = append(near, id)
+		}
+	}
+	a.Stations = near
 }
 
 // approvedWhere: what the shop said, with what the approver changed.

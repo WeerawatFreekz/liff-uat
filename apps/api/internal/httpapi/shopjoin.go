@@ -107,7 +107,7 @@ func (d *shopDetails) clean(photos bool) string {
 	case badDistrict(d.Province, d.District, d.Tambon) != "":
 		return badDistrict(d.Province, d.District, d.Tambon)
 	case (d.Lat == nil) != (d.Lng == nil) || d.Lat != nil && !inThailand(*d.Lat, *d.Lng):
-		return "ตำแหน่งต้องอยู่ในประเทศไทย"
+		return pinAbroad
 	}
 	if _, ok := cleanName(d.ContactName, 60, true); !ok {
 		return "กรุณาใส่ชื่อผู้ดูแล"
@@ -126,8 +126,6 @@ func (d *shopDetails) clean(photos bool) string {
 	}
 	d.PlaceOther, d.Floor = "", ""
 	switch {
-	case d.Lat == nil:
-		return "กรุณาใส่ตำแหน่งบนแผนที่"
 	case d.Province == "":
 		return "กรุณาเลือกจังหวัด"
 	case d.District == "":
@@ -150,6 +148,7 @@ func (d *shopDetails) clean(photos bool) string {
 	return ""
 }
 
+// cleanStations: by the pin. Without one (SLUXPOP puts it in when approving), in the same province.
 func (d *shopDetails) cleanStations() string {
 	out := []string{}
 	for _, id := range d.Stations {
@@ -157,7 +156,9 @@ func (d *shopDetails) cleanStations() string {
 		switch {
 		case st == nil:
 			return "ไม่พบสถานีนี้ กรุณาเลือกใหม่"
-		case metresBetween(*d.Lat, *d.Lng, st.Lat, st.Lng) > farthestStation:
+		case d.Lat == nil && st.Province != d.Province:
+			return st.Title + " ไม่ได้อยู่ในจังหวัดนี้ กรุณาเลือกใหม่"
+		case d.Lat != nil && metresBetween(*d.Lat, *d.Lng, st.Lat, st.Lng) > farthestStation:
 			return st.Title + " อยู่ไกลจากตำแหน่งบนแผนที่เกินไป กรุณาเลือกใหม่"
 		case !slices.Contains(out, id):
 			out = append(out, id)

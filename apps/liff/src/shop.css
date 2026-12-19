@@ -30,6 +30,13 @@
 .shop-seen { font-size: 0.95rem; }
 .shop-form .linkish { font: inherit; padding: 0; border: 0; background: none; color: var(--brand-deep); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .shop-photo { border-radius: var(--radius-sm); }
+/* cutting it to a square (crop.js) */
+.crop-stage { position: relative; flex: none; align-self: center; width: min(100%, 52vh); aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-sm); background: var(--line); touch-action: none; cursor: grab; }
+.crop-stage:active { cursor: grabbing; }
+.crop-stage:focus-visible { outline: 3px solid var(--brand-deep); outline-offset: 2px; }
+.crop-photo { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; font-size: 0.92rem; font-weight: 600; }
+.crop-zoom input { flex: 1; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--brand); }
 .shop-terms { font-size: 0.92rem; }
 .shop-terms summary { cursor: pointer; color: var(--brand-deep); font-weight: 600; padding: 4px 0; }
 .shop-terms ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }

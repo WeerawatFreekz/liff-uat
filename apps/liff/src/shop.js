@@ -125,6 +125,9 @@ function wrongPhoneView(ctx, why) {
   title.focus({ preventScroll: true });
 }
 
+const mapOf = (p) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+const SHARP = 800; // pixels: the side of a picture that still looks sharp
+const PHOTO_TIPS = ['ถ่ายตอนกลางวัน หรือเปิดไฟให้สว่าง', 'ยืนให้เห็นป้ายชื่อเต็ม ไม่มีรถหรือคนบัง', 'ไม่มีข้อความโฆษณาหรือลายน้ำทับรูป'];
 const header = ({ h, topbar, homeView }) => topbar({ label: '‹ หน้าแรก', fn: homeView });
 const categoryName = (id) => CATEGORIES.find(([c]) => c === id)?.[1] ?? '';
 const whereText = (a) => [a.where, a.inPlace && a.floor, a.where?.endsWith(a.province) ? '' : a.province].filter(Boolean).join(' · ');
@@ -203,12 +206,9 @@ function formView(ctx, old) {
   const hours = text({ value: v.hours || '', maxLength: 100, placeholder: 'เช่น ทุกวัน 08:00–20:00 หรือ 24 ชั่วโมง' });
   const contact = text({ value: v.contactName || '', maxLength: 60, autocomplete: 'name' });
   const lineOa = text({ value: v.lineOa || '', maxLength: 31, placeholder: '@padaeng', autocapitalize: 'none', spellcheck: false });
-  const terms = h('input', { type: 'checkbox' });
-  const err = h('p', { class: 'err', role: 'alert' });
-  const btn = h('button', { class: 'btn', type: 'submit' }, old ? 'ส่งให้ตรวจอีกครั้ง' : 'ส่งให้ตรวจ');
-
   // ---- where the shop is
   let inPlace = !!v.inPlace;
+  let whereTo = ''; // in words, with the province
   const sited = (on, title, note) => {
     const pick = h('input', { type: 'radio', name: 'sited', checked: inPlace === on, onchange: () => setWhere(on) });
     return h('label', null, pick, h('span', null, title, h('small', null, note)));
@@ -235,7 +235,7 @@ function formView(ctx, old) {
     'fieldset',
     { class: 'field' },
     h('legend', null, 'ตำแหน่งบนแผนที่ (ไม่บังคับ)'),
-    h('p', { class: 'hint' }, 'อยู่ที่ร้านตอนนี้ กดปุ่มเดียวจบ ถ้าไม่ได้อยู่ที่ร้าน ข้ามไปได้เลย ทีมงานจะปักหมุดให้'),
+    h('p', { class: 'hint' }, 'อยู่ที่ร้านตอนนี้ กดปุ่มเดียวจบ ไม่ใส่ก็ส่งได้ แต่ร้านจะไม่ขึ้นตอนลูกค้าหาคูปองใกล้ตัว'),
     pinBtn,
     pinText,
   );
@@ -408,13 +408,15 @@ function formView(ctx, old) {
     const at = inPlace ? mall : label;
     const inProvince = inPlace ? options.places.find((x) => x.id === place.value)?.province || province.value : s.province;
     const row = (k, text) => (text ? [h('dt', null, k), h('dd', null, text)] : []);
+    whereTo = [at, at?.endsWith(inProvince) ? '' : inProvince].filter(Boolean).join(' · ');
     facts.replaceChildren(
       ...row('ชื่อ', name.value.trim()),
       ...row('ประเภท', categoryName(category.value)),
-      ...row('ที่ตั้ง', [at, at?.endsWith(inProvince) ? '' : inProvince].filter(Boolean).join(' · ')),
+      ...row('ที่ตั้ง', whereTo),
       ...row('ผู้ดูแล', contact.value.trim()),
       ...row('เบอร์', state.user?.phone),
     );
+    recheck();
   }
 
   // ---- what they said before, to look over; open to change it
@@ -424,7 +426,7 @@ function formView(ctx, old) {
   const editBox = h(
     'div',
     { class: 'stack shop-edit' },
-    field('ชื่อร้านหรือธุรกิจ', name),
+    field('ชื่อร้านหรือธุรกิจ', name, 'ลูกค้าเห็นชื่อนี้ สะกดให้ตรงกับป้ายหน้าร้าน'),
     field('ประเภทธุรกิจ', category),
     siteGroup,
     inBox,
@@ -441,16 +443,37 @@ function formView(ctx, old) {
     editBtn.setAttribute('aria-expanded', String(on));
   }
   function finishEditing() {
-    const bad = editing && missing();
-    if (bad && editBox.contains(bad[1])) return complain(bad);
-    err.textContent = '';
+    const bad = editing ? missing().filter(([, el]) => editBox.contains(el)) : [];
+    if (bad.length) return complain(bad);
     where();
     setEditing(!editing);
   }
-  function complain([, el, message]) {
-    err.textContent = message;
-    if (editBox.contains(el)) setEditing(true);
-    el.focus();
+  // What is wrong, under each field, until it is put right.
+  const faults = new Map(); // field -> its message
+  let faultNo = 0;
+  const inputOf = (el) => (el.hidden ? el.closest('.ta').querySelector('input') : el); // of one to type in and search
+  function complain(bad) {
+    recheck([]);
+    for (const [, el, message] of bad) {
+      const text = h('span', { class: 'err', id: `fault${++faultNo}` }, message);
+      faults.set(el, text);
+      el.closest('.field').append(text);
+      inputOf(el).setAttribute('aria-invalid', 'true');
+      inputOf(el).setAttribute('aria-describedby', text.id);
+    }
+    const [, first] = bad[0];
+    if (editBox.contains(first)) setEditing(true);
+    first.focus();
+    first.closest('.field').scrollIntoView({ block: 'center' });
+  }
+  function recheck(bad = missing()) {
+    for (const [el, text] of faults) {
+      if (bad.some(([, x]) => x === el)) continue;
+      text.remove();
+      faults.delete(el);
+      inputOf(el).removeAttribute('aria-invalid');
+      inputOf(el).removeAttribute('aria-describedby');
+    }
   }
   function setWhere(on) {
     inPlace = on;
@@ -462,9 +485,9 @@ function formView(ctx, old) {
     if (say || pin.lat == null) return pinText.replaceChildren(say);
     pinText.replaceChildren(
       'ได้ตำแหน่งแล้ว ',
-      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`, target: '_blank', rel: 'noopener' }, 'ดูหมุด'),
+      h('a', { href: mapOf(pin), target: '_blank', rel: 'noopener' }, 'ดูหมุด'),
       ' หรือ ',
-      h('button', { class: 'linkish', type: 'button', onclick: dropPin }, 'ไม่ใช่ที่ร้าน ให้ทีมงานปักให้'),
+      h('button', { class: 'linkish', type: 'button', onclick: dropPin }, 'ไม่ใช่ที่ร้าน เอาออก'),
       pin.accuracy > 100 ? ` (อาจคลาดเคลื่อนราว ${Math.round(pin.accuracy)} เมตร)` : '',
     );
   }
@@ -472,12 +495,12 @@ function formView(ctx, old) {
     delete pin.lat;
     delete pin.lng;
     moved();
-    showPin('ทีมงานจะปักหมุดให้');
+    showPin('เอาตำแหน่งออกแล้ว');
     pinBtn.focus();
     keep();
   }
   function hereNow() {
-    if (!navigator.geolocation) return showPin('เครื่องนี้บอกตำแหน่งไม่ได้ ข้ามไปได้เลย ทีมงานจะปักหมุดให้');
+    if (!navigator.geolocation) return showPin('เครื่องนี้บอกตำแหน่งไม่ได้ ข้ามไปได้เลย');
     busy(pinBtn, true, 'กำลังหาตำแหน่ง…');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -489,7 +512,7 @@ function formView(ctx, old) {
       },
       () => {
         busy(pinBtn, false);
-        showPin(pin.lat == null ? 'หาตำแหน่งไม่ได้ ข้ามไปได้เลย ทีมงานจะปักหมุดให้' : 'หาตำแหน่งใหม่ไม่ได้ ยังใช้ตำแหน่งเดิม');
+        showPin(pin.lat == null ? 'หาตำแหน่งไม่ได้ ข้ามไปได้เลย' : 'หาตำแหน่งใหม่ไม่ได้ ยังใช้ตำแหน่งเดิม');
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
@@ -501,6 +524,7 @@ function formView(ctx, old) {
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: pick });
   const photoBtn = h('button', { class: 'btn secondary', type: 'button', onclick: () => file.click() });
   const photoErr = h('p', { class: 'err', role: 'alert' });
+  const photoNote = h('p', { class: 'hint bad', role: 'status' });
   function showPhoto() {
     photoBox.replaceChildren(...(photoUrl ? [framed(photoUrl, 'square shop-photo', { alt: 'รูปหน้าร้านหรืออาคาร' })] : []));
     photoBtn.textContent = photoUrl ? 'เปลี่ยนรูป' : 'เลือกรูปจากมือถือ';
@@ -512,16 +536,20 @@ function formView(ctx, old) {
     photoErr.textContent = '';
     busy(photoBtn, true, 'กำลังเปิดรูป…');
     try {
-      cropSheet(ctx, await openPicture(f), upload);
+      const im = await openPicture(f);
+      const small = Math.min(im.naturalWidth, im.naturalHeight) < SHARP;
+      cropSheet(ctx, im, (data) => upload(data, small));
     } catch {
       photoErr.textContent = 'เปิดรูปนี้ไม่ได้ ใช้ไฟล์ JPG หรือ PNG หรือถ่ายรูปใหม่';
     }
     busy(photoBtn, false);
   }
-  async function upload(data) {
+  async function upload(data, small) {
     busy(photoBtn, true, 'กำลังอัปโหลด…');
     try {
       photoUrl = (await api('/shop/photo', { method: 'POST', body: { data } })).url;
+      photoNote.textContent = small ? 'รูปนี้เล็ก ลูกค้าอาจเห็นไม่ชัด ถ้ามีรูปที่ใหญ่กว่า ลองเปลี่ยนดู' : '';
+      recheck();
       keep();
     } catch (e) {
       photoErr.textContent = e.thai || e.message;
@@ -549,7 +577,7 @@ function formView(ctx, old) {
       lineOa: lineOa.value.trim(),
     };
   }
-  // The first thing missing, and where it is.
+  // What is missing or cannot be right: [true, the field, what to say].
   function missing() {
     const empty = (el) => !el.value.trim();
     return [
@@ -562,51 +590,122 @@ function formView(ctx, old) {
       [!spotOtherField.hidden && !inPlace && empty(spotOther), spotOther, 'กรุณาใส่ชื่อจุดใกล้เคียง'],
       [empty(contact), contact, 'กรุณาใส่ชื่อผู้ดูแล'],
       [options.photo && !photoUrl, photoBtn, 'กรุณาใส่รูปหน้าร้านหรืออาคาร'],
-      [empty(hours), hours, 'กรุณาใส่เวลาเปิดปิด'],
-      [!terms.checked, terms, 'กรุณายอมรับข้อตกลงร้านค้า'],
-    ].find(([is]) => is);
+      [hours.value.trim().length < 4, hours, 'กรุณาบอกวันและเวลา เช่น ทุกวัน 08:00–20:00'],
+      [!empty(lineOa) && !/^@?[a-z0-9._-]{2,30}$/i.test(lineOa.value.trim()), lineOa, 'LINE OA ต้องเป็น ID เช่น @padaeng'],
+    ].filter(([is]) => is);
   }
-  async function send(e) {
+  function next(e) {
     e.preventDefault();
     const bad = missing();
-    if (bad) return complain(bad);
-    err.textContent = '';
-    busy(btn, true, 'กำลังส่ง…');
-    try {
-      const list = await api(`/shop/applications${old ? `/${old.id}` : ''}`, { method: old ? 'PUT' : 'POST', body: { ...values(), terms: true, inviteId: old ? undefined : invite.id } });
-      sessionStorage.removeItem(DRAFT);
-      statusView(ctx, list[0]);
-    } catch (x) {
-      busy(btn, false);
-      err.textContent = x.thai || x.message;
-    }
+    if (bad.length) return complain(bad);
+    where();
+    review();
   }
 
-  render(
-    header(ctx),
-    h(
-      'form',
-      { class: 'card stack shop-form', onsubmit: send, novalidate: true, oninput: keep, onchange: () => (where(), keep()) },
+  // ---- before it is sent: what they wrote, each part to be looked at and ticked
+  function review() {
+    const ticks = [];
+    // el: where "แก้ไข" goes. say: what they tick; '' = only to look at.
+    const part = (title, el, say, ...what) => {
+      const fix = h('button', { class: 'linkish', type: 'button', 'aria-label': `แก้ไข${title}`, onclick: () => back(el) }, 'แก้ไข');
+      return h('section', { class: 'shop-review' }, h('div', { class: 'row' }, h('h2', null, title), fix), ...what, say ? tick(say, `กรุณาตรวจ${title} แล้วติ๊กช่องนี้`) : null);
+    };
+    const tick = (say, unticked) => {
+      const box = h('input', { type: 'checkbox' });
+      const text = h('p', { class: 'err', id: `tick${ticks.length}` });
+      box.setAttribute('aria-describedby', text.id);
+      box.addEventListener('change', () => (text.textContent = ''));
+      ticks.push({ box, text, unticked });
+      return h('div', null, h('label', { class: 'check' }, box, h('span', null, say)), text);
+    };
+    const list = (...rows) => h('dl', { class: 'shop-facts' }, ...rows.filter(([, x]) => x).flatMap(([k, x]) => [h('dt', null, k), h('dd', null, x)]));
+    const vague = !inPlace && pin.lat == null && !stations.length && !spot.value; // nothing but the district to go by
+    const err = h('p', { class: 'err', role: 'alert' });
+    const btn = h('button', { class: 'btn', type: 'submit' }, old ? 'ส่งให้ตรวจอีกครั้ง' : 'ส่งให้ตรวจ');
+    const title = h('h1', { tabIndex: -1 }, 'ตรวจทานก่อนส่ง');
+    async function send(e) {
+      e.preventDefault();
+      const left = ticks.filter((x) => !x.box.checked);
+      for (const x of left) x.text.textContent = x.unticked;
+      if (left.length) {
+        left[0].box.focus();
+        return left[0].box.closest('div').scrollIntoView({ block: 'center' });
+      }
+      err.textContent = '';
+      busy(btn, true, 'กำลังส่ง…');
+      try {
+        const sent = await api(`/shop/applications${old ? `/${old.id}` : ''}`, { method: old ? 'PUT' : 'POST', body: { ...values(), terms: true, inviteId: old ? undefined : invite.id } });
+        sessionStorage.removeItem(DRAFT);
+        statusView(ctx, sent[0]);
+      } catch (x) {
+        busy(btn, false);
+        err.textContent = x.thai || x.message;
+      }
+    }
+    render(
+      ctx.topbar({ label: '‹ แก้ไขข้อมูล', fn: () => back() }),
       h(
-        'div',
-        null,
-        h('h1', null, old ? 'แก้ไขข้อมูล' : 'เติมข้อมูลอีกนิด'),
-        old ? null : h('p', { class: 'muted' }, 'ตรวจข้อมูลจากใบสมัคร แล้วเติมส่วนที่ยังขาด'),
+        'form',
+        { class: 'card stack shop-form shop-last', onsubmit: send, novalidate: true },
+        h('div', null, title, h('p', { class: 'muted' }, 'ลูกค้าจะเห็นตามนี้ ตรวจทีละส่วนแล้วติ๊กให้ครบ')),
+        photoUrl
+          ? part('รูปหน้าร้าน', photoBtn, 'รูปสวย เห็นป้ายชื่อชัด ไม่มืด ไม่เบลอ', framed(photoUrl, 'square shop-photo', { alt: 'รูปหน้าร้านหรืออาคาร' }))
+          : null,
+        part('ชื่อร้าน', name, 'ชื่อสะกดถูก ตรงกับป้ายหน้าร้าน', h('p', { class: 'shop-name' }, name.value.trim()), list(['ประเภท', categoryName(category.value)])),
+        part(
+          'ที่อยู่และเวลา',
+          inPlace ? place : province,
+          'ที่อยู่และเวลาเปิดปิดถูกต้อง ลูกค้าตามไปถึงร้านได้',
+          list(
+            ['ที่ตั้ง', whereTo],
+            ['ชั้น', inPlace && floor.value.trim()],
+            ['แผนที่', !inPlace && (pin.lat == null ? 'ไม่ได้ใส่' : h('a', { href: mapOf(pin), target: '_blank', rel: 'noopener' }, 'ดูหมุดว่าตรงร้านไหม'))],
+            ['เวลา', hours.value.trim()],
+            ['LINE OA', lineOa.value.trim()],
+          ),
+          vague
+            ? h('p', { class: 'shop-note' }, 'ที่อยู่มีแค่ชื่อเขตหรืออำเภอ ลูกค้าอาจหาร้านไม่เจอ ', h('button', { class: 'linkish', type: 'button', onclick: () => back(spot) }, 'เพิ่มถนนหรือจุดใกล้เคียง'))
+            : null,
+        ),
+        part('ผู้ดูแล', contact, '', list(['ชื่อ', contact.value.trim()], ['เบอร์', state.user?.phone]), h('p', { class: 'hint' }, 'ใช้ติดต่อเท่านั้น ลูกค้าไม่เห็น')),
+        h('details', { class: 'shop-terms' }, h('summary', null, 'อ่านข้อตกลงร้านค้า'), h('ul', null, ...TERMS.map((x) => h('li', null, x)))),
+        tick('ยอมรับข้อตกลงร้านค้า', 'กรุณายอมรับข้อตกลงร้านค้า'),
+        err,
+        btn,
       ),
-      old?.note ? h('p', { class: 'shop-note' }, `SLUXPOP ขอให้แก้: ${old.note}`) : null,
-      h('section', { class: 'shop-review' }, h('div', { class: 'row' }, h('h2', null, old ? 'ข้อมูลธุรกิจ' : 'ข้อมูลจากใบสมัคร'), editBtn), facts, editBox),
-      h('h2', null, old ? 'ข้อมูลเพิ่มเติม' : 'ข้อมูลที่ขอเพิ่ม'),
-      options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้านหรืออาคาร'), h('p', { class: 'hint' }, 'ให้เห็นป้ายชื่อ เลือกแล้วจัดเป็นรูปจัตุรัสได้เลย'), photoBox, photoBtn, file, photoErr) : null,
-      pinGroup,
-      floorField,
-      field('เวลาเปิดปิด', hours),
-      field('LINE OA (ไม่บังคับ)', lineOa),
-      h('details', { class: 'shop-terms' }, h('summary', null, 'อ่านข้อตกลงร้านค้า'), h('ul', null, ...TERMS.map((x) => h('li', null, x)))),
-      h('label', { class: 'check' }, terms, h('span', null, 'ยอมรับข้อตกลงร้านค้า')),
-      err,
-      btn,
+    );
+    scrollTo(0, 0);
+    title.focus({ preventScroll: true });
+  }
+  // The form again, as it was left; el: the field to change.
+  function back(el) {
+    render(header(ctx), form);
+    if (!el) return scrollTo(0, 0);
+    if (editBox.contains(el)) setEditing(true);
+    el.focus({ preventScroll: true });
+    el.closest('.field').scrollIntoView({ block: 'center' });
+  }
+
+  const form = h(
+    'form',
+    { class: 'card stack shop-form', onsubmit: next, novalidate: true, oninput: () => (recheck(), keep()), onchange: () => (where(), keep()) },
+    h(
+      'div',
+      null,
+      h('h1', null, old ? 'แก้ไขข้อมูล' : 'เติมข้อมูลอีกนิด'),
+      old ? null : h('p', { class: 'muted' }, 'ตรวจข้อมูลจากใบสมัคร แล้วเติมส่วนที่ยังขาด'),
     ),
+    old?.note ? h('p', { class: 'shop-note' }, `SLUXPOP ขอให้แก้: ${old.note}`) : null,
+    h('section', { class: 'shop-review' }, h('div', { class: 'row' }, h('h2', null, old ? 'ข้อมูลธุรกิจ' : 'ข้อมูลจากใบสมัคร'), editBtn), facts, editBox),
+    h('h2', null, old ? 'ข้อมูลเพิ่มเติม' : 'ข้อมูลที่ขอเพิ่ม'),
+    options.photo ? h('fieldset', { class: 'field' }, h('legend', null, 'รูปหน้าร้านหรืออาคาร'), h('p', { class: 'hint' }, 'ลูกค้าเห็นรูปนี้เป็นรูปแรก เลือกรูปที่ดีที่สุด แล้วจัดเป็นรูปจัตุรัสได้เลย'), h('ul', { class: 'shop-tips' }, ...PHOTO_TIPS.map((x) => h('li', null, x))), photoBox, photoBtn, file, photoErr, photoNote) : null,
+    pinGroup,
+    floorField,
+    field('เวลาเปิดปิด', hours),
+    field('LINE OA (ไม่บังคับ)', lineOa),
+    h('button', { class: 'btn', type: 'submit' }, 'ถัดไป ตรวจทานก่อนส่ง'),
   );
+  render(header(ctx), form);
   setEditing(editing);
   province.addEventListener('change', () => (moved(), loadLocal()));
   loadLocal({

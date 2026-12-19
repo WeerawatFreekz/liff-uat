@@ -148,7 +148,7 @@ func (d *shopDetails) clean(photos bool) string {
 	return ""
 }
 
-// cleanStations: by the pin. Without one (SLUXPOP puts it in when approving), in the same province.
+// cleanStations: by the pin. Without one, in the same province.
 func (d *shopDetails) cleanStations() string {
 	out := []string{}
 	for _, id := range d.Stations {

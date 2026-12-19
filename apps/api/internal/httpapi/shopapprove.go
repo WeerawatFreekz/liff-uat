@@ -3,7 +3,8 @@ package httpapi
 // The approval desk: shops that asked to join (shopjoin.go).
 //
 // A shop on the street gets a place of its own (kind "store") with its own
-// pin, so "near me" finds it like any other place. A shop in a mall or a
+// pin, so "near me" finds it like any other place; without a pin it opens all
+// the same, and "near me" lists it among the other places. A shop in a mall or a
 // market uses that place's pin and says which floor.
 
 import (
@@ -238,7 +239,7 @@ type approval struct {
 	Province string `json:"province"`
 	District string `json:"district"`
 	AreaID   string `json:"areaId"` // a road or a spot people know; "" = none
-	// The pin, when the shop gave none or a wrong one; null = the shop's.
+	// The pin, when the shop gave none or a wrong one; null = the shop's, if any.
 	Lat         *float64 `json:"lat"`
 	Lng         *float64 `json:"lng"`
 	BranchName  string   `json:"branchName"` // customers read "สาขา" before it; "" = the place's, or where it is
@@ -319,9 +320,6 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 			if _, err = tx.Exec(ctx, `UPDATE shop_applications SET lat = $2, lng = $3, stations = $4 WHERE id = $1`, id, a.Lat, a.Lng, a.Stations); err != nil {
 				return "", err
 			}
-		}
-		if a.Lat == nil {
-			return "", badInput{"กรุณาปักหมุดร้าน หรือเลือกห้างหรือตลาด"}
 		}
 		var at whereabouts
 		if at, err = approvedWhere(ctx, tx, &a, in); err != nil {

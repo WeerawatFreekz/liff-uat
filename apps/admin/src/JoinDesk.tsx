@@ -235,7 +235,6 @@ function Desk({
     if (!placeId) return setErr('กรุณาเลือกห้างหรือตลาด ถ้ายังไม่มีในรายการ ให้เพิ่มที่เมนู "ร้านค้า / สาขา" ก่อน');
     if (street && !district) return setErr('กรุณาเลือกจังหวัด และเขตหรืออำเภอ');
     if (street && !typedPin) return setErr(pinUnread);
-    if (street && !pin) return setErr('กรุณาปักหมุดร้านก่อน ค้นหาร้านใน Google Maps แล้ววางตำแหน่งในช่อง "ตำแหน่งร้าน"');
     const body = {
       rev: a.rev,
       placeId: street ? '' : placeId,
@@ -347,7 +346,7 @@ function Desk({
             </Check>
           ))}
           {!checks.similar.length && <Check ok>{pin ? 'ไม่พบร้านชื่อคล้ายกัน หรือร้านอื่นในระยะ 100 เมตร' : 'ไม่พบร้านชื่อคล้ายกัน'}</Check>}
-          {street && !pin && <Check>ร้านยังไม่มีหมุด ปักให้ที่ช่อง "ตำแหน่งร้าน" ก่อนอนุมัติ</Check>}
+          {street && !pin && <Check>ร้านไม่มีหมุด อนุมัติได้ แต่จะไม่ขึ้นเป็นร้านใกล้ตัวลูกค้า</Check>}
         </ul>
       )}
 
@@ -370,7 +369,7 @@ function Desk({
               <>
                 <div className="field">
                   <label htmlFor={pinId}>
-                    ตำแหน่งร้าน <span className="hint">{a.lat != null ? 'ร้านให้มาแล้ว ใส่เฉพาะเมื่อหมุดผิด' : 'ร้านขอให้ทีมงานปักให้'}</span>
+                    ตำแหน่งร้าน <span className="hint">{a.lat != null ? 'ร้านให้มาแล้ว ใส่เฉพาะเมื่อหมุดผิด' : 'ไม่บังคับ ใส่ทีหลังได้'}</span>
                   </label>
                   <input
                     id={pinId}

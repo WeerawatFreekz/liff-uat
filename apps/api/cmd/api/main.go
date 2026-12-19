@@ -10,6 +10,9 @@ import (
 	neturl "net/url"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -151,7 +154,23 @@ func main() {
 	}
 }
 
+// limitMemory tells Go how much memory the container has, so it cleans up
+// before the limit instead of being stopped at it.
+func limitMemory() {
+	if os.Getenv("GOMEMLIMIT") != "" {
+		return
+	}
+	b, err := os.ReadFile("/sys/fs/cgroup/memory.max")
+	if err != nil {
+		return // not in a container
+	}
+	if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil { // "max" = no limit
+		debug.SetMemoryLimit(n / 100 * 85)
+	}
+}
+
 func run(log *slog.Logger) error {
+	limitMemory()
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -202,6 +221,7 @@ func run(log *slog.Logger) error {
 		OTP:          otp,
 		Queue:        &queue.Queue{R: rdb},
 		OTPFixedCode: cfg.OTPFixedCode,
+		OTPPerHour:   cfg.OTPPerHour,
 		Turnstile: &httpapi.Turnstile{
 			SiteKey:  cfg.TurnstileSiteKey,
 			Secret:   cfg.TurnstileSecret,

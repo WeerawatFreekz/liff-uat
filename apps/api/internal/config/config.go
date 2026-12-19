@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,6 +33,7 @@ type Config struct {
 	// boostsms-otp (BoostSMS OTP API) | boostsms-sms (BoostSMS SMS API + sender name)
 	OTPProvider  string
 	OTPFixedCode string // test only, console provider: every OTP is this code
+	OTPPerHour   int    // most codes sent in an hour, all customers together; 0 = no limit
 
 	SMSKey, SMSSecret, SMSSender string // ThaiBulkSMS credentials (backend .env only)
 	BoostKey, BoostSender        string // BoostSMS API key and sender name (backend .env only)
@@ -120,6 +122,11 @@ func Load() (Config, error) {
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
+	perHour, err := strconv.Atoi(getenv("OTP_PER_HOUR", "2000"))
+	if err != nil || perHour < 0 {
+		return c, fmt.Errorf("OTP_PER_HOUR must be a number, 0 = no limit")
+	}
+	c.OTPPerHour = perHour
 	c.SessionSecret = []byte(os.Getenv("SESSION_SECRET"))
 	if len(c.SessionSecret) < 32 {
 		return c, fmt.Errorf("SESSION_SECRET must be at least 32 characters")

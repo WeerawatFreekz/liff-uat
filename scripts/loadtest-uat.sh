@@ -81,7 +81,7 @@ echo "== building the load test program"
 BIN=$(mktemp -d)
 docker run --rm -v "$PWD/apps/api":/src:ro -v "$BIN":/out -w /src \
   -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod \
-  golang:1.26-alpine go build -o /out/loadtest ./cmd/loadtest
+  golang:1.26.12-alpine go build -o /out/loadtest ./cmd/loadtest
 
 # CPU / RAM of each container and of the whole machine, sampled while the test runs.
 ( while true; do docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep "^$P-" ; done ) > "$STATS" 2>/dev/null &

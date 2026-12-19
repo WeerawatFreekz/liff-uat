@@ -60,6 +60,7 @@ services:
       VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}   # invitation links Admin makes
       ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-Platform Admin}
       OTP_PROVIDER: ${OTP_PROVIDER:-console}
+      OTP_PER_HOUR: ${OTP_PER_HOUR:-2000}    # most codes sent in an hour, everyone together; 0 = no limit
       THAIBULKSMS_KEY: ${THAIBULKSMS_KEY:-}
       THAIBULKSMS_SECRET: ${THAIBULKSMS_SECRET:-}
       THAIBULKSMS_SENDER: ${THAIBULKSMS_SENDER:-}

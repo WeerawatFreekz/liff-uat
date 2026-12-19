@@ -6,7 +6,7 @@
 
 | ตรวจ | เครื่องมือ | ผล |
 |---|---|---|
-| ช่องโหว่ใน Go และ library | `govulncheck` ด้วย Go ตัวที่ server ใช้ build (`golang:1.26-alpine` = 1.26.11) | **ไม่พบ** |
+| ช่องโหว่ใน Go และ library | `govulncheck` ด้วย Go ตัวที่ server ใช้ build (`golang:1.26.12-alpine`, ตรวจซ้ำ 2026-12-19) | **ไม่พบ** |
 | โค้ด Go | `gosec` | 12 รายการ: แก้ 2, ที่เหลือเป็นสัญญาณผิด (ด้านล่าง) |
 | Library ของ Admin | `npm audit` | 0 รายการ |
 | Docker image | Trivy (HIGH / CRITICAL ที่มีแพตช์แล้ว) | API 0, LIFF / Admin 71 → **0**, Caddy 44 → 8 (ด้านล่าง) |
@@ -44,7 +44,7 @@
 | Caddy 2.11: 7 HIGH ใน busybox / OpenSSL (QUIC DoS) + 1 ใน x/net/html | ยังไม่มี image ใหม่ที่แก้, ไม่ได้เปิด QUIC (อยู่หลัง nginx) | `docker compose pull` เมื่อมี 2.11.x ใหม่ |
 | pgbouncer / Postgres / Valkey: HIGH ใน library ของ OS | image ทางการยังไม่ rebuild, ทั้งสามไม่เปิดออกนอกเครื่อง | `docker compose pull` ทุกเดือน |
 | ZAP: CSP `img-src https:`, ไม่มี COEP | ตั้งใจ (รูปจาก URL ที่ Admin ใส่) | เมื่อมีระบบอัปโหลดรูปเอง |
-| Go บนเครื่อง dev เป็น 1.26.0 (govulncheck เจอ 31 รายการใน standard library) | ไม่กระทบ server ที่ build ด้วย 1.26.11 | อัปเดต Go บนเครื่อง dev |
+| Go บนเครื่อง dev เป็น 1.26.0 (govulncheck เจอ 31 รายการใน standard library) | ไม่กระทบ server ที่ build ด้วย 1.26.12 | อัปเดต Go บนเครื่อง dev |
 
 ## ดูแลต่อ
 

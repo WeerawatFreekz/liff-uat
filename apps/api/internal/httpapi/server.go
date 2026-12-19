@@ -35,6 +35,7 @@ type Server struct {
 	Queue *queue.Queue
 
 	OTPFixedCode string
+	OTPPerHour   int        // most OTP codes sent in an hour, all customers together; 0 = no limit
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	WebURL       string     // the customers' app on the web: https://app.sluxpop.com
 	VendorURL    string     // the shops' back office: https://vendor.sluxpop.com
@@ -72,7 +73,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/logout", s.requireUser(s.act("customer.logout", "", "", s.logout)))
 	mux.HandleFunc("GET /v1/me", s.requireUser(s.me))
 	mux.HandleFunc("PUT /v1/me/profile", s.requireUser(s.act("customer.profile_save", "", "", s.saveProfile)))
-	mux.HandleFunc("POST /v1/me/picture", s.requireUser(s.act("customer.picture_save", "", "", s.savePicture)))
+	mux.HandleFunc("POST /v1/me/picture", s.requireUser(s.act("customer.picture_save", "", "", s.upload(s.savePicture))))
 	mux.HandleFunc("DELETE /v1/me/picture", s.requireUser(s.act("customer.picture_remove", "", "", s.removePicture)))
 	mux.HandleFunc("PUT /v1/me/province", s.requireUser(s.act("customer.province_set", "", "", s.setProvince)))
 	mux.HandleFunc("GET /v1/seo/head", s.seoHeadHTML)
@@ -117,7 +118,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/vendor/invites/preview", s.requireUser(s.vendorInvitePreview))
 	mux.HandleFunc("POST /v1/vendor/invites/accept", s.requireUser(s.vendorInviteAccept))
 	mux.HandleFunc("GET /v1/shop/options", s.requireUser(s.shopOptions))
-	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.shopPhoto))
+	mux.HandleFunc("POST /v1/shop/photo", s.requireUser(s.upload(s.shopPhoto)))
 	mux.HandleFunc("GET /v1/shop/invite", s.requireUser(s.shopInvite))
 	mux.HandleFunc("POST /v1/shop/invite", s.requireUser(s.act("shop.invite_open", "site_application", "", s.claimShopInvite)))
 	mux.HandleFunc("GET /v1/shop/applications", s.requireUser(s.myApplications))
@@ -172,7 +173,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}/campaigns/{id}", s.can(perm.CampaignsEdit, s.adminUpdateCampaign))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/claims", s.can(perm.ClaimsView, s.adminClaims))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/campaigns/{id}/codes", s.can(perm.ClaimsView, s.adminCampaignCodes))
-	mux.HandleFunc("POST /v1/admin/images", s.requireAdmin(s.adminUploadImage))
+	mux.HandleFunc("POST /v1/admin/images", s.requireAdmin(s.upload(s.adminUploadImage)))
 	mux.HandleFunc("GET /v1/admin/home", s.can(perm.HomeEdit, s.adminHome))
 	mux.HandleFunc("POST /v1/admin/home/banners", s.can(perm.HomeEdit, s.adminSaveBanner))
 	mux.HandleFunc("PATCH /v1/admin/home/banners/{id}", s.can(perm.HomeEdit, s.adminSaveBanner))

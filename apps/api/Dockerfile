@@ -1,5 +1,7 @@
 # One image, three binaries: the compose file picks api, worker or logkeeper.
-FROM golang:1.26-alpine AS build
+# The full version on purpose: security fixes in Go arrive by raising it here,
+# also on a server that still has an older golang image.
+FROM golang:1.26.12-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

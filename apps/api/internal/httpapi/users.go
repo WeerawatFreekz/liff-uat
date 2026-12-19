@@ -243,11 +243,14 @@ const (
 	otpMaxTries   = 5
 	otpDailyLimit = 5  // per phone number
 	otpPerIPHour  = 30 // per IP address: mobile networks share addresses, so not too few
+	otpPerPass    = 5  // per bot check; more codes need a new one (the page does it by itself)
 
 	// A LINE account may move to another number's wallet, but not over and
 	// over: at most this many times in 24 hours.
 	lineMoveLimit = 2
 	lineMoveKey   = "line:mv:"
+
+	otpPassKey = "rl:otp:pass:" // + X-Login
 )
 
 var loginIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
@@ -288,6 +291,12 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	// load test signs everyone in from one address).
 	if s.OTPFixedCode == "" && !s.allow(ctx, "rl:otp:ip:"+clientIP(r), otpPerIPHour, time.Hour) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
+		return
+	}
+	// One solved check must not pay for codes to any number of phones.
+	if s.Turnstile.Enabled() && !s.allow(ctx, otpPassKey+login, otpPerPass, humanPassTTL) {
+		s.Redis.Del(ctx, humanKey+"l:"+login, otpPassKey+login)
+		writeHumanRequired(w)
 		return
 	}
 	e164, err := phone.Normalize(in.Phone)
@@ -333,6 +342,15 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if n > otpDailyLimit {
 		writeErr(w, http.StatusTooManyRequests, "otp_daily_limit", "ขอรหัสเกินจำนวนที่กำหนดวันนี้ ลองใหม่พรุ่งนี้")
+		return
+	}
+	// The last stop for the SMS bill, whatever got past the limits above.
+	if s.OTPFixedCode == "" && s.OTPPerHour > 0 &&
+		!s.allow(ctx, "rl:otp:all:"+time.Now().UTC().Format("2006010215"), int64(s.OTPPerHour), time.Hour) {
+		s.Redis.Del(ctx, cdKey)
+		s.Redis.Decr(ctx, dayKey)
+		s.Log.ErrorContext(ctx, "otp hourly limit reached: no more codes this hour", "limit", s.OTPPerHour)
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ขณะนี้มีผู้ขอรหัสจำนวนมาก กรุณาลองใหม่ภายหลัง")
 		return
 	}
 

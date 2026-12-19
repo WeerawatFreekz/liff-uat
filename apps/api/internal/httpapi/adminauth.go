@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -54,12 +55,27 @@ func adminFrom(r *http.Request) adminIdentity {
 	return a
 }
 
-// clientIP: Caddy is the only way in and replaces X-Forwarded-For from
-// untrusted senders, so its first entry is the real client.
+// clientIP is the visitor's address. Each proxy of ours adds the address it
+// was called from at the end of X-Forwarded-For; whatever comes before that
+// was written by the visitor and may be made up. So it is read from the end:
+// the last address that is not one of our own (private) ones. Caddy is the
+// only way in. With a CDN in front, its addresses would have to be skipped too.
 func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ip, _, _ := strings.Cut(xff, ",")
-		return strings.TrimSpace(ip)
+	list := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	first := ""
+	for i := len(list) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(list[i]))
+		if err != nil {
+			break // not written by our proxies, nor is anything before it
+		}
+		a = a.Unmap().WithZone("")
+		first = a.String()
+		if !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
+			return first
+		}
+	}
+	if first != "" { // the visitor is on our own network too
+		return first
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

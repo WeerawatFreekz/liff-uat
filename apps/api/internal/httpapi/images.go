@@ -5,9 +5,32 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/images"
 )
+
+// uploads: pictures being received at once. Each can hold 20 MB before it is
+// even opened, and the API's container is small.
+var uploads = make(chan struct{}, 3)
+
+var uploadWait = 10 * time.Second
+
+// upload lets a few pictures in at a time; the others wait a moment.
+func (s *Server) upload(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		t := time.NewTimer(uploadWait)
+		defer t.Stop()
+		select {
+		case uploads <- struct{}{}:
+			defer func() { <-uploads }()
+			next(w, r)
+		case <-t.C:
+			writeErr(w, http.StatusServiceUnavailable, "busy", "มีคนอัปโหลดรูปพร้อมกันหลายคน กรุณาลองใหม่อีกครั้ง")
+		case <-r.Context().Done():
+		}
+	}
+}
 
 // POST /v1/admin/images  {"data": "<base64 of the picture>"}
 //
@@ -33,7 +56,7 @@ func (s *Server) adminUploadImage(w http.ResponseWriter, r *http.Request) {
 	img, err := images.Process(raw)
 	switch {
 	case errors.Is(err, images.ErrTooLarge):
-		writeErr(w, http.StatusRequestEntityTooLarge, "too_large", "รูปใหญ่เกินไป (ไม่เกิน 8 MB และ 40 ล้านพิกเซล)")
+		writeErr(w, http.StatusRequestEntityTooLarge, "too_large", "รูปใหญ่เกินไป ลองย่อรูปแล้วอัปโหลดใหม่")
 		return
 	case errors.Is(err, images.ErrNotImage):
 		writeErr(w, http.StatusBadRequest, "not_image", "รองรับเฉพาะไฟล์ JPG, PNG, GIF หรือ WebP")

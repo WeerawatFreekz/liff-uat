@@ -108,9 +108,11 @@ func process(data []byte, side int, prefix string) (Image, error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return Image{}, ErrNotImage
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+	if int64(cfg.Width)*int64(cfg.Height) > MaxPixels || memoryFor(cfg, format, data) > MaxMemory {
 		return Image{}, ErrTooLarge
 	}
+	one <- struct{}{}
+	defer func() { <-one }()
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return Image{}, ErrNotImage
@@ -127,8 +129,14 @@ func process(data []byte, side int, prefix string) (Image, error) {
 			h = side
 		}
 	}
-	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
+	var dst *image.NRGBA
+	if w == b.Dx() && h == b.Dy() {
+		dst = image.NewNRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(dst, dst.Rect, src, b.Min, draw.Src)
+	} else {
+		dst = shrink(src, w, h)
+	}
+	src = nil // the large one is no longer needed
 
 	fillSpecks(dst)
 

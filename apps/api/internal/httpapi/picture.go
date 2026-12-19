@@ -25,15 +25,15 @@ func (s *Server) savePicture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, _ := sessionFrom(r)
+	ctx := r.Context()
+	if !s.allow(ctx, "rl:pic:"+sess.UserID, picturesPerDay, 24*time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "เปลี่ยนรูปบ่อยเกินไป ลองใหม่พรุ่งนี้")
+		return
+	}
 	var in struct {
 		Data string `json:"data"`
 	}
 	if !readJSONMax(w, r, &in, int64(base64.StdEncoding.EncodedLen(images.MaxBytes)+1024)) {
-		return
-	}
-	ctx := r.Context()
-	if !s.allow(ctx, "rl:pic:"+sess.UserID, picturesPerDay, 24*time.Hour) {
-		writeErr(w, http.StatusTooManyRequests, "rate_limited", "เปลี่ยนรูปบ่อยเกินไป ลองใหม่พรุ่งนี้")
 		return
 	}
 	raw, err := base64.StdEncoding.DecodeString(in.Data)

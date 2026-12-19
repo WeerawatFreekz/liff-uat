@@ -272,6 +272,7 @@ async function api(path, { method = 'GET', body, retry = true } = {}) {
   const data = await res.json().catch(() => null);
   if (res.status === 401 && retry && !path.startsWith('/auth/')) {
     // Session ended: in the LINE app it may go on (another token); else sign in again.
+    if (!state.user) state.next = state.again; // looking at a coupon without signing in: what they opened comes after
     state.user = null;
     if (await login()) return api(path, { method, body, retry: false });
     return new Promise(() => {}); // the sign-in page is showing
@@ -318,6 +319,12 @@ async function login() {
       return true;
     } catch (e) {
       if (e.status !== 401) throw e;
+      if (state.guest) {
+        // A friend's link: the coupon first, the sign-in when they want it.
+        state.guest = false;
+        campaignView();
+        return false;
+      }
       return signIn();
     }
   }
@@ -719,16 +726,13 @@ const campaignLink = () =>
       }
     : null;
 // From the campaign page: back where the person came from.
-const campaignBack = () =>
-  state.fromSearch
-    ? { label: t('‹ ผลการค้นหา'), fn: searchView }
-    : state.fromList
-      ? state.fromList.near
-        ? { label: t('‹ ใกล้ฉัน'), fn: nearBack }
-        : { label: t('‹ คูปองทั้งหมด'), fn: () => listView(state.fromList) }
-      : state.fromHome
-        ? { label: t('‹ หน้าแรก'), fn: homeView }
-        : walletLink();
+const campaignBack = () => {
+  if (!state.user) return { label: t('เข้าสู่ระบบ'), fn: signIn };
+  if (state.fromSearch) return { label: t('‹ ผลการค้นหา'), fn: searchView };
+  if (state.fromList?.near) return { label: t('‹ ใกล้ฉัน'), fn: nearBack };
+  if (state.fromList) return { label: t('‹ คูปองทั้งหมด'), fn: () => listView(state.fromList) };
+  return state.fromHome ? { label: t('‹ หน้าแรก'), fn: homeView } : walletLink();
+};
 
 function errorView(e) {
   render(
@@ -824,7 +828,7 @@ function phoneView(prefill = '', said = {}) {
 
   const links = [docLink(state.config.termsUrl, t('อ่านข้อกำหนดการใช้งาน')), docLink(state.config.privacyUrl, t('อ่านนโยบายความเป็นส่วนตัว'))].filter(Boolean);
   render(
-    topbar(),
+    topbar(WEB && state.campaignId ? { label: t('‹ กลับ'), fn: campaignView } : null),
     h(
       'div',
       { class: 'card stack' },
@@ -1363,6 +1367,7 @@ async function ratioOf(src) {
 
 async function campaignView() {
   state.again = campaignView; // also from the queue and the result: it leads back to them
+  state.next = null;
   const alive = render(topbar(campaignBack()), spinner(), bottomNav(null));
   let c;
   try {
@@ -1455,6 +1460,7 @@ async function campaignView() {
       picker.querySelector('input:enabled')?.focus({ preventScroll: true });
       return;
     }
+    if (!state.user) return signIn(); // and back here
     agreeTime(c, () => claim(picked));
   };
   const claim = async (picked) => {
@@ -3428,6 +3434,9 @@ function openShop() {
 
 function route() {
   if (!state.user) return phoneView();
+  const next = state.next;
+  state.next = null;
+  if (next) return next();
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;
@@ -3457,6 +3466,7 @@ async function boot() {
     state.start = { near: link.has('near'), series: link.get('s'), wallet: link.has('wallet'), shop: link.has('shop') };
     state.shopInvite = link.get('shop') || '';
     state.linkCampaign = state.campaignId;
+    state.guest = WEB && !!state.campaignId;
     state.loginId = sessionStorage.getItem('login') || '';
     if (!state.loginId) newLoginId();
     state.config = await api('/auth/config', { retry: false }).catch(() => ({}));

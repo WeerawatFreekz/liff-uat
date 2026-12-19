@@ -158,11 +158,24 @@ export interface Overview {
   branches: { id: string; name: string; claimed: number; used: number }[];
 }
 
-// The shop's account website: the cap and a month's numbers.
+// A shop's free time (apps/api/internal/httpapi/trial.go).
+export interface Trial {
+  lastDay: string | null; // 2027-02-04; null = no time limit
+  daysLeft: number | null; // after today; 0 = today is the last, -1 = over
+  cap: number | null;
+  taken: number;
+  state: 'running' | 'soon' | 'ended'; // soon: time to say which package fits
+  days: number; // days of use the advice rests on; 0 = no claims yet
+  claimed: number;
+  used: number;
+  monthly: number; // claims a month at this pace
+  plan: { name: string; price: number; quota: number; total: number } | null;
+}
+
+// The shop's account website: its free time and a month's numbers.
 export interface Account {
   month: string; // 2026-12
-  claimCap: number | null; // null = no cap
-  taken: number; // handed out since the shop opened
+  trial: Trial | null; // null = no limit
   claimed: number;
   used: number;
   coupons: { id: string; title: string; claimed: number; used: number }[];

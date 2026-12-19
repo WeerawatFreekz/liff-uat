@@ -98,6 +98,13 @@ func TestTrialCap(t *testing.T) {
 		t.Fatalf("claims_taken = %d, want 4", taken)
 	}
 
+	// Past the last free day nobody gets one, cap or no cap.
+	must(execErr(db.Exec(ctx, `UPDATE workspaces SET trial_ends_at = now() WHERE id = $1`, ws)))
+	if st, err := q.ClaimNow(ctx, db, a, users[11], "link", ""); err != nil || st.Status != StatusFull {
+		t.Fatalf("after the free days: %v %v", st.Status, err)
+	}
+	must(execErr(db.Exec(ctx, `UPDATE workspaces SET trial_ends_at = now() + interval '1 hour' WHERE id = $1`, ws)))
+
 	// The queue: cap the shop at 2 more, 5 people queue, the worker gives 2.
 	must(execErr(db.Exec(ctx, `UPDATE workspaces SET claim_cap = claims_taken + 2 WHERE id = $1`, ws)))
 	var c string

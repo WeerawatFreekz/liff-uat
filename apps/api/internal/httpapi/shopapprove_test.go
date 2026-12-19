@@ -41,7 +41,7 @@ func TestOpenShopPin(t *testing.T) {
 			if pin != nil {
 				in.Lat, in.Lng = &lat, &lng
 			}
-			shop, err := (&Server{}).openShop(ctx, tx, id, in, "test")
+			shop, err := (&Server{}).openShop(ctx, tx, id, in, trialGrant{30, 300}, "test")
 			if err != nil {
 				t.Fatal(err)
 			}

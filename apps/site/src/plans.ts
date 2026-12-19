@@ -18,11 +18,19 @@ export type Plan = {
 // rounded to satang, so going over never costs more per claim than the plan.
 const withOver = (p: Omit<Plan, 'over'>): Plan => ({ ...p, over: Math.round((p.price / p.quota) * 100) / 100 });
 
+// The opening offer: shops that apply before FREE_MONTH_UNTIL get the first of
+// these, later ones the second, counted from the day we approve the shop. The
+// API does the same by itself (apps/api/internal/httpapi/trial.go); the website
+// says what is true on the day it is built, so build it again on that day.
+const FREE_MONTH_UNTIL = '2027-02-01T00:00:00+07:00';
+const promo = Date.now() < Date.parse(FREE_MONTH_UNTIL);
+const trial = promo ? { days: 30, cap: 300 } : { days: 14, cap: 100 };
+
 export const RULE = {
   vat: 0.07,
-  trialDays: 7,
-  trialCap: 100,
-  activationDays: 30,
+  trialDays: trial.days,
+  trialCap: trial.cap,
+  trialWho: promo ? ' สำหรับร้านที่สมัครภายใน 31 ม.ค. 2570' : '',
   priceLockMonths: 12,
   overLimitPct: 100, // a shop may go over by this share of its quota, then new claims stop
   limitAlerts: [80, 95],

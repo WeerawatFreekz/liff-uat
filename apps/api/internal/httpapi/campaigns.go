@@ -63,6 +63,7 @@ type campaignMeta struct {
 	ClosesAt time.Time
 	Status   string
 	Mode     string // claim_mode: queue | instant
+	ShopFull bool   // the shop takes no new claims now (trial.go)
 	// Seats of each branch; nil = not per branch.
 	Branches map[string]int
 }
@@ -73,7 +74,7 @@ func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) 
 		c, _ := strconv.Atoi(v["cap"])
 		o, _ := strconv.ParseInt(v["open"], 10, 64)
 		cl, _ := strconv.ParseInt(v["close"], 10, 64)
-		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"], Mode: v["mode"],
+		return campaignMeta{Capacity: c, OpensAt: time.Unix(o, 0), ClosesAt: time.Unix(cl, 0), Status: v["st"], Mode: v["mode"], ShopFull: v["sf"] == "1",
 			Branches: parseSeats(v["br"])}, nil
 	}
 	var m campaignMeta
@@ -81,15 +82,16 @@ func (s *Server) loadMeta(ctx context.Context, id string) (campaignMeta, error) 
 	err := s.DB.QueryRow(ctx,
 		`SELECT capacity, opens_at, closes_at, status, claim_mode,
 		        COALESCE((SELECT string_agg(branch_id || '=' || quota, ',') FROM campaign_branches
-		                  WHERE campaign_id = campaigns.id AND quota IS NOT NULL), '')
+		                  WHERE campaign_id = campaigns.id AND quota IS NOT NULL), ''),
+		        (SELECT `+shopFullSQL+` FROM workspaces w WHERE w.id = campaigns.workspace_id)
 		 FROM campaigns WHERE id = $1`, id,
-	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status, &m.Mode, &seats)
+	).Scan(&m.Capacity, &m.OpensAt, &m.ClosesAt, &m.Status, &m.Mode, &seats, &m.ShopFull)
 	if err != nil {
 		return m, err
 	}
 	m.Branches = parseSeats(seats)
 	pipe := s.Redis.TxPipeline()
-	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status, "mode", m.Mode, "br", seats)
+	pipe.HSet(ctx, key, "cap", m.Capacity, "open", m.OpensAt.Unix(), "close", m.ClosesAt.Unix(), "st", m.Status, "mode", m.Mode, "br", seats, "sf", m.ShopFull)
 	pipe.Expire(ctx, key, 10*time.Second)
 	_, _ = pipe.Exec(ctx)
 	return m, nil
@@ -173,7 +175,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	} else {
 		full, _ = s.Queue.IsFull(ctx, id)
 	}
-	c.Phase = phaseOf(c.Now, c.OpensAt, c.ClosesAt, status, full || c.Remaining == 0)
+	c.Phase = phaseOf(c.Now, c.OpensAt, c.ClosesAt, status, full || row.ShopFull || c.Remaining == 0)
 	if c.ByBranch {
 		c.Capacity, c.Remaining = 0, 0
 	}
@@ -185,9 +187,10 @@ func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, e
 	err := s.DB.QueryRow(ctx, `
 		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n, COALESCE(use_minutes, 0), COALESCE(timer_minutes, 0), timer_end,
 		       (SELECT name FROM workspaces w WHERE w.id = campaigns.workspace_id), (SELECT i18n FROM workspaces w WHERE w.id = campaigns.workspace_id),
-		       `+campaignBranchesSQL+`
+		       `+campaignBranchesSQL+`,
+		       (SELECT `+shopFullSQL+` FROM workspaces w WHERE w.id = campaigns.workspace_id)
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches, &r.ShopFull)
 	return r, err
 }
 
@@ -229,6 +232,19 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	case now.Before(m.OpensAt):
 		writeErr(w, http.StatusConflict, "not_open", "ยังไม่ถึงเวลาเปิดรับสิทธิ์")
+		return
+	case m.ShopFull:
+		// Before the queue, where "full" is kept: once the shop has a package
+		// the same person can press again. One who holds a coupon sees it.
+		st, err := s.state(ctx, id, sess.UserID)
+		if err != nil {
+			s.internal(w, "claim state", err)
+			return
+		}
+		if st.Status == "" {
+			st.Status, st.Full = queue.StatusFull, true
+		}
+		writeJSON(w, http.StatusOK, st)
 		return
 	}
 

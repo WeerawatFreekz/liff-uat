@@ -112,6 +112,7 @@ type applicationChecks struct {
 	OwnerShops int           `json:"ownerShops"` // shops this phone number has already
 	Similar    []similarShop `json:"similar"`
 	Stations   []stationNear `json:"stations"` // within 1 km of the pin, and those it named
+	Trial      trialGrant    `json:"trial"`    // what it gets for free once approved
 	Site       *fromSite     `json:"site"`     // the website's form it began with; null = from before there were invitations
 }
 
@@ -164,6 +165,9 @@ func (s *Server) adminApplicationChecks(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) checkApplication(ctx context.Context, a adminApplication, out *applicationChecks) (err error) {
 	out.Stations = []stationNear{}
+	if out.Trial, err = trialOf(ctx, s.DB, a.ID); err != nil {
+		return err
+	}
 	if a.Lat != nil {
 		out.Stations = stationsNear(*a.Lat, *a.Lng, nearStation)
 		for _, id := range a.Stations {
@@ -268,8 +272,14 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 	}
 	ctx, id := r.Context(), r.PathValue("id")
 	var shop string
+	var trial trialGrant
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) (err error) {
-		shop, err = s.openShop(ctx, tx, id, in, actorOf(r))
+		if trial, err = trialOf(ctx, tx, id); errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
+			return errChanged
+		} else if err != nil {
+			return err
+		}
+		shop, err = s.openShop(ctx, tx, id, in, trial, actorOf(r))
 		return err
 	})
 	msg, bad := asBadInput(err)
@@ -283,13 +293,14 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 	case err != nil:
 		s.internal(w, "approve application", err)
 	default:
-		s.auditAs(r, "shop_application_approved", id, map[string]any{"shop": shop, "linkName": in.LinkName, "brandProven": in.BrandProven, "pinned": in.PlaceID == "" && in.Lat != nil})
+		s.auditAs(r, "shop_application_approved", id, map[string]any{"shop": shop, "linkName": in.LinkName, "brandProven": in.BrandProven, "pinned": in.PlaceID == "" && in.Lat != nil,
+			"trialDays": trial.Days, "trialCap": trial.Cap})
 		writeJSON(w, http.StatusOK, map[string]string{"shopId": shop})
 	}
 }
 
 // openShop makes the shop, its first branch, its owner and its link name: all or nothing.
-func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval, by string) (shop string, err error) {
+func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval, trial trialGrant, by string) (shop string, err error) {
 	var got string
 	err = tx.QueryRow(ctx, `SELECT id::text FROM shop_applications WHERE id = $1 AND rev = $2 AND status = 'pending' FOR UPDATE`, id, in.Rev).Scan(&got)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
@@ -336,9 +347,9 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 
 	// Its code in the console is its link name, when no shop has that code.
 	err = tx.QueryRow(ctx, `
-		INSERT INTO workspaces (slug, name, category, hours, line_oa, photo_url, claim_cap)
-		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7, $8 RETURNING id::text`,
-		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL, trialClaimCap).Scan(&shop)
+		INSERT INTO workspaces (slug, name, category, hours, line_oa, photo_url, claim_cap, trial_started_at, trial_ends_at)
+		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7, $8, now(), $9 RETURNING id::text`,
+		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL, trial.Cap, trialEnd(time.Now(), trial.Days)).Scan(&shop)
 	if err != nil {
 		return "", err
 	}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, can, cross, newLoginId, vendor, type Account, type AuthConfig, type Me, type MyShop } from './api';
+import { ApiError, can, cross, newLoginId, vendor, type Account, type AuthConfig, type Me, type MyShop, type Trial } from './api';
 import { startHuman } from './human';
 import { Login } from './Login';
 
@@ -179,7 +179,7 @@ function Usage({ shop }: { shop: MyShop }) {
       {!data && !error && <p className="muted">กำลังโหลด…</p>}
       {data && (
         <>
-          {data.claimCap !== null && <Trial cap={data.claimCap} taken={data.taken} />}
+          {data.trial && <TrialCard t={data.trial} />}
           <div className="stats">
             <div className="stat">
               <span className="num">{n(data.claimed)}</span>
@@ -223,23 +223,66 @@ function Usage({ shop }: { shop: MyShop }) {
   );
 }
 
-function Trial({ cap, taken }: { cap: number; taken: number }) {
-  const left = Math.max(0, cap - taken);
+const thaiDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function TrialCard({ t }: { t: Trial }) {
+  const out = t.cap !== null && t.taken >= t.cap;
   return (
     <section className="card quota">
       <div className="quota-line">
-        <strong>สิทธิ์ช่วงทดลองฟรี</strong>
-        <span>
-          ใช้ไป {n(taken)} จาก {n(cap)}
-        </span>
+        <strong>ช่วงใช้ฟรี</strong>
+        {t.lastDay && (
+          <span>
+            {t.daysLeft! < 0
+              ? `หมดเมื่อ ${thaiDay(t.lastDay)}`
+              : t.daysLeft === 0
+                ? 'วันนี้วันสุดท้าย'
+                : `เหลือ ${n(t.daysLeft!)} วัน ถึง ${thaiDay(t.lastDay)}`}
+          </span>
+        )}
       </div>
-      <progress max={Math.max(cap, 1)} value={Math.min(taken, cap)} aria-label="สิทธิ์ช่วงทดลองที่ใช้ไป" />
-      {left === 0 ? (
-        <p className="alert bad">สิทธิ์ช่วงทดลองหมดแล้ว ลูกค้าใหม่กดรับคูปองไม่ได้ คนที่รับไปแล้วยังใช้ที่ร้านได้ ติดต่อทีมงาน SLUXPOP เพื่อใช้ต่อ</p>
-      ) : (
-        <p className="muted">เหลือ {n(left)} สิทธิ์ นับรวมทุกคูปองตั้งแต่เปิดร้าน ไม่ได้เริ่มใหม่ทุกเดือน</p>
+      {t.cap !== null && (
+        <>
+          <progress max={Math.max(t.cap, 1)} value={Math.min(t.taken, t.cap)} aria-label="สิทธิ์ฟรีที่ใช้ไป" />
+          <p className="muted">
+            ใช้ไป {n(t.taken)} จาก {n(t.cap)} สิทธิ์ นับรวมทุกคูปองตั้งแต่เปิดร้าน
+          </p>
+        </>
       )}
+      {t.state === 'ended' && (
+        <p className="alert bad">
+          {out ? 'สิทธิ์ฟรีหมดแล้ว' : 'ครบช่วงใช้ฟรีแล้ว'} ลูกค้าใหม่กดรับคูปองไม่ได้ คนที่รับไปแล้วยังใช้ที่ร้านได้ ติดต่อทีมงาน SLUXPOP เพื่อใช้ต่อ
+        </p>
+      )}
+      {t.state !== 'running' && <Advice t={t} />}
     </section>
+  );
+}
+
+// Near the end: which package fits what the shop used.
+function Advice({ t }: { t: Trial }) {
+  if (!t.days) return <p>ยังไม่มีลูกค้ากดรับคูปอง เลยยังบอกแพ็กที่เหมาะไม่ได้ ทีมงานช่วยดูคูปองให้ได้</p>;
+  return (
+    <div className="advice">
+      <p>
+        {n(t.days)} วันที่ผ่านมา ลูกค้ากดรับ {n(t.claimed)} สิทธิ์ ใช้ที่ร้านแล้ว {n(t.used)} ถ้าใช้เท่านี้ต่อ จะอยู่ที่ราว {n(t.monthly)} สิทธิ์ต่อเดือน
+      </p>
+      {t.plan ? (
+        <>
+          <p>
+            <strong>
+              แพ็กที่เหมาะ: {t.plan.name} ฿{n(t.plan.price)} ต่อเดือน
+            </strong>{' '}
+            ได้ {n(t.plan.quota)} สิทธิ์
+          </p>
+          {t.plan.total > t.plan.price && <p>รวมส่วนที่เกินโควตาแล้วราว ฿{n(Math.round(t.plan.total))} ต่อเดือน ถูกที่สุดสำหรับยอดนี้</p>}
+          <p className="muted">ราคายังไม่รวม VAT ไม่เก็บเงินจนกว่าร้านจะเลือกแพ็ก</p>
+        </>
+      ) : (
+        <p>ยอดนี้มากกว่าแพ็กมาตรฐาน ทีมงานจะเสนอราคาให้</p>
+      )}
+    </div>
   );
 }
 
@@ -253,8 +296,8 @@ function Billing({ shop }: { shop: MyShop }) {
       {data && (
         <>
           <h2>แพ็กปัจจุบัน</h2>
-          {data.claimCap !== null ? (
-            <Trial cap={data.claimCap} taken={data.taken} />
+          {data.trial ? (
+            <TrialCard t={data.trial} />
           ) : (
             <section className="card">
               <strong>ยังไม่ได้ผูกกับแพ็ก</strong>

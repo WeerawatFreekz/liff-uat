@@ -326,6 +326,9 @@ function Desk({
       {open && checks && (
         <ul className="desk-checks" aria-label="ผลตรวจ">
           <Check ok>เบอร์ยืนยันด้วย OTP แล้ว</Check>
+          <Check ok>
+            ได้ใช้ฟรี {num(checks.trial.days)} วัน ไม่เกิน {num(checks.trial.cap)} สิทธิ์ เริ่มนับวันที่อนุมัติ
+          </Check>
           {checks.site &&
             (checks.site.samePhone === false ? (
               <Check>เบอร์ไม่ตรงกับใบสมัคร {checks.site.ref} จากเว็บไซต์ โทรถามร้านก่อนอนุมัติ</Check>

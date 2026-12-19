@@ -31,6 +31,7 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { JoinDesk } from './JoinDesk';
+import { toOffer, Trials } from './Trials';
 import { Seo } from './Seo';
 import { Screens } from './Screens';
 import { AppTexts } from './AppTexts';
@@ -115,6 +116,7 @@ export function App() {
   const [toast, setToast] = useState('');
   const [pause, setPause] = useState<ClaimsPause | null>(null);
   const [waiting, setWaiting] = useState(0); // shops asking to join
+  const [offers, setOffers] = useState(0); // shops to offer a package to
   const countWaiting = useCallback(() => void api.applicationsWaiting().then((r) => setWaiting(r.waiting), () => undefined), []);
 
   const notify = useCallback((msg: string) => {
@@ -186,6 +188,12 @@ export function App() {
     return () => window.clearInterval(t);
   }, [signedIn, visit, countWaiting]);
 
+  const seesTrials = allowed('trials');
+  const countOffers = useCallback(() => void api.trials().then((l) => setOffers(toOffer(l)), () => undefined), []);
+  useEffect(() => {
+    if (seesTrials) countOffers();
+  }, [seesTrials, visit, countOffers]);
+
   if (setup)
     return (
       <Setup
@@ -212,6 +220,7 @@ export function App() {
       email={me.email}
       allowed={allowed}
       waiting={waiting}
+      offers={offers}
       logout={async () => {
         await auth.logout().catch(() => undefined);
         setMe(null);
@@ -307,6 +316,7 @@ export function App() {
         )}
         {view.name === 'places' && <PlacesPage {...page} />}
         {view.name === 'usage' && <UsagePage canClose={can(me, 'shops.edit')} {...page} />}
+        {view.name === 'trials' && <Trials canEdit={can(me, 'shops.edit')} changed={countOffers} {...page} />}
         {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}

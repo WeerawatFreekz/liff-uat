@@ -20,6 +20,7 @@ type campaignRow struct {
 	I18n                             translations
 	ShopName                         string
 	ShopI18n                         translations
+	ShopFull                         bool // the shop takes no new claims now (trial.go)
 	UseMinutes                       int
 	useTimer
 }

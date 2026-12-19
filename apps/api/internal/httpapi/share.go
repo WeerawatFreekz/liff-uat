@@ -38,7 +38,7 @@ func (s *Server) sharedCoupon(ctx context.Context, id string) (campaignRow, stri
 		return row, "", err
 	}
 	full, _ := s.Queue.IsFull(ctx, id)
-	return row, phaseOf(time.Now(), row.OpensAt, row.ClosesAt, row.Status, full || row.Granted >= row.Capacity), nil
+	return row, phaseOf(time.Now(), row.OpensAt, row.ClosesAt, row.Status, full || row.ShopFull || row.Granted >= row.Capacity), nil
 }
 
 // asCoupon turns the app's head into that of one coupon. The app's own

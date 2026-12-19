@@ -37,10 +37,6 @@ type adminWorkspace struct {
 	ClaimsTaken int  `json:"claimsTaken"` // handed out so far, all coupons
 }
 
-// A shop that signs up by itself starts on trial and may hand out this many
-// coupons in all, until SLUXPOP lifts the cap (a package is bought).
-const trialClaimCap = 100
-
 const adminWorkspaceCols = `id::text, slug, name, redeem_code, i18n, claim_cap, claims_taken`
 
 func scanAdminWorkspace(row pgx.Row, w *adminWorkspace) error {

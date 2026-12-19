@@ -153,7 +153,9 @@ const cardSelect = `
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
-const cardLive = ` c.status = 'open' AND c.closes_at > now()`
+// Not those of a shop that takes no new claims now (trial.go).
+const cardLive = ` c.status = 'open' AND c.closes_at > now()
+	AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND ` + shopFullSQL + `)`
 
 // The coupon's level while it lasts (migration 0028): pinned 2, recommended 1.
 // Shelves the system fills put higher levels first and keep their own order

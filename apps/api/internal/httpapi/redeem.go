@@ -375,9 +375,11 @@ func validRedeemCode(c string) bool {
 func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		RedeemCode *string      `json:"redeemCode"`
-		I18n       translations `json:"i18n"`     // its name; nil = unchanged
-		ClaimCap   *int         `json:"claimCap"` // trial cap: a new cap; nil = unchanged
-		NoCap      bool         `json:"noCap"`    // lift the trial cap
+		I18n       translations `json:"i18n"`         // its name; nil = unchanged
+		ClaimCap   *int         `json:"claimCap"`     // trial cap: a new cap; nil = unchanged
+		NoCap      bool         `json:"noCap"`        // lift the trial cap and its end: the shop has a package
+		TrialLast  *string      `json:"trialLastDay"` // the last free day, 2027-02-04; nil = unchanged
+		Offered    bool         `json:"trialOffered"` // the shop was sent its package offer
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -386,9 +388,19 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "เพดานสิทธิ์ต้องเป็น 0 ถึง 1,000,000")
 		return
 	}
-	if in.RedeemCode == nil && in.I18n == nil && in.ClaimCap == nil && !in.NoCap {
+	if in.RedeemCode == nil && in.I18n == nil && in.ClaimCap == nil && !in.NoCap && in.TrialLast == nil && !in.Offered {
 		writeErr(w, http.StatusBadRequest, "bad_request", "ไม่มีข้อมูลที่จะแก้")
 		return
+	}
+	var ends *time.Time
+	if in.TrialLast != nil {
+		day, err := time.ParseInLocation("2006-01-02", *in.TrialLast, shopClock)
+		if err != nil || in.NoCap || day.Before(dayOf(time.Now())) || day.After(time.Now().AddDate(1, 0, 0)) {
+			writeErr(w, http.StatusBadRequest, "bad_request", "วันสุดท้ายต้องเป็นวันนี้ถึง 1 ปีข้างหน้า")
+			return
+		}
+		day = day.AddDate(0, 0, 1)
+		ends = &day
 	}
 	if msg := s.cleanI18n(in.I18n, maxI18nTitle, 0); msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
@@ -417,9 +429,11 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	err := scanAdminWorkspace(s.DB.QueryRow(ctx, `
 		UPDATE workspaces SET redeem_code = COALESCE(NULLIF($2, ''), redeem_code), i18n = COALESCE($3::jsonb, i18n),
-		       claim_cap = CASE WHEN $5 THEN NULL ELSE COALESCE($4, claim_cap) END
+		       claim_cap = CASE WHEN $5 THEN NULL ELSE COALESCE($4, claim_cap) END,
+		       trial_ends_at = CASE WHEN $5 THEN NULL ELSE COALESCE($6, trial_ends_at) END,
+		       trial_offered_at = CASE WHEN $7 THEN now() ELSE trial_offered_at END
 		WHERE id = $1
-		RETURNING `+adminWorkspaceCols, wsID, code, in.I18n, in.ClaimCap, in.NoCap), &ws)
+		RETURNING `+adminWorkspaceCols, wsID, code, in.I18n, in.ClaimCap, in.NoCap, ends, in.Offered), &ws)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidInput(err) {
 		writeErr(w, http.StatusNotFound, "not_found", "ไม่พบร้านนี้")
 		return
@@ -433,6 +447,16 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ClaimCap != nil || in.NoCap {
 		s.auditAs(r, "claim_cap_change", wsID, map[string]any{"claimCap": ws.ClaimCap})
+	}
+	if in.TrialLast != nil {
+		s.auditAs(r, "trial_last_day", wsID, map[string]any{"lastDay": *in.TrialLast})
+	}
+	if in.Offered {
+		s.auditAs(r, "trial_offered", wsID, nil)
+	}
+	if in.ClaimCap != nil || in.NoCap || in.TrialLast != nil { // its coupons may be back, or gone
+		s.home.forget()
+		s.search.forget()
 	}
 	if in.I18n != nil {
 		s.home.forget()

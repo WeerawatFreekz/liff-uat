@@ -34,23 +34,26 @@ func accountMonth(q string, now time.Time) (from, to time.Time) {
 	return from, from.AddDate(0, 1, 0)
 }
 
-// GET /v1/vendor/shops/{ws}/account?month=2026-12 -> the cap (trial), what
-// the shop has handed out in all, and the month's numbers coupon by coupon.
+// GET /v1/vendor/shops/{ws}/account?month=2026-12 -> its free time and the
+// package that fits it, and the month's numbers coupon by coupon.
 func (s *Server) vendorAccount(w http.ResponseWriter, r *http.Request) {
 	m := memberFrom(r)
 	ctx := r.Context()
 	from, to := accountMonth(r.URL.Query().Get("month"), time.Now())
 	out := struct {
-		Month    string          `json:"month"`
-		ClaimCap *int            `json:"claimCap"` // null = no cap
-		Taken    int             `json:"taken"`    // handed out since the shop opened
-		Claimed  int             `json:"claimed"`
-		Used     int             `json:"used"`
-		Coupons  []accountCoupon `json:"coupons"`
+		Month   string          `json:"month"`
+		Trial   *shopTrial      `json:"trial"` // null = not in its free time: no limit
+		Claimed int             `json:"claimed"`
+		Used    int             `json:"used"`
+		Coupons []accountCoupon `json:"coupons"`
 	}{Month: from.Format("2006-01"), Coupons: []accountCoupon{}}
 	err := platform.WithWorkspace(ctx, s.DB, m.Workspace, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT claim_cap, claims_taken FROM workspaces WHERE id::text = $1`, m.Workspace).Scan(&out.ClaimCap, &out.Taken); err != nil {
+		trials, err := loadTrials(ctx, tx, &m.Workspace)
+		if err != nil {
 			return err
+		}
+		if len(trials) > 0 {
+			out.Trial = &trials[0].shopTrial
 		}
 		rows, err := tx.Query(ctx, `
 			SELECT c.campaign_id::text, k.title,

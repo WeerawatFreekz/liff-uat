@@ -310,7 +310,7 @@ export function layout(html: string, path: string, l: Links) {
         TRIAL_DAYS: RULE.trialDays,
         TRIAL_CAP: RULE.trialCap,
         PLAN_COUNT: RULE.plans.length + 1,
-        ACTIVATION_DAYS: RULE.activationDays,
+        TRIAL_WHO: RULE.trialWho,
         PRICE_LOCK: RULE.priceLockMonths,
         LIMIT_PCT: RULE.overLimitPct,
         LIMIT_ALERTS: RULE.limitAlerts.join('% และ ') + '%',

@@ -183,6 +183,7 @@ services:
         APP: admin
         VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # for the application form's link
         VITE_APP_URL: https://${WEB_DOMAIN:-app.localhost}   # for a shop's invitation
+        VITE_ACCOUNT_URL: https://${ACCOUNT_DOMAIN:-account.localhost}   # in the package offer
         VITE_LIFF_ID: ${VITE_LIFF_ID:-}   # for the "copy link" button
     image: platform/admin:latest
     networks: [edge]

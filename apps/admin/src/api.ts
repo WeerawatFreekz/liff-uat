@@ -726,6 +726,24 @@ export interface ApplicationChecks {
   similar: { name: string; place: string; metres: number | null }[];
   stations: { id: string; title: string; district: string; metres: number }[]; // within 1 km, and those it named
   site: { ref: string; samePhone: boolean | null } | null; // the website's form it began with
+  trial: { days: number; cap: number }; // what it gets for free once approved
+}
+// A shop in its free time, or past it (Trials.tsx).
+export interface Trial {
+  shopId: string;
+  shop: string;
+  startedAt: string | null; // approved
+  lastDay: string | null; // 2027-02-04; null = no time limit
+  daysLeft: number | null; // after today; 0 = today is the last, -1 = over
+  cap: number | null;
+  taken: number;
+  state: 'running' | 'soon' | 'ended';
+  offeredAt: string | null;
+  days: number; // days of use the advice rests on; 0 = no claims yet
+  claimed: number;
+  used: number;
+  monthly: number; // claims a month at this pace
+  plan: { name: string; price: number; quota: number; total: number } | null; // null = bigger than any
 }
 export type SpecialKind = 'area' | 'place' | 'brand' | 'system' | 'rude';
 export const linkKinds: [SpecialKind | 'shop', string][] = [
@@ -880,6 +898,7 @@ export const api = {
   branches: () => call<BranchesData>('GET', '/branches'),
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
+  trials: () => call<Trial[]>('GET', '/shops/trials'),
   applications: () => call<Application[]>('GET', '/shops/applications'),
   applicationsWaiting: () => call<{ waiting: number; shops: number; site: number }>('GET', '/shops/applications/waiting'),
   siteApplications: (f: { status: string; role: string; q: string }) => call<SiteApplications>('GET', `/site-applications?${new URLSearchParams(f)}`),
@@ -971,7 +990,7 @@ export const api = {
   claims: (c: Pick<Campaign, 'id' | 'workspaceId'>, status: string) =>
     call<Claim[]>('GET', `/workspaces/${c.workspaceId}/campaigns/${c.id}/claims?status=${encodeURIComponent(status)}`),
   createWorkspace: (slug: string, name: string) => call<Workspace>('POST', '/workspaces', { slug, name }),
-  updateWorkspace: (id: string, body: { redeemCode?: string; i18n?: I18n }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
+  updateWorkspace: (id: string, body: { redeemCode?: string; i18n?: I18n; claimCap?: number; noCap?: boolean; trialLastDay?: string; trialOffered?: boolean }) => call<Workspace>('PATCH', `/workspaces/${id}`, body),
   setRedeemed: (workspaceId: string, claimId: string, used: boolean, note: string) =>
     call<Claim>('POST', `/workspaces/${workspaceId}/claims/${claimId}/redeem`, { used, note }),
   codes: (c: Pick<Campaign, 'id' | 'workspaceId'>) =>
@@ -1052,6 +1071,8 @@ export const shopInviteLink = (token: string) =>
   `${WEB_URL}/?shop=${encodeURIComponent(token)}&openExternalBrowser=1`;
 /** The website's short form, where everyone starts. */
 export const siteApplyLink = () => `${import.meta.env.VITE_SITE_URL || 'https://sluxpop.com'}/apply/`;
+/** Where a shop's owner sees its use and its plan. */
+export const accountLink = () => import.meta.env.VITE_ACCOUNT_URL || location.origin.replace('//admin', '//account').replace(':5174', ':5177');
 export const campaignLink = (id: string) => appLink(`c=${id}`);
 /** Straight to a campaign's page, or to "near me": for a rich menu or a message. */
 export const seriesLink = (name: string) => appLink(name === NEAR ? 'near=1' : `s=${encodeURIComponent(name)}`);

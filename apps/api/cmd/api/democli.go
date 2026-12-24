@@ -260,3 +260,29 @@ func demoFullCLI() error {
 	}
 	return nil
 }
+
+// demoBadgesCLI gives the sample shops made-up use, or takes it away (see httpapi.DemoBadges).
+func demoBadgesCLI(remove bool) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	done, err := httpapi.DemoBadges(ctx, db, time.Now(), remove)
+	if err != nil {
+		return err
+	}
+	if remove {
+		fmt.Printf("made-up use taken away from %d sample shops\n", done.Shops)
+		return nil
+	}
+	fmt.Printf("%d sample shops: %d made-up uses added, %d with a hot coupon, %d new; real shops not changed\n", done.Shops, done.Uses, done.Hot, done.New)
+	fmt.Println("reports count them until -remove-demo-badges")
+	return nil
+}

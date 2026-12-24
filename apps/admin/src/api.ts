@@ -792,7 +792,7 @@ export interface BadgeView {
   at: string;
   month: string; // 2026-11: the month the rankings are of
   needShops: number;
-  demo: boolean; // made-up shops
+  demo: boolean; // the sample shops, among themselves
   shops: BadgeShop[];
   groups: { kind: 'category' | 'area'; id: string; name: string; shops: number; got: string[] }[];
 }

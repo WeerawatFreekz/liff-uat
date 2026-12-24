@@ -6,6 +6,7 @@ package httpapi
 // go test -tags shopflow -count=1 -run '^TestBadgesDB$' -v ./internal/httpapi
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -54,7 +55,7 @@ func TestBadgesDB(t *testing.T) {
 	// A Private shop keeps its numbers and gets no badge.
 	use(f.buyer, f.b, private, f.b1, nov, used("scan"))
 
-	v, err := loadBadges(f.ctx, f.app, now)
+	v, err := loadBadges(f.ctx, f.app, now, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestBadgesDB(t *testing.T) {
 	f.exec(t, `WITH u AS (INSERT INTO users(display_name) SELECT 'n' FROM generate_series(1,30) RETURNING id)
 		INSERT INTO claims(campaign_id,workspace_id,user_id,queue_no,status,created_at)
 		SELECT $1,$2,id,1000+row_number() OVER (),'granted',$3 FROM u`, c3, f.a, now.Add(-time.Hour))
-	if v, err = loadBadges(f.ctx, f.app, now); err != nil {
+	if v, err = loadBadges(f.ctx, f.app, now, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range v.Shops {
@@ -102,4 +103,89 @@ func TestBadgesDB(t *testing.T) {
 	}
 	f.get(t, flowUser{}, "/v1/admin/shops/badges", 401)
 	f.get(t, f.alice, "/v1/admin/shops/badges", 401)
+}
+
+// Every badge has a sample shop after DemoBadges, real shops keep their
+// numbers, a second run adds nothing, and removing leaves nothing behind.
+func TestDemoBadgesDB(t *testing.T) {
+	f := newFlowDB(t).fixture(t)
+	place := f.id(t, "INSERT INTO places(name,province) VALUES('เซ็นทรัลเวิลด์','กรุงเทพมหานคร') RETURNING id::text")
+	for i := range 24 {
+		category := "food"
+		if i >= 12 {
+			category = "beauty"
+		}
+		ws := f.id(t, "INSERT INTO workspaces(slug,name,category) VALUES($1,$1,$2) RETURNING id::text", fmt.Sprintf("demo-%02d", i), category)
+		f.exec(t, "INSERT INTO branches(workspace_id,place_id,name,redeem_code) VALUES($1,$2,'1','1234')", ws, place)
+		f.exec(t, "INSERT INTO campaigns(workspace_id,title,capacity,opens_at,closes_at,category) VALUES($1,'ลด 40',500,now()-interval '10 days',now()+interval '30 days',$2)", ws, category)
+	}
+	real := f.id(t, "INSERT INTO campaigns(workspace_id,title,capacity,granted_count,opens_at,closes_at) VALUES($1,'จริง',10,1,now()-interval '10 days',now()+interval '9 days') RETURNING id::text", f.a)
+	f.exec(t, "INSERT INTO claims(campaign_id,workspace_id,user_id,queue_no,status) VALUES($1,$2,$3,1,'granted')", real, f.a, f.buyer.id)
+
+	count := func(sql string) (n int) {
+		if err := f.owner.QueryRow(f.ctx, sql).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	claims, seats := "SELECT count(*) FROM claims", "SELECT sum(granted_count)::int FROM campaigns"
+	users, coupons := "SELECT count(*) FROM users", "SELECT count(*) FROM campaigns"
+	before := []int{count(claims), count(seats), count(users), count(coupons)}
+
+	// The first of a month has the shortest "this month"; 31 March, the shortest month before.
+	for _, now := range []time.Time{time.Now(), time.Date(2027, 1, 1, 0, 30, 0, 0, thaiTime), time.Date(2027, 3, 31, 23, 0, 0, 0, thaiTime)} {
+		f.exec(t, "UPDATE campaigns SET opens_at=$1::timestamptz-interval '10 days', closes_at=$1::timestamptz+interval '30 days' WHERE status='open'", now)
+		first := 0
+		for run := range 2 {
+			done, err := DemoBadges(f.ctx, f.app, now, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done.Shops != 24 || done.Hot != 2 || done.New != 3 {
+				t.Errorf("done: %+v", done)
+			}
+			if n := count(claims); run == 0 {
+				first = n
+			} else if n != first {
+				t.Errorf("a second run: %d claims, then %d", first, n)
+			}
+		}
+		f.check(t, "SELECT NOT EXISTS (SELECT 1 FROM claims WHERE created_at > $1 OR redeemed_at > $1) OR $1 < now()", now)
+		f.check(t, "SELECT bool_and(granted_count = (SELECT count(*) FROM claims WHERE campaign_id=c.id)) FROM campaigns c")
+
+		v, err := loadBadges(f.ctx, f.app, now, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		front := map[string]int{}
+		for _, s := range v.Shops {
+			front[s.Front]++
+		}
+		t.Logf("%s: %d claims, %v", now.Format(time.DateOnly), first, front)
+		for _, kind := range []string{badgeTop, badgeHot, badgeArea, badgeLove, badgePeople, badgeNew, ""} {
+			if front[kind] == 0 {
+				t.Errorf("%s: no shop shows %q: %v", now.Format(time.DateOnly), kind, front)
+			}
+		}
+		if len(v.Shops) != 24 {
+			t.Errorf("%d sample shops", len(v.Shops))
+		}
+		if v, err = loadBadges(f.ctx, f.app, now, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range v.Shops {
+			if s.Out == "sample" && len(s.Badges) > 0 || s.Out == "" && s.Ever > 0 {
+				t.Errorf("real shops: %+v", s)
+			}
+		}
+	}
+
+	if _, err := DemoBadges(f.ctx, f.app, time.Now(), true); err != nil {
+		t.Fatal(err)
+	}
+	for i, sql := range []string{claims, seats, users, coupons} {
+		if n := count(sql); n != before[i] {
+			t.Errorf("%s: %d before, %d after removing", sql, before[i], n)
+		}
+	}
 }

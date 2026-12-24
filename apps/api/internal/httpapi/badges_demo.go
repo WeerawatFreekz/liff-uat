@@ -1,72 +1,221 @@
 package httpapi
 
-// Made-up shops for showing the badges page before real shops have numbers.
-// Nothing is stored, so no report counts them; the rules are the real ones.
+// Made-up use of the sample shops, so that every badge has someone to show it
+// (-demo-badges). It is in the database like real use: reports count it too.
+// Everything it adds hangs on made-up customers and closed coupons with a mark,
+// and goes with -remove-demo-badges. Only sample shops are touched, but for the
+// area of three malls, which is true and stays.
 
 import (
+	"context"
 	"fmt"
 	"time"
-)
 
-type demoBadgeShop struct {
-	name, category, area                string
-	ever, last, this, days90, back, age int    // people; age in days
-	hot                                 string // a coupon taken fast today
-}
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/WeerawatFreekz/liff-uat/apps/api/internal/platform"
+)
 
 const (
-	demoAri    = "ย่านอารีย์ กรุงเทพมหานคร"
-	demoNimman = "ย่านนิมมาน เชียงใหม่"
+	demoBadgePeople = 1300
+	demoBadgeCoupon = "[ตัวอย่างป้าย] "
+	demoBadgeHot    = 60 // claims today on each coupon to be "hot"
+	// The made-up customers have fixed ids: found again, and no real one is taken for one.
+	demoBadgeUsers = `(SELECT md5('sluxpop-demo-badges-' || n)::uuid FROM generate_series(0, 1299) n)`
 )
 
-var demoBadgeShops = []demoBadgeShop{
-	{"บ้านกาแฟริมคลอง", "drink", demoAri, 12480, 940, 810, 2600, 910, 900, ""},
-	{"ชาเย็นยามบ่าย", "drink", demoAri, 3260, 612, 540, 1490, 390, 420, "ชาไทยแก้วที่สองครึ่งราคา"},
-	{"คั่วเข้มหลังวัง", "drink", demoAri, 1130, 288, 251, 720, 252, 300, ""},
-	{"ลาเต้หน้าต่างฟ้า", "drink", demoAri, 760, 171, 160, 450, 98, 210, ""},
-	{"น้ำผลไม้สวนหลังบ้าน", "drink", demoAri, 512, 122, 97, 330, 61, 180, ""},
-	{"มัทฉะตรอกสาม", "drink", demoNimman, 236, 88, 75, 205, 74, 95, ""},
-	{"โกโก้กลางซอย", "drink", demoNimman, 143, 61, 44, 143, 20, 80, ""},
-	{"เอสเปรสโซหัวมุม", "drink", "", 97, 34, 28, 97, 12, 70, ""},
-	{"ชานมเดินเล่น", "drink", "", 64, 22, 30, 64, 9, 60, ""},
-	{"สมูทตี้ท้ายตลาด", "drink", "", 18, 0, 18, 18, 1, 12, ""},
-	{"ใบไม้สปา", "beauty", demoAri, 1890, 233, 214, 640, 268, 640, ""},
-	{"คลินิกผิวใสบ้านสวน", "beauty", demoAri, 874, 196, 143, 470, 88, 360, ""},
-	{"นวดไทยเรือนไม้", "beauty", demoAri, 655, 104, 92, 300, 120, 330, ""},
-	{"ทำเล็บสีลูกกวาด", "beauty", demoAri, 318, 75, 81, 220, 45, 150, "ทาสีเจล ลด 100 บาท"},
-	{"ซาลอนกระจกเงา", "beauty", demoAri, 129, 41, 37, 118, 22, 110, ""},
-	{"คลินิกทันตกรรมยิ้มสดใส", "beauty", "", 88, 25, 21, 74, 5, 100, ""},
-	{"ออนเซ็นไอหมอก", "beauty", demoNimman, 71, 19, 24, 60, 20, 75, ""},
-	{"ร้านแว่นตาคมชัด", "beauty", "", 45, 11, 16, 41, 2, 65, ""},
-	{"บาร์เบอร์ปลายถนน", "beauty", "", 33, 0, 33, 33, 0, 21, ""},
-	{"โยคะลมหายใจ", "beauty", "", 9, 0, 9, 9, 0, 5, ""},
-	{"ข้าวซอยบ้านยาย", "food", demoNimman, 1420, 310, 288, 830, 215, 500, ""},
-	{"ชาบูหม้อเดียว", "food", "", 402, 96, 84, 260, 41, 200, ""},
-	{"โรงแรมริมน้ำพักใจ", "travel", "", 57, 14, 12, 40, 3, 190, ""},
-	{"โฮสเทลดาวเหนือ", "travel", demoNimman, 0, 0, 0, 0, 0, 3, ""},
+// demoUse: people of a shop by when they came. back: of last month's, came again.
+type demoUse struct{ older, last, this, back int }
+
+// The first shops of a category get these, the next ones the same in smaller.
+var demoUses = []demoUse{
+	{710, 310, 220, 180}, {470, 240, 150, 60}, {350, 180, 90, 100}, {220, 120, 70, 30},
+	{120, 70, 40, 45}, {58, 40, 30, 8}, {46, 30, 20, 4}, {24, 18, 12, 3},
 }
 
-func demoBadges(now time.Time) badgeView {
-	_, m1 := badgeMonth(now)
-	v := badgeView{At: now, Month: m1.AddDate(0, -1, 0).Format("2006-01"), NeedShop: badgeGroupMin, Demo: true}
-	v.Groups = categoryGroups()
-	for _, area := range []string{demoAri, demoNimman} {
-		v.Groups = append(v.Groups, newBadgeGroup("area", "", area))
+// DemoBadgesDone is what was added, or taken away.
+type DemoBadgesDone struct{ Shops, Uses, Hot, New int }
+
+type demoBadgeShop struct {
+	id, category, branch, province string
+	open                           string // an open coupon that can be hot
+	anyOpen                        bool
+}
+
+// DemoBadges gives the sample shops made-up use up to now, replacing what an
+// earlier run gave: run it again in a new month. With remove, only takes it away.
+func DemoBadges(ctx context.Context, db *pgxpool.Pool, now time.Time, remove bool) (DemoBadgesDone, error) {
+	var done DemoBadgesDone
+	rows, err := db.Query(ctx, `
+		SELECT w.id::text, COALESCE(NULLIF(w.category, ''), 'other'), COALESCE(b.id::text, ''), COALESCE(b.province, ''), COALESCE(c.id::text, ''),
+		       EXISTS (SELECT 1 FROM campaigns c WHERE c.workspace_id = w.id AND c.status = 'open' AND c.opens_at <= $2 AND c.closes_at > $2)
+		FROM workspaces w
+		LEFT JOIN LATERAL (SELECT b.id, p.province, p.name = ANY(ARRAY['เซ็นทรัลเวิลด์', 'เซ็นทรัลลาดพร้าว', 'สยามพารากอน']) AS known FROM branches b JOIN places p ON p.id = b.place_id
+			WHERE b.workspace_id = w.id AND b.paused_at IS NULL
+			ORDER BY 3 DESC, p.name <> 'เซ็นทรัลเวิลด์', b.id LIMIT 1) b ON true
+		LEFT JOIN LATERAL (SELECT c.id FROM campaigns c WHERE c.workspace_id = w.id AND c.status = 'open'
+			AND c.opens_at < $2::timestamptz - interval '4 days' AND c.closes_at > $2::timestamptz + interval '1 day'
+			AND c.capacity - c.granted_count >= $3 AND NOT c.branch_quota ORDER BY c.opens_at LIMIT 1) c ON true
+		WHERE w.slug LIKE $1 AND NOT w.private ORDER BY 2, COALESCE(b.known, false) DESC, w.slug`, demoSlugPrefix+"%", now, 2*demoBadgeHot)
+	if err != nil {
+		return done, err
 	}
-	coupons := []badgeCoupon{}
-	for i, d := range demoBadgeShops {
-		id := fmt.Sprintf("demo-%d", i)
-		v.Shops = append(v.Shops, badgeShop{ID: id, Name: d.name, Category: d.category, Ever: d.ever, LastMonth: d.last, ThisMonth: d.this,
-			Days90: d.days90, Back90: d.back, created: now.AddDate(0, 0, -d.age), open: true})
-		for _, g := range v.Groups {
-			if g.ID == d.category && g.Kind == "category" || g.Name == d.area {
-				g.member[id], g.people[id] = true, d.last
+	shops, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (demoBadgeShop, error) {
+		var s demoBadgeShop
+		return s, r.Scan(&s.id, &s.category, &s.branch, &s.province, &s.open, &s.anyOpen)
+	})
+	if err != nil {
+		return done, err
+	}
+	for _, s := range shops {
+		if err := platform.WithWorkspace(ctx, db, s.id, func(tx pgx.Tx) error { return clearDemoBadges(ctx, tx, s.id) }); err != nil {
+			return done, err
+		}
+	}
+	if remove {
+		done.Shops = len(shops)
+		_, err := db.Exec(ctx, `DELETE FROM users WHERE id IN `+demoBadgeUsers)
+		return done, err
+	}
+
+	if _, err := db.Exec(ctx, `
+		INSERT INTO users (id, display_name, created_at) SELECT id, 'ลูกค้าตัวอย่าง', $1::timestamptz - interval '200 days' FROM `+demoBadgeUsers+` u(id)
+		ON CONFLICT (id) DO NOTHING`, now); err != nil {
+		return done, err
+	}
+	for place, area := range map[string]string{"เซ็นทรัลเวิลด์": "ราชประสงค์", "เซ็นทรัลลาดพร้าว": "ลาดพร้าว", "สยามพารากอน": "สยาม"} {
+		if _, err := db.Exec(ctx, `
+			WITH p AS (SELECT id, province FROM places WHERE name = $1 AND area_id IS NULL),
+			     n AS (INSERT INTO areas (name, province) SELECT $2, province FROM p ON CONFLICT (province, name) DO UPDATE SET name = EXCLUDED.name RETURNING id)
+			UPDATE places SET area_id = n.id FROM p, n WHERE places.id = p.id`, place, area); err != nil {
+			return done, fmt.Errorf("area of %s: %w", place, err)
+		}
+	}
+
+	inCategory := map[string]int{}
+	for i, s := range shops {
+		k := inCategory[s.category]
+		inCategory[s.category]++
+		use, size := demoUses[k%len(demoUses)], k/len(demoUses)+1
+		use = demoUse{use.older / size, use.last / size, use.this / size, use.back / size}
+		// No two shops with the same numbers.
+		use.older -= use.older * (i * 37 % 25) / 100
+		use.last += use.last * (i * 7 % 9) / 100
+		use.this -= use.this * (i * 11 % 17) / 100
+		// The first two of a category lead it and its area; the hot and the new come later.
+		created := now.AddDate(0, 0, -200)
+		if s.anyOpen && k >= 5 && done.New < 3 {
+			use, created = demoUse{0, 0, 12 + i%9, 0}, now.AddDate(0, 0, -9-done.New)
+			done.New++
+		}
+		hot := ""
+		if s.open != "" && k >= 2 && k < 5 && done.Hot < 2 {
+			hot = s.open
+			done.Hot++
+		}
+		err := platform.WithWorkspace(ctx, db, s.id, func(tx pgx.Tx) error {
+			n, err := addDemoUse(ctx, tx, s, use, i*97, now)
+			done.Uses += n
+			if err != nil || hot == "" {
+				return err
 			}
+			return addDemoClaims(ctx, tx, s, hot, now)
+		})
+		if err == nil {
+			_, err = db.Exec(ctx, `UPDATE workspaces SET created_at = $2 WHERE id = $1`, s.id, created)
 		}
-		if d.hot != "" {
-			coupons = append(coupons, badgeCoupon{shop: id, title: d.hot, opens: now.AddDate(0, 0, -20), lastDay: 96, before7: 140})
+		if err != nil {
+			return done, err
+		}
+		done.Shops++
+	}
+	return done, nil
+}
+
+// clearDemoBadges takes the made-up claims of one shop away and gives their seats back.
+func clearDemoBadges(ctx context.Context, tx pgx.Tx, ws string) error {
+	if _, err := tx.Exec(ctx, `
+		WITH gone AS (DELETE FROM claims WHERE workspace_id = $1 AND user_id IN `+demoBadgeUsers+` RETURNING campaign_id, released_at),
+		     n AS (SELECT campaign_id, count(*) FILTER (WHERE released_at IS NULL) AS held FROM gone GROUP BY 1)
+		UPDATE campaigns c SET granted_count = GREATEST(c.granted_count - n.held, 0) FROM n WHERE c.id = n.campaign_id`, ws); err != nil {
+		return err
+	}
+	// A closed coupon with the mark and nobody real in it.
+	_, err := tx.Exec(ctx, `DELETE FROM campaigns c WHERE workspace_id = $1 AND status = 'closed' AND starts_with(title, $2)
+		AND NOT EXISTS (SELECT 1 FROM claims WHERE campaign_id = c.id)`, ws, demoBadgeCoupon)
+	return err
+}
+
+// addDemoUse adds two closed coupons and the uses of them, confirmed by a scan.
+func addDemoUse(ctx context.Context, tx pgx.Tx, s demoBadgeShop, use demoUse, from int, now time.Time) (int, error) {
+	var coupons [2]string
+	for i, title := range []string{"คูปองรอบแรก", "คูปองรอบสอง"} {
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status, show_on_home, category, created_at)
+			VALUES ($1, $2, 'ยอดใช้สมมติสำหรับดูป้ายรางวัล', 2000, $3, $4, 'closed', false, $5, $3) RETURNING id::text`,
+			s.id, demoBadgeCoupon+title, now.AddDate(0, 0, -200), now, s.category).Scan(&coupons[i]); err != nil {
+			return 0, err
 		}
 	}
-	giveBadges(now, v.Shops, v.Groups, coupons)
-	return v
+	m0, m1 := badgeMonth(now)
+	var campaign []string
+	var who []int
+	var at []time.Time
+	add := func(coupon, person int, t time.Time) {
+		campaign, who, at = append(campaign, coupons[coupon]), append(who, (from+person)%demoBadgePeople), append(at, t)
+	}
+	// spread puts person i of n somewhere between a and b, not in order.
+	spread := func(a, b time.Time, i, n int) time.Time {
+		return a.Add(time.Duration(float64(b.Sub(a)) * (float64(i*61%n) + 0.5) / float64(n)))
+	}
+	person := 0
+	for i := range use.last {
+		t := spread(m0, m1, i, use.last)
+		add(0, person, t)
+		if i < use.back {
+			again := t.AddDate(0, 0, 3)
+			if again.After(now) {
+				again = t.AddDate(0, 0, -3)
+			}
+			add(1, person, again)
+		}
+		person++
+	}
+	for i := range use.this {
+		add(0, person, spread(m1, now, i, use.this))
+		person++
+	}
+	for i := range use.older {
+		add(0, person, spread(now.AddDate(0, 0, -195), now.AddDate(0, 0, -95), i, use.older))
+		person++
+	}
+	_, err := tx.Exec(ctx, `
+		WITH used AS (
+			INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, created_at, redeemed_at, used_branch_id, used_province)
+			SELECT v.c, $1, md5('sluxpop-demo-badges-' || v.n)::uuid, row_number() OVER (PARTITION BY v.c ORDER BY v.at), 'granted',
+			       v.at - interval '40 minutes', v.at, NULLIF($5, '')::uuid, $6
+			FROM unnest($2::uuid[], $3::int[], $4::timestamptz[]) v(c, n, at)
+			RETURNING id, campaign_id, redeemed_at
+		), events AS (
+			INSERT INTO redemption_events (claim_id, workspace_id, action, actor, method, branch_id, created_at)
+			SELECT id, $1, 'used', 'demo', 'scan', NULLIF($5, '')::uuid, redeemed_at FROM used
+		)
+		UPDATE campaigns SET granted_count = n.n FROM (SELECT campaign_id, count(*) AS n FROM used GROUP BY 1) n WHERE id = n.campaign_id`,
+		s.id, campaign, who, at, s.branch, s.province)
+	return len(at), err
+}
+
+// addDemoClaims: many people take an open coupon today; they have not used it.
+func addDemoClaims(ctx context.Context, tx pgx.Tx, s demoBadgeShop, coupon string, now time.Time) error {
+	_, err := tx.Exec(ctx, `
+		WITH taken AS (
+			INSERT INTO claims (campaign_id, workspace_id, user_id, queue_no, status, created_at)
+			SELECT $1, $2, md5('sluxpop-demo-badges-' || n)::uuid,
+			       (SELECT COALESCE(max(queue_no), 0) FROM claims WHERE campaign_id = $1) + n + 1, 'granted', $3::timestamptz - n * interval '15 minutes'
+			FROM generate_series(0, $4 - 1) n
+			ON CONFLICT (campaign_id, user_id) DO NOTHING RETURNING 1
+		)
+		UPDATE campaigns SET granted_count = granted_count + (SELECT count(*) FROM taken) WHERE id = $1`, coupon, s.id, now, demoBadgeHot)
+	return err
 }

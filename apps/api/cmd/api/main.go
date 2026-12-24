@@ -49,6 +49,8 @@ func main() {
 	demoShops := flag.Bool("demo-shops", false, "fill the empty codes and English/Chinese names of the sample shops, places and branches; deletes nothing")
 	demoCampaigns := flag.Bool("demo-campaigns", false, "give the sample campaigns a picture and put them on the Homepage; deletes nothing")
 	demoFull := flag.Bool("demo-full", false, "UAT only: fill everything the sample shops lack (-demo-more, -demo-shops, -demo-fill, then logo, cover, words and coupon pictures); fills only what is empty, deletes nothing")
+	demoBadges := flag.Bool("demo-badges", false, "UAT only: give the sample shops made-up customers and uses, so that every badge shows; reports count them. Run again to renew")
+	removeDemoBadges := flag.Bool("remove-demo-badges", false, "take away what -demo-badges added")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
@@ -97,6 +99,13 @@ func main() {
 	}
 	if *demoCampaigns {
 		if err := demoCampaignsCLI(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *demoBadges || *removeDemoBadges {
+		if err := demoBadgesCLI(*removeDemoBadges); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}

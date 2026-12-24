@@ -89,7 +89,7 @@ type badgeView struct {
 	At       time.Time    `json:"at"`
 	Month    string       `json:"month"` // 2026-11: the month the rankings are of
 	NeedShop int          `json:"needShops"`
-	Demo     bool         `json:"demo"` // made-up shops (badges_demo.go)
+	Demo     bool         `json:"demo"` // the sample shops among themselves
 	Shops    []badgeShop  `json:"shops"`
 	Groups   []badgeGroup `json:"groups"`
 }
@@ -282,18 +282,20 @@ func badgeMonth(now time.Time) (from, to time.Time) {
 	return to.AddDate(0, -1, 0), to
 }
 
-func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, error) {
+// loadBadges: real shops, or with sample only the sample shops, among themselves.
+func loadBadges(ctx context.Context, db querier, now time.Time, sample bool) (badgeView, error) {
 	m0, m1 := badgeMonth(now)
-	v := badgeView{At: now, Month: m0.Format("2006-01"), NeedShop: badgeGroupMin}
+	v := badgeView{At: now, Month: m0.Format("2006-01"), NeedShop: badgeGroupMin, Demo: sample}
 
 	rows, err := db.Query(ctx, `
-		SELECT w.id::text, w.name, CASE WHEN w.slug LIKE $4 THEN 'sample' WHEN w.private THEN 'private' ELSE '' END,
+		SELECT w.id::text, w.name, CASE WHEN w.slug LIKE $4 AND NOT $5 THEN 'sample' WHEN w.private THEN 'private' ELSE '' END,
 		       COALESCE(NULLIF(w.category, ''), (SELECT mode() WITHIN GROUP (ORDER BY c.category) FROM campaigns c
 		                WHERE c.workspace_id = w.id AND c.category <> ''), ''),
 		       COALESCE(p.ever, 0), COALESCE(p.month, 0), COALESCE(p.since, 0), COALESCE(p.days90, 0), COALESCE(p.back90, 0), w.created_at,
 		       EXISTS (SELECT 1 FROM campaigns c WHERE c.workspace_id = w.id AND c.status = 'open' AND c.opens_at <= $3 AND c.closes_at > $3)
 		FROM workspaces w LEFT JOIN badge_people($1, $2, $3) p ON p.workspace_id = w.id
-		ORDER BY COALESCE(p.ever, 0) DESC, w.name`, m0, m1, now, demoSlugPrefix+"%")
+		WHERE w.slug LIKE $4 OR NOT $5
+		ORDER BY COALESCE(p.ever, 0) DESC, w.name`, m0, m1, now, demoSlugPrefix+"%", sample)
 	if err != nil {
 		return v, err
 	}
@@ -356,13 +358,9 @@ func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, erro
 }
 
 // GET /v1/admin/shops/badges[?demo=1] — who has which badge now, and what the
-// others lack; demo: made-up shops instead.
+// others lack; demo: the sample shops instead.
 func (s *Server) adminBadges(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("demo") == "1" {
-		writeJSON(w, http.StatusOK, demoBadges(time.Now()))
-		return
-	}
-	v, err := loadBadges(r.Context(), s.DB, time.Now())
+	v, err := loadBadges(r.Context(), s.DB, time.Now(), r.URL.Query().Get("demo") == "1")
 	if err != nil {
 		s.internal(w, "badges", err)
 		return

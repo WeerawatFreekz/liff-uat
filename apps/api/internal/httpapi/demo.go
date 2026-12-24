@@ -121,6 +121,9 @@ func SeedDemo(ctx context.Context, db *pgxpool.Pool, remove bool) (int, error) {
 		if _, err := db.Exec(ctx, `DELETE FROM workspaces WHERE slug LIKE $1`, demoSlugPrefix+"%"); err != nil {
 			return 0, err
 		}
+		if _, err := db.Exec(ctx, `DELETE FROM users WHERE id IN `+demoBadgeUsers); err != nil { // of -demo-badges
+			return 0, err
+		}
 		for _, words := range demoAliases {
 			if _, err := db.Exec(ctx, `DELETE FROM search_synonyms WHERE words = $1`, words); err != nil {
 				return 0, err

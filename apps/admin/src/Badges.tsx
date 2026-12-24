@@ -77,7 +77,7 @@ export function Badges({ onAuthError }: PageProps) {
             ข้อมูลจริง
           </button>
           <button type="button" aria-pressed={demo} onClick={() => setDemo(true)}>
-            ตัวอย่าง
+            ร้านตัวอย่าง
           </button>
         </div>
       </div>
@@ -86,7 +86,7 @@ export function Badges({ onAuthError }: PageProps) {
           {err}
         </p>
       )}
-      {data?.demo && <p className="notice">ร้านและตัวเลขสมมติทั้งหมด คิดด้วยกติกาเดียวกับข้อมูลจริง ไม่ถูกนับในรายงานใดๆ</p>}
+      {data?.demo && <p className="notice">ร้านตัวอย่างแข่งกันเอง ไม่ปนกับร้านจริง ยอดใช้เป็นตัวเลขสมมติ แต่คิดด้วยกติกาเดียวกัน</p>}
       {!data && !err && <p className="muted">กำลังโหลด…</p>}
       {data && list.length === 0 && (
         <div className="card empty">
@@ -192,7 +192,7 @@ const Groups = ({ data }: { data: BadgeView }) => (
   <section className="card">
     <h2>หมวดและย่านที่จัดอันดับ</h2>
     <p className="muted small">
-      คิดจากเดือน{month(data.month)} ต้องมีอย่างน้อย {num(data.needShops)} ร้าน ไม่นับร้านตัวอย่างและร้าน Private
+      คิดจากเดือน{month(data.month)} ต้องมีอย่างน้อย {num(data.needShops)} ร้าน {data.demo ? 'นับเฉพาะร้านตัวอย่าง' : 'ไม่นับร้านตัวอย่างและร้าน Private'}
     </p>
     <ul className="lines">
       {data.groups.map((g) => (

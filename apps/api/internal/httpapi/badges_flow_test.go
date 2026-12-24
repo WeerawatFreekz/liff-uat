@@ -110,10 +110,13 @@ func TestBadgesDB(t *testing.T) {
 func TestDemoBadgesDB(t *testing.T) {
 	f := newFlowDB(t).fixture(t)
 	place := f.id(t, "INSERT INTO places(name,province) VALUES('เซ็นทรัลเวิลด์','กรุงเทพมหานคร') RETURNING id::text")
-	for i := range 24 {
+	for i := range 32 {
 		category := "food"
-		if i >= 12 {
+		if i >= 14 {
 			category = "beauty"
+		}
+		if i >= 28 {
+			category = "drink"
 		}
 		ws := f.id(t, "INSERT INTO workspaces(slug,name,category) VALUES($1,$1,$2) RETURNING id::text", fmt.Sprintf("demo-%02d", i), category)
 		f.exec(t, "INSERT INTO branches(workspace_id,place_id,name,redeem_code) VALUES($1,$2,'1','1234')", ws, place)
@@ -141,7 +144,7 @@ func TestDemoBadgesDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if done.Shops != 24 || done.Hot != 2 || done.New != 3 {
+			if done.Shops != 32 || done.Hot != 2 || done.New != 3 {
 				t.Errorf("done: %+v", done)
 			}
 			if n := count(claims); run == 0 {
@@ -167,7 +170,7 @@ func TestDemoBadgesDB(t *testing.T) {
 				t.Errorf("%s: no shop shows %q: %v", now.Format(time.DateOnly), kind, front)
 			}
 		}
-		if len(v.Shops) != 24 {
+		if len(v.Shops) != 32 {
 			t.Errorf("%d sample shops", len(v.Shops))
 		}
 		if v, err = loadBadges(f.ctx, f.app, now, false); err != nil {
@@ -179,18 +182,28 @@ func TestDemoBadgesDB(t *testing.T) {
 			}
 		}
 		// What the app gets has every kind too, with what its words need.
+		start := time.Now()
 		set, err := loadBadgeSet(f.ctx, f.app, now)
 		if err != nil {
 			t.Fatal(err)
 		}
-		kinds := map[string]bool{}
+		t.Logf("counted in %s", time.Since(start).Round(time.Millisecond))
+		kinds, steps := map[string]bool{}, map[int]bool{}
 		for _, tags := range set.shops {
 			for _, x := range tags {
 				kinds[x.Kind] = true
+				if x.Kind == badgePeople {
+					steps[x.N] = true
+				}
 				ranked := x.Kind == badgeTop || x.Kind == badgeArea
 				if ranked != (len(x.Names) > 0 && x.Month != "") || (x.Kind == badgePeople || x.Kind == badgeLove) != (x.N > 0) {
 					t.Errorf("tag: %+v", x)
 				}
+			}
+		}
+		for _, n := range []int{100, 500, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, badgePeopleMax} {
+			if !steps[n] {
+				t.Errorf("no shop with %s people", peopleLabel(n))
 			}
 		}
 		if len(kinds) != 6 || len(set.hot) != 2 {

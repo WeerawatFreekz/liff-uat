@@ -7,8 +7,10 @@ package httpapi
 // area of three malls, which is true and stays.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,11 +20,11 @@ import (
 )
 
 const (
-	demoBadgePeople = 1300
+	demoBadgePeople = 10500 // the last people badge takes 10,000
 	demoBadgeCoupon = "[ตัวอย่างป้าย] "
 	demoBadgeHot    = 60 // claims today on each coupon to be "hot"
 	// The made-up customers have fixed ids: found again, and no real one is taken for one.
-	demoBadgeUsers = `(SELECT md5('sluxpop-demo-badges-' || n)::uuid FROM generate_series(0, 1299) n)`
+	demoBadgeUsers = `(SELECT md5('sluxpop-demo-badges-' || n)::uuid FROM generate_series(0, 10499) n)`
 )
 
 // demoUse: people of a shop by when they came. back: of last month's, came again.
@@ -68,14 +70,23 @@ func DemoBadges(ctx context.Context, db *pgxpool.Pool, now time.Time, remove boo
 	if err != nil {
 		return done, err
 	}
+	// Sent as a list: worked out inside the delete, it can be worked out again for every claim.
+	rows, err = db.Query(ctx, `SELECT id::text FROM `+demoBadgeUsers+` u(id)`)
+	if err != nil {
+		return done, err
+	}
+	people, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return done, err
+	}
 	for _, s := range shops {
-		if err := platform.WithWorkspace(ctx, db, s.id, func(tx pgx.Tx) error { return clearDemoBadges(ctx, tx, s.id) }); err != nil {
+		if err := platform.WithWorkspace(ctx, db, s.id, func(tx pgx.Tx) error { return clearDemoBadges(ctx, tx, s.id, people) }); err != nil {
 			return done, err
 		}
 	}
 	if remove {
 		done.Shops = len(shops)
-		_, err := db.Exec(ctx, `DELETE FROM users WHERE id IN `+demoBadgeUsers)
+		_, err := db.Exec(ctx, `DELETE FROM users WHERE id = ANY($1::uuid[])`, people)
 		return done, err
 	}
 
@@ -93,6 +104,13 @@ func DemoBadges(ctx context.Context, db *pgxpool.Pool, now time.Time, remove boo
 		}
 	}
 
+	type plan struct {
+		use     demoUse
+		created time.Time
+		hot     string
+	}
+	plans := make([]plan, len(shops))
+	var many []int // shops that can have thousands: nothing else to show first
 	inCategory := map[string]int{}
 	for i, s := range shops {
 		k := inCategory[s.category]
@@ -114,6 +132,21 @@ func DemoBadges(ctx context.Context, db *pgxpool.Pool, now time.Time, remove boo
 			hot = s.open
 			done.Hot++
 		}
+		plans[i] = plan{use, created, hot}
+		if people := use.last + use.this; hot == "" && use.older > 0 && peopleStep(use.older+people) > 0 && use.back*100 < badgeLovePct*people {
+			many = append(many, i)
+		}
+	}
+	// One shop for each step of the people badge above a thousand, the busier the
+	// higher. They came long ago: the other badges stay as they are.
+	slices.SortStableFunc(many, func(a, b int) int { return cmp.Compare(plans[a].use.last, plans[b].use.last) })
+	for n, i := range many[:min(len(many), 9)] {
+		use := &plans[i].use
+		use.older = (n+2)*1000 + 40 + i*37%300 - use.last - use.this
+	}
+
+	for i, s := range shops {
+		use, created, hot := plans[i].use, plans[i].created, plans[i].hot
 		err := platform.WithWorkspace(ctx, db, s.id, func(tx pgx.Tx) error {
 			n, err := addDemoUse(ctx, tx, s, use, i*97, now)
 			done.Uses += n
@@ -134,11 +167,11 @@ func DemoBadges(ctx context.Context, db *pgxpool.Pool, now time.Time, remove boo
 }
 
 // clearDemoBadges takes the made-up claims of one shop away and gives their seats back.
-func clearDemoBadges(ctx context.Context, tx pgx.Tx, ws string) error {
+func clearDemoBadges(ctx context.Context, tx pgx.Tx, ws string, people []string) error {
 	if _, err := tx.Exec(ctx, `
-		WITH gone AS (DELETE FROM claims WHERE workspace_id = $1 AND user_id IN `+demoBadgeUsers+` RETURNING campaign_id, released_at),
+		WITH gone AS (DELETE FROM claims WHERE workspace_id = $1 AND user_id = ANY($2::uuid[]) RETURNING campaign_id, released_at),
 		     n AS (SELECT campaign_id, count(*) FILTER (WHERE released_at IS NULL) AS held FROM gone GROUP BY 1)
-		UPDATE campaigns c SET granted_count = GREATEST(c.granted_count - n.held, 0) FROM n WHERE c.id = n.campaign_id`, ws); err != nil {
+		UPDATE campaigns c SET granted_count = GREATEST(c.granted_count - n.held, 0) FROM n WHERE c.id = n.campaign_id`, ws, people); err != nil {
 		return err
 	}
 	// A closed coupon with the mark and nobody real in it.
@@ -153,7 +186,7 @@ func addDemoUse(ctx context.Context, tx pgx.Tx, s demoBadgeShop, use demoUse, fr
 	for i, title := range []string{"คูปองรอบแรก", "คูปองรอบสอง"} {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO campaigns (workspace_id, title, description, capacity, opens_at, closes_at, status, show_on_home, category, created_at)
-			VALUES ($1, $2, 'ยอดใช้สมมติสำหรับดูป้ายรางวัล', 2000, $3, $4, 'closed', false, $5, $3) RETURNING id::text`,
+			VALUES ($1, $2, 'ยอดใช้สมมติสำหรับดูป้ายรางวัล', 12000, $3, $4, 'closed', false, $5, $3) RETURNING id::text`,
 			s.id, demoBadgeCoupon+title, now.AddDate(0, 0, -200), now, s.category).Scan(&coupons[i]); err != nil {
 			return 0, err
 		}

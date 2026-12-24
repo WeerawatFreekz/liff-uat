@@ -318,8 +318,10 @@ div.banner { cursor: default; }
 
 /* near me: the head stays, its profile row scrolls away (50px: also in nearHead) */
 .near-head { --tone: #9f1239; --on: #fff; --well: rgb(0 0 0 / 0.24); position: sticky; top: -50px; z-index: 5; margin: -16px -16px 0; padding: 6px 14px 8px; border-radius: 0 0 26px 26px; background: var(--tone); color: var(--on); transition: background-color 0.45s ease, color 0.45s ease; }
-/* the colour of a province's ticket is a bright one: dark on it, like the lines of the ticket */
-.near-head.bright { --on: #411a30; --well: rgb(65 26 48 / 0.14); }
+/* the colour of a province's ticket is a bright one: its own dark shade on it (province.js) */
+.near-head.bright .text-tabs { background: none; isolation: isolate; position: relative; }
+.near-head.bright .text-tabs::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--on); opacity: 0.1; }
+.near-head.bright .text-tab[aria-selected='true'] { color: var(--on); }
 .near-head .topbar { height: 44px; margin-bottom: 6px; }
 .near-head .gear, .near-head .link { color: inherit; min-width: 44px; min-height: 44px; }
 .near-head .gear { margin-right: -8px; font-size: 1.35rem; }

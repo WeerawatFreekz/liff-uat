@@ -22,7 +22,7 @@ import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
 import { icon, ICON_NAMES } from './icons.js';
 import { mascot } from './mascot.js';
-import { provinceColour, provinceMascot } from './province.js';
+import { provinceColours, provinceMascot } from './province.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
 const WEB = import.meta.env.VITE_WEB === '1';
@@ -2834,10 +2834,10 @@ function nearHead(tabs, search, stops, title, alive) {
   const el = h('div', { class: 'near-head' }, topbar(null), tabs, here, find);
   // Without a province: the colour of the app, and white on it.
   const tint = (name) => {
-    const colour = provinceColour(name);
-    el.classList.toggle('bright', !!colour);
-    if (colour) el.style.setProperty('--tone', colour);
-    else el.style.removeProperty('--tone');
+    const colours = provinceColours(name);
+    el.classList.toggle('bright', !!colours);
+    el.style.setProperty('--tone', colours?.face ?? '');
+    el.style.setProperty('--on', colours?.ink ?? '');
   };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const top = () => el.offsetHeight - 50; // what is left of it once the profile is gone: style.css

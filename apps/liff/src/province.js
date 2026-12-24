@@ -97,5 +97,31 @@ export function provinceMascot(name) {
   return img;
 }
 
-// The colour of its face: a bright one, for dark text. '' where there is no picture.
-export const provinceColour = (name) => (Object.hasOwn(PICTURES, name) ? PICTURES[name][1] : '');
+// What is written on each of these colours: the same hue (brown on yellow, where
+// it would be olive), dark enough to read
+// (5:1 on the face, 4.5:1 on a tab that is not chosen).
+const INKS = {
+  '#ffaac3': '#8a0246',
+  '#ff756e': '#61010a',
+  '#75d9f7': '#005366',
+  '#ffdb6a': '#7a4300',
+  '#ffc087': '#744206',
+  '#ff9f85': '#781d00',
+  '#63dfbc': '#005845',
+  '#ffba79': '#704001',
+  '#ff99bb': '#7f0543',
+  '#81ccff': '#024d73',
+  '#60dfe6': '#04585c',
+  '#ffdb57': '#7a4300',
+  '#ff9174': '#701900',
+  '#a7e362': '#3a5b02',
+  '#bba5ff': '#4a1d8e',
+  '#96abff': '#252994',
+};
+
+// The colour of its face and the ink on it. null where there is no picture.
+export function provinceColours(name) {
+  if (!Object.hasOwn(PICTURES, name)) return null;
+  const face = PICTURES[name][1];
+  return { face, ink: INKS[face] };
+}

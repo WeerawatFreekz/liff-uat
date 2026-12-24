@@ -1543,7 +1543,7 @@ async function campaignView() {
         h(
           'div',
           { class: 'shop-line' },
-          c.shopName ? h('button', { class: 'link shop-link', type: 'button', onclick: () => campaignShop(c.id) }, c.shopName, ' ›') : null,
+          c.shopName ? h('button', { class: 'link shop-link', type: 'button', onclick: () => campaignShop(c.id) }, c.shopName, '\u00a0›') : null,
           badgeStrip(badgeKit, c.badges),
         ),
       ),

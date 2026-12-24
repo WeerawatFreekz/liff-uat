@@ -1,6 +1,6 @@
 // Badges shops earn from their numbers (apps/api/internal/httpapi/badges.go):
-// who has which one, and what each shop still lacks. Customers do not see
-// badges yet; this page is for judging whether the rules are sensible.
+// who has which one, and what each shop still lacks. Customers see them in
+// the app.
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, categories, type BadgeKind, type BadgeShop, type BadgeView } from './api';
 
@@ -70,7 +70,7 @@ export function Badges({ onAuthError }: PageProps) {
       <div className="head">
         <div>
           <h1>ป้ายรางวัล</h1>
-          <p className="muted small">ลูกค้ายังไม่เห็นป้าย หน้านี้ไว้ดูว่าร้านไหนจะได้อะไร และกติกาสมเหตุสมผลหรือไม่</p>
+          <p className="muted small">ป้ายที่ลูกค้าเห็นในแอป ร้านไหนได้อะไร และได้เพราะอะไร</p>
         </div>
         <div className="seg" role="group" aria-label="ข้อมูล">
           <button type="button" aria-pressed={!demo} onClick={() => setDemo(false)}>

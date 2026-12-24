@@ -167,6 +167,292 @@
       "art": {"emoji": "🍓", "headline": "ลด 15%", "sub": "ผลไม้นำเข้า", "colors": ["#C2185B", "#5D1049"]},
       "en": {"title": "Imported fruit, 15% off", "desc": "Japanese strawberries, Shine Muscat grapes and imported cherries, picked and flown in every week: 15% off.", "cond": ["Participating imported fruit only.", "Minimum spend 500 baht.", "One per receipt."]},
       "zh": {"title": "进口水果 85 折", "desc": "日本草莓、阳光玫瑰葡萄和进口樱桃，每周精选直送，85 折。", "cond": ["仅限参与活动的进口水果。", "最低消费 500 泰铢。", "每张收据限用一次。"]}
+    },
+    {
+      "key": "sample-cafe-latte",
+      "shop": "sample-cafe",
+      "series": "แก้วโปรดคลายร้อน",
+      "title": "ลาเต้เย็นคู่เค้กโฮมเมด ลด 40 บาท",
+      "category": "drink",
+      "tags": [
+        "ลาเต้",
+        "เค้ก"
+      ],
+      "capacity": 200,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "ลาเต้เย็นหอมนุ่มจากเมล็ดบนดอย ทานคู่กับเค้กโฮมเมดชิ้นโปรดในสวนหลังบ้าน",
+      "cond": [
+        "เมื่อสั่งลาเต้เย็นคู่กับเค้ก 1 ชิ้น",
+        "ทานที่ร้านเท่านั้น",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ"
+      ],
+      "art": {
+        "emoji": "☕",
+        "headline": "ลด 40.-",
+        "sub": "ลาเต้เย็นคู่เค้ก",
+        "colors": [
+          "#6F7D4F",
+          "#2F3820"
+        ]
+      },
+      "en": {
+        "title": "Iced latte with homemade cake, 40 baht off",
+        "desc": "A smooth iced latte from hill-grown beans with your favourite slice of homemade cake, out in the garden.",
+        "cond": [
+          "When you order an iced latte and a slice of cake.",
+          "Dine-in only.",
+          "One per receipt."
+        ]
+      },
+      "zh": {
+        "title": "冰拿铁配手工蛋糕立减 40 泰铢",
+        "desc": "选用山区咖啡豆制作的顺滑冰拿铁，搭配一块手工蛋糕，在后花园慢慢享用。",
+        "cond": [
+          "需同时点冰拿铁和一块蛋糕。",
+          "仅限堂食。",
+          "每张小票限用一次。"
+        ]
+      }
+    },
+    {
+      "key": "sample-bakery-croissant",
+      "shop": "sample-bakery",
+      "series": "1 แถม 1 ชวนเพื่อนมาคุ้ม",
+      "title": "ครัวซองต์เนยสด ซื้อ 2 แถม 1",
+      "category": "dessert",
+      "tags": [
+        "ครัวซองต์",
+        "เบเกอรี่"
+      ],
+      "capacity": 150,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "ครัวซองต์เนยแท้อบใหม่ทุกเช้า กรอบนอกนุ่มใน ซื้อ 2 ชิ้นรับฟรีอีก 1 ชิ้น",
+      "cond": [
+        "เฉพาะครัวซองต์เนยสดรสดั้งเดิม",
+        "สินค้ามีจำนวนจำกัดในแต่ละวัน",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ"
+      ],
+      "art": {
+        "emoji": "🥐",
+        "headline": "ซื้อ 2 แถม 1",
+        "sub": "ครัวซองต์เนยสด",
+        "colors": [
+          "#D98E3F",
+          "#7A4314"
+        ]
+      },
+      "en": {
+        "title": "Butter croissants: buy 2, get 1 free",
+        "desc": "Real-butter croissants baked every morning, crisp outside and soft inside. Buy two and the third is free.",
+        "cond": [
+          "Original butter croissants only.",
+          "Limited number each day.",
+          "One per receipt."
+        ]
+      },
+      "zh": {
+        "title": "黄油可颂买二送一",
+        "desc": "每天清晨现烤的真黄油可颂，外酥内软，买两个送一个。",
+        "cond": [
+          "仅限原味黄油可颂。",
+          "每日数量有限。",
+          "每张小票限用一次。"
+        ]
+      }
+    },
+    {
+      "key": "sample-tea-second",
+      "shop": "sample-tea",
+      "series": "แก้วโปรดคลายร้อน",
+      "title": "ชานมไข่มุก แก้วที่ 2 ลด 50%",
+      "category": "drink",
+      "tags": [
+        "ชานม",
+        "ไข่มุก"
+      ],
+      "capacity": 300,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "ชานมชงแก้วต่อแก้วกับไข่มุกหนึบ ชวนเพื่อนมาอีกคน แก้วที่ 2 ลดครึ่งราคา",
+      "cond": [
+        "แก้วที่ 2 ราคาเท่ากันหรือน้อยกว่า",
+        "ไม่รวมท็อปปิ้งเพิ่ม",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ"
+      ],
+      "art": {
+        "emoji": "🧋",
+        "headline": "แก้วที่ 2 ลด 50%",
+        "sub": "ชานมไข่มุก",
+        "colors": [
+          "#9B6BB3",
+          "#46285A"
+        ]
+      },
+      "en": {
+        "title": "Bubble milk tea: second cup half price",
+        "desc": "Milk tea made cup by cup with chewy pearls. Bring a friend and the second cup is half price.",
+        "cond": [
+          "The second cup must cost the same or less.",
+          "Extra toppings not included.",
+          "One per receipt."
+        ]
+      },
+      "zh": {
+        "title": "珍珠奶茶第二杯半价",
+        "desc": "每杯现做的奶茶配弹牙珍珠，约上朋友，第二杯半价。",
+        "cond": [
+          "第二杯价格须相同或更低。",
+          "不含额外配料。",
+          "每张小票限用一次。"
+        ]
+      }
+    },
+    {
+      "key": "sample-shabu-set",
+      "shop": "sample-shabu",
+      "series": "อิ่มคุ้มทั้งแก๊ง",
+      "title": "ชาบูหม้อเดี่ยว ฟรีหมูสไลซ์ 1 ถาด",
+      "category": "food",
+      "tags": [
+        "ชาบู"
+      ],
+      "capacity": 200,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "เลือกน้ำซุปที่ชอบ 1 ใน 4 แบบ แล้วรับหมูสไลซ์เพิ่มฟรี 1 ถาด มาคนเดียวก็อิ่มสบาย",
+      "cond": [
+        "เมื่อสั่งชุดชาบูหม้อเดี่ยว 1 ชุด",
+        "ทานที่ร้านเท่านั้น",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "art": {
+        "emoji": "🍲",
+        "headline": "ฟรีหมูสไลซ์",
+        "sub": "เมื่อสั่งชุดหม้อเดี่ยว",
+        "colors": [
+          "#B23A48",
+          "#4B1019"
+        ]
+      },
+      "en": {
+        "title": "Free sliced pork with a single-pot shabu",
+        "desc": "Choose one of four broths and get an extra tray of sliced pork free. Plenty even if you come alone.",
+        "cond": [
+          "When you order one single-pot shabu set.",
+          "Dine-in only.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "单人涮涮锅免费加一盘猪肉片",
+        "desc": "四种汤底任选其一，免费多得一盘猪肉片，一个人也能吃饱。",
+        "cond": [
+          "需点一份单人涮涮锅套餐。",
+          "仅限堂食。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    {
+      "key": "sample-spa-herbal",
+      "shop": "sample-spa",
+      "series": "ดูแลตัวเอง",
+      "title": "ประคบสมุนไพร 60 นาที ลด 30%",
+      "category": "beauty",
+      "tags": [
+        "สปา",
+        "ประคบ"
+      ],
+      "capacity": 100,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "คลายกล้ามเนื้อด้วยลูกประคบสมุนไพรไทยอุ่นๆ ในห้องเงียบสงบ จบด้วยชาสมุนไพร",
+      "cond": [
+        "กรุณาจองล่วงหน้าอย่างน้อย 1 วัน",
+        "ใช้ได้วันจันทร์ถึงศุกร์",
+        "1 สิทธิ์ต่อ 1 ท่าน"
+      ],
+      "art": {
+        "emoji": "🍃",
+        "headline": "ลด 30%",
+        "sub": "ประคบสมุนไพร 60 นาที",
+        "colors": [
+          "#6AA08A",
+          "#27503F"
+        ]
+      },
+      "en": {
+        "title": "60-minute herbal compress, 30% off",
+        "desc": "Ease tired muscles with warm Thai herbal compresses in a quiet room, then finish with herbal tea.",
+        "cond": [
+          "Please book at least one day ahead.",
+          "Monday to Friday only.",
+          "One per person."
+        ]
+      },
+      "zh": {
+        "title": "60 分钟草本热敷七折",
+        "desc": "在宁静的房间里用温热的泰国草本球舒缓肌肉，最后品一杯草本茶。",
+        "cond": [
+          "请至少提前一天预约。",
+          "仅限周一至周五使用。",
+          "每人限用一次。"
+        ]
+      }
+    },
+    {
+      "key": "sample-fashion-pair",
+      "shop": "sample-fashion",
+      "series": "ส่งท้ายปี ต้อนรับปีใหม่ 2570",
+      "title": "เสื้อยืดผ้านุ่ม 2 ตัว 399 บาท",
+      "category": "fashion",
+      "tags": [
+        "เสื้อยืด"
+      ],
+      "capacity": 250,
+      "opens": -1,
+      "days": 45,
+      "mode": "instant",
+      "desc": "เสื้อยืดผ้านุ่มใส่สบายกว่า 20 สี เลือกสีและไซซ์คละกันได้ 2 ตัวในราคาพิเศษ",
+      "cond": [
+        "เฉพาะเสื้อยืดสีพื้น",
+        "คละสีและไซซ์ได้",
+        "1 สิทธิ์ต่อ 1 ใบเสร็จ"
+      ],
+      "art": {
+        "emoji": "👕",
+        "headline": "2 ตัว 399.-",
+        "sub": "เสื้อยืดผ้านุ่ม",
+        "colors": [
+          "#3C8DAD",
+          "#164558"
+        ]
+      },
+      "en": {
+        "title": "Two soft T-shirts for 399 baht",
+        "desc": "Soft, comfy T-shirts in over 20 colours. Mix colours and sizes and take two at a special price.",
+        "cond": [
+          "Plain T-shirts only.",
+          "Mix any colours and sizes.",
+          "One per receipt."
+        ]
+      },
+      "zh": {
+        "title": "两件柔软 T 恤 399 泰铢",
+        "desc": "20 多种颜色的柔软舒适 T 恤，颜色尺码可混搭，两件享特价。",
+        "cond": [
+          "仅限纯色 T 恤。",
+          "颜色和尺码可混搭。",
+          "每张小票限用一次。"
+        ]
+      }
     }
   ]
 }

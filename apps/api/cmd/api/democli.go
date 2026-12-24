@@ -217,3 +217,46 @@ func demoMoreCLI() error {
 	}
 	return nil
 }
+
+// demoFullCLI fills everything the sample shops lack: what -demo-more,
+// -demo-shops and -demo-fill do, then their own pages (httpapi.DemoPages).
+func demoFullCLI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	db, err := platform.OpenDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	store := imageStore(cfg)
+	more, err := httpapi.DemoMore(ctx, db, store)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("coupons: %d added, %d ended ones open again for 30 days; places: %d added; branches: %d added\n",
+		more.Coupons, more.Renewed, more.Places.Places, more.Places.Branches)
+	shops, err := httpapi.DemoShops(ctx, db)
+	if err != nil {
+		return err
+	}
+	fill, err := httpapi.DemoFill(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("texts: %d shops got English/Chinese names; %d coupons got conditions, %d English/Chinese\n", shops.Names, fill.Conditions, fill.Translated)
+	pages, err := httpapi.DemoPages(ctx, db, store)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("shop pages: %d filled (logo, cover, kind, a few words); %d coupons got a picture; %d row of shops added to the Homepage\n",
+		pages.Shops, pages.Pictures, pages.Shelves)
+	fmt.Println("nothing deleted; the app shows it within a minute")
+	if store == nil {
+		fmt.Println("no picture bucket set (R2_BUCKET): the pictures show only in the development app")
+	}
+	return nil
+}

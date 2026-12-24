@@ -48,12 +48,20 @@ func main() {
 	demoPlaces := flag.Bool("demo-places", false, "UAT testing: add sample places with positions and branches of the sample shops at them; deletes nothing")
 	demoShops := flag.Bool("demo-shops", false, "fill the empty codes and English/Chinese names of the sample shops, places and branches; deletes nothing")
 	demoCampaigns := flag.Bool("demo-campaigns", false, "give the sample campaigns a picture and put them on the Homepage; deletes nothing")
+	demoFull := flag.Bool("demo-full", false, "UAT only: fill everything the sample shops lack (-demo-more, -demo-shops, -demo-fill, then logo, cover, words and coupon pictures); fills only what is empty, deletes nothing")
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(probe())
 	}
 	if *seedShowcase {
 		if err := showcaseCLI(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *demoFull {
+		if err := demoFullCLI(); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}

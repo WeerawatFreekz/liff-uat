@@ -33,7 +33,19 @@ var demoPlaces = []demoPlace{
 	{"NIMMAN", "ถนนนิมมานเหมินท์", "เชียงใหม่", []string{"เมืองเชียงใหม่", "นิมมาน", "สุเทพ"}, 18.7990, 98.9680, 500, "Nimmanhaemin Road", "宁曼路"},
 	{"PHUKET", "เซ็นทรัล ภูเก็ต", "ภูเก็ต", []string{"เมืองภูเก็ต", "วิชิต", "ถนนวิรัชหงส์หยก"}, 7.8916, 98.3683, 1000, "Central Phuket", "普吉尚泰"},
 	{"PATTAYA", "เซ็นทรัล พัทยา", "ชลบุรี", []string{"บางละมุง", "พัทยากลาง", "ถนนเลียบชายหาด"}, 12.9349, 100.8833, 1000, "Central Pattaya", "芭提雅尚泰"},
+	{"KKC", "เซ็นทรัล ขอนแก่น", "ขอนแก่น", []string{"เมืองขอนแก่น", "ถนนศรีจันทร์"}, 16.4330, 102.8256, 1000, "Central Khon Kaen", "孔敬尚泰"},
+	{"UDON", "เซ็นทรัล อุดร", "อุดรธานี", []string{"เมืองอุดรธานี", "ถนนประจักษ์"}, 17.4062, 102.8003, 1000, "Central Udon", "乌隆尚泰"},
+	{"HATYAI", "เซ็นทรัล หาดใหญ่", "สงขลา", []string{"หาดใหญ่", "ถนนกาญจนวณิชย์"}, 6.9917, 100.4827, 1000, "Central Hatyai", "合艾尚泰"},
+	{"WESTGATE", "เซ็นทรัล เวสต์เกต", "นนทบุรี", []string{"บางใหญ่", "ถนนรัตนาธิเบศร์"}, 13.8769, 100.4115, 1000, "Central WestGate", "尚泰西门"},
+	{"RANGSIT", "ฟิวเจอร์พาร์ค รังสิต", "ปทุมธานี", []string{"ธัญบุรี", "รังสิต", "ถนนพหลโยธิน"}, 13.9892, 100.6180, 1000, "Future Park Rangsit", "未来公园兰实"},
+	{"RAYONG", "เซ็นทรัล ระยอง", "ระยอง", []string{"เมืองระยอง", "ถนนบางนา-ตราด"}, 12.6975, 101.2677, 1000, "Central Rayong", "罗勇尚泰"},
+	{"KHAOYAI", "ถนนธนะรัชต์ เขาใหญ่", "นครราชสีมา", []string{"ปากช่อง", "เขาใหญ่"}, 14.5290, 101.3720, 1000, "Thanarat Road, Khao Yai", "考艾他那叻路"},
+	{"BKP", "เดอะมอลล์บางกะปิ", "กรุงเทพมหานคร", []string{"บางกะปิ", "รามคำแหง"}, 13.766, 100.642, 1000, "The Mall Bangkapi", "The Mall 购物中心 Bangkapi"},
+	{"BKAE", "เดอะมอลล์บางแค", "กรุงเทพมหานคร", []string{"บางแค", "เพชรเกษม"}, 13.713, 100.408, 1000, "The Mall Bangkae", "The Mall 购物中心 Bangkae"},
 }
+
+// demoPlaceKinds: what the sample places are, those that are not malls.
+var demoPlaceKinds = map[string]string{"JJ": "market", "NIMMAN": "other", "KHAOYAI": "other"}
 
 // demoShopPlaces: which sample shop has a branch at which place (by key).
 var demoShopPlaces = map[string][]string{
@@ -55,6 +67,45 @@ var demoShopPlaces = map[string][]string{
 	"sample-cafe":         {"NIMMAN"},
 	"sample-tea":          {"JJ", "CTW"},
 	"sample-bakery":       {"JJ"},
+	"sample-fashion":      {"JJ"},
+	"sample-shabu":        {"LADPRAO"},
+	"sample-spa":          {"CMFEST"},
+
+	// In the provinces their coupons are for (demoLabels).
+	"demo-baan-mor":      {"KKC"},
+	"demo-baibua-spa":    {"PHUKET"},
+	"demo-brew-lab":      {"NIMMAN", "CMFEST"},
+	"demo-cha-taiwan":    {"HATYAI"},
+	"demo-cinema-max":    {"LADPRAO", "CMFEST"},
+	"demo-happy-paws":    {"WESTGATE"},
+	"demo-iron-gym":      {"LADPRAO", "RANGSIT"},
+	"demo-kids-land":     {"PATTAYA", "RAYONG"},
+	"demo-krua-clean":    {"LADPRAO", "WESTGATE", "MEGA"},
+	"demo-moo-kata":      {"KKC", "UDON"},
+	"demo-mue-nuad":      {"CTW", "WESTGATE"},
+	"demo-nail-studio":   {"PATTAYA"},
+	"demo-phupha-resort": {"KHAOYAI"},
+	"demo-street-wear":   {"JJ", "CTW"},
+	"demo-sweet-moment":  {"NIMMAN"},
+
+	// Made-up branches too. Without: what is online, abroad or an event.
+	"demo-avis":            {"PHUKET", "PATTAYA"},
+	"demo-beauty-buffet":   {"MEGA", "LADPRAO"},
+	"demo-centara":         {"PHUKET", "PATTAYA"},
+	"demo-downtown":        {"CTW"},
+	"demo-drpong":          {"CTW"},
+	"demo-found-found":     {"PARAGON"},
+	"demo-friday-free-day": {"CTW"},
+	"demo-gourmet-eats":    {"PARAGON"},
+	"demo-harnn":           {"PARAGON", "ICONSIAM"},
+	"demo-homepro":         {"RANGSIT", "PHUKET"},
+	"demo-kofuku":          {"PARAGON"},
+	"demo-sb-design":       {"LADPRAO", "WESTGATE"},
+	"demo-sixt":            {"PHUKET", "PATTAYA"},
+	"demo-thai-watsadu":    {"WESTGATE", "PHUKET"},
+	"demo-the-mall":        {"BKP", "BKAE"},
+	"demo-yves-rocher":     {"MEGA", "CMFEST"},
+	"demo-zen":             {"CTW", "LADPRAO"},
 }
 
 // DemoPlacesDone: what DemoPlaces added.
@@ -69,8 +120,8 @@ func DemoPlaces(ctx context.Context, db *pgxpool.Pool) (DemoPlacesDone, error) {
 	ids := map[string]string{} // key -> place id
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		for _, p := range demoPlaces {
-			tag, err := tx.Exec(ctx, `INSERT INTO places (name, province, tags, lat, lng, radius_m, i18n) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-				ON CONFLICT (name) DO NOTHING`, p.name, p.province, p.tags, p.lat, p.lng, p.radius, demoNames([2]string{p.en, p.zh}))
+			tag, err := tx.Exec(ctx, `INSERT INTO places (name, province, tags, lat, lng, radius_m, i18n, kind) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+				ON CONFLICT (name) DO NOTHING`, p.name, p.province, p.tags, p.lat, p.lng, p.radius, demoNames([2]string{p.en, p.zh}), or(demoPlaceKinds[p.key], "mall"))
 			if err != nil {
 				return err
 			}

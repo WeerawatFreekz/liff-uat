@@ -114,3 +114,72 @@ func checkShowcasePicture(t *testing.T, what, name, url string) {
 		t.Errorf("%s: no picture %s.jpg (run scripts/showcase_images.py)", what, name)
 	}
 }
+
+// Every sample shop has all a page shows, within the limits of the form, and
+// branches at places that exist.
+func TestDemoPages(t *testing.T) {
+	d, err := loadPages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture := func(name string) {
+		if _, err := showcaseFiles.ReadFile("showcase/pages/" + name + ".jpg"); err != nil {
+			t.Errorf("%v (run scripts/showcase_images.py --pages)", err)
+		}
+	}
+	shops := map[string]bool{}
+	for _, s := range d.Shops {
+		if shops[s.Slug] || (demoShopNames[s.Slug] == [2]string{}) {
+			t.Errorf("%s: twice, or not a sample shop", s.Slug)
+		}
+		shops[s.Slug] = true
+		if s.Category == "" || !campaignCategories[s.Category] {
+			t.Errorf("%s: category %q", s.Slug, s.Category)
+		}
+		for lang, text := range map[string]string{"th": s.Th, "en": s.En, "zh": s.Zh} {
+			limit := maxAboutI18n
+			if lang == "th" {
+				limit = maxAbout
+			}
+			if n := len([]rune(text + demoAboutNotice[lang])); text == "" || n > limit {
+				t.Errorf("%s: %d letters in %s", s.Slug, n, lang)
+			}
+		}
+		picture(s.Slug + "-logo")
+		picture(s.Slug + "-cover")
+	}
+	for slug := range demoShopNames {
+		if !shops[slug] && slug != "demo-shop" {
+			t.Errorf("%s has no page", slug)
+		}
+	}
+	for _, c := range d.Coupons {
+		if !shops[c.Shop] || c.Title == "" {
+			t.Errorf("%s: shop %q", c.Key, c.Shop)
+		}
+		picture(c.Key)
+	}
+	places := map[string]string{}
+	for _, p := range demoPlaces {
+		places[p.key] = p.province
+	}
+	for slug, keys := range demoShopPlaces {
+		if !shops[slug] {
+			t.Errorf("branches of %s: no such sample shop", slug)
+		}
+		for _, k := range keys {
+			if places[k] == "" {
+				t.Errorf("%s: no place %s", slug, k)
+			}
+		}
+	}
+	// A coupon for certain provinces can be used at a branch there.
+	for _, l := range demoLabels {
+		for shop, provinces := range l.shops {
+			keys := demoShopPlaces[demoSlugPrefix+shop]
+			if len(provinces) > 0 && !slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(provinces, places[k]) }) {
+				t.Errorf("%s: no branch in %v", shop, provinces)
+			}
+		}
+	}
+}

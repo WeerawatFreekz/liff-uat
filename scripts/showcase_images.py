@@ -13,6 +13,10 @@ The extra coupons of more.json only (keeps the others):
 
     python scripts/showcase_images.py --more
 
+The logos, covers and missing coupon pictures of pages.json only:
+
+    python scripts/showcase_images.py --pages
+
 Original graphics only: no brand logos, no pictures taken from other sites.
 """
 
@@ -23,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -88,7 +93,7 @@ def page(art, shop, w, h):
     )
 
 
-def shoot(exe, tmp, name, markup, w, h):
+def shoot(exe, tmp, name, markup, w, h, out=OUT):
     src = tmp / (name + ".html")
     png = tmp / (name + ".png")
     src.write_text(markup, encoding="utf-8")
@@ -97,13 +102,14 @@ def shoot(exe, tmp, name, markup, w, h):
          f"--window-size={w},{h}", f"--screenshot={png}", src.as_uri()],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
     )
-    Image.open(png).convert("RGB").crop((0, 0, w, h)).save(OUT / (name + ".jpg"), "JPEG", quality=84, optimize=True)
+    Image.open(png).convert("RGB").crop((0, 0, w, h)).save(out / (name + ".jpg"), "JPEG", quality=84, optimize=True)
 
 
 def more():
     """Only the coupons of more.json (api -demo-more), next to the others."""
     data = json.loads((DATA / "showcase.json").read_text(encoding="utf-8"))
     names = {s["slug"]: s["name"].split(" (")[0] for s in data["shops"]}
+    names.update({s["slug"]: s["name"] for s in json.loads((DATA / "pages.json").read_text(encoding="utf-8"))["shops"] if "name" in s})
     extra = json.loads((DATA / "more.json").read_text(encoding="utf-8"))
     exe = chrome()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -116,7 +122,67 @@ def more():
     print(len(extra["coupons"]), "pictures in", OUT)
 
 
+FACE = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;width:{w}px;height:{h}px;overflow:hidden}}
+body{{background:linear-gradient(135deg,{c1} 0%,{c2} 100%);position:relative;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}}
+.ring{{position:absolute;border-radius:50%;background:rgba(255,255,255,.09)}}
+span{{position:absolute;transform:translate(-50%,-50%) rotate(var(--a));filter:drop-shadow(0 8px 18px rgba(0,0,0,.28));line-height:1}}
+.tag{{position:absolute;right:28px;top:20px;font:20px "Leelawadee UI","Noto Sans Thai",sans-serif;color:#fff;opacity:.6}}
+</style></head><body>{body}</body></html>"""
+
+
+def face(shop, cover):
+    """A shop's cover (16:9: its emojis in a row; the page puts the logo over
+    the bottom left) or its logo (1:1, seen round: the first emoji)."""
+    icons = list(graphemes(shop["emoji"]))
+    if not cover:
+        body = f'<div class="ring" style="inset:34px"></div><span style="left:50%;top:51%;font-size:200px;--a:0deg">{icons[0]}</span>'
+        return FACE.format(w=400, h=400, c1=shop["colors"][0], c2=shop["colors"][1], body=body)
+    body = ('<div class="ring" style="width:620px;height:620px;right:-180px;top:-240px"></div>'
+            '<div class="ring" style="width:460px;height:460px;left:-150px;bottom:-200px"></div>')
+    for icon, (x, y, size, a) in zip(icons, ((26, 46, 250, -6), (50, 58, 210, 5), (71, 38, 190, -4), (88, 66, 160, 8))):
+        body += f'<span style="left:{x}%;top:{y}%;font-size:{size}px;--a:{a}deg">{icon}</span>'
+    return FACE.format(w=1280, h=720, c1=shop["colors"][0], c2=shop["colors"][1], body=body + '<div class="tag">ภาพตัวอย่าง</div>')
+
+
+def graphemes(s):
+    """The emojis of a string: joined ones (ZWJ, variation selector) stay whole."""
+    out = []
+    for ch in s:
+        if out and (ch in "\u200d\ufe0f" or out[-1].endswith("\u200d")):
+            out[-1] += ch
+        else:
+            out.append(ch)
+    return out
+
+
+def pages():
+    """Only what pages.json names (api -demo-full), into pages/."""
+    data = json.loads((DATA / "pages.json").read_text(encoding="utf-8"))
+    shops = {s["slug"]: s for s in data["shops"]}
+    out = DATA / "pages"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir()
+    exe = chrome()
+    tmp = Path(tempfile.mkdtemp())
+    jobs = []
+    for slug, s in shops.items():
+        jobs.append((slug + "-logo", face(s, False), 400, 400))
+        jobs.append((slug + "-cover", face(s, True), 1280, 720))
+    for c in data["coupons"]:
+        s = shops[c["shop"]]
+        jobs.append((c["key"], page({**c, "colors": s["colors"]}, s["name"], 1080, 1080), 1080, 1080))
+    try:
+        with ThreadPoolExecutor(6) as pool:
+            list(pool.map(lambda j: shoot(exe, tmp, *j, out), jobs))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(len(jobs), "pictures in", out)
+
+
 def main():
+    if "--pages" in sys.argv:
+        return pages()
     if "--more" in sys.argv:
         return more()
     data = json.loads((DATA / "showcase.json").read_text(encoding="utf-8"))

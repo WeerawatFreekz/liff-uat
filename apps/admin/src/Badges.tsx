@@ -1,6 +1,6 @@
 // Badges shops earn from their numbers (apps/api/internal/httpapi/badges.go):
 // who has which one, and what each shop still lacks. Customers see them in
-// the app.
+// the app, of sample shops too: those are ranked among themselves.
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, categories, type BadgeKind, type BadgeShop, type BadgeView } from './api';
 
@@ -18,8 +18,8 @@ const KINDS: [BadgeKind, string][] = [
 ];
 const nameOf = (k: BadgeKind) => KINDS.find(([x]) => x === k)![1];
 const frontOf = (s: BadgeShop) => (s.front === 'people' ? `ใช้ ${s.used}` : s.front ? nameOf(s.front) : 'ไม่มี');
-const OUT = { sample: 'ร้านตัวอย่าง', private: 'ร้าน Private' };
 
+type From = 'all' | 'real' | 'sample';
 type Pick = '' | BadgeKind | 'none' | 'out';
 
 const num = (n: number) => n.toLocaleString('th-TH');
@@ -28,29 +28,21 @@ const fits = (s: BadgeShop, p: Pick) => (p === '' ? true : p === 'out' ? !!s.out
 const month = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function Badges({ onAuthError }: PageProps) {
-  const [demo, setDemo] = useState(false);
-  const [data, setData] = useState<BadgeView | null>(null);
+  const [from, setFrom] = useState<From>('all');
+  const [data, setData] = useState<{ real: BadgeView; sample: BadgeView } | null>(null);
   const [pick, setPick] = useState<Pick>('');
   const [q, setQ] = useState('');
   const [chosen, setChosen] = useState('');
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    let on = true; // switched again before this answer came
-    api.badges(demo).then(
-      (d) => {
-        if (!on) return;
-        setData(d);
-        setErr('');
-      },
+    Promise.all([api.badges(false), api.badges(true)]).then(
+      ([real, sample]) => setData({ real: { ...real, shops: real.shops.filter((s) => s.out !== 'sample') }, sample }),
       (e) => {
-        if (on && !onAuthError(e)) setErr((e as Error).message);
+        if (!onAuthError(e)) setErr((e as Error).message);
       },
     );
-    return () => {
-      on = false;
-    };
-  }, [demo, onAuthError]);
+  }, [onAuthError]);
 
   // On a phone the details are below the list: go there.
   function choose(id: string) {
@@ -59,11 +51,19 @@ export function Badges({ onAuthError }: PageProps) {
       requestAnimationFrame(() => document.querySelector('.desk-one')?.scrollIntoView({ block: 'start' }));
   }
 
-  const list = data?.shops ?? [];
+  const real = data?.real.shops ?? [];
+  const sample = data?.sample.shops ?? [];
+  const isSample = (s: BadgeShop) => sample.includes(s);
+  const list = from === 'real' ? real : from === 'sample' ? sample : [...real, ...sample].sort((a, b) => b.ever - a.ever);
   const words = q.trim().toLowerCase();
   const shown = list.filter((s) => fits(s, pick) && (!words || s.name.toLowerCase().includes(words)));
   const one = shown.find((s) => s.id === chosen) ?? shown[0];
-  const picks: [Pick, string][] = [['', 'ทุกร้าน'], ...KINDS, ['none', 'ยังไม่มีป้าย'], ['out', 'ไม่ร่วมจัดอันดับ']];
+  const picks: [Pick, string][] = [['', 'ทุกป้าย'], ...KINDS, ['none', 'ยังไม่มีป้าย'], ['out', 'ร้าน Private']];
+  const froms: [From, string, number][] = [
+    ['all', 'ทุกร้าน', real.length + sample.length],
+    ['real', 'ร้านจริง', real.length],
+    ['sample', 'ร้านตัวอย่าง', sample.length],
+  ];
 
   return (
     <main className="page">
@@ -72,21 +72,24 @@ export function Badges({ onAuthError }: PageProps) {
           <h1>ป้ายรางวัล</h1>
           <p className="muted small">ป้ายที่ลูกค้าเห็นในแอป ร้านไหนได้อะไร และได้เพราะอะไร</p>
         </div>
-        <div className="seg" role="group" aria-label="ข้อมูล">
-          <button type="button" aria-pressed={!demo} onClick={() => setDemo(false)}>
-            ข้อมูลจริง
-          </button>
-          <button type="button" aria-pressed={demo} onClick={() => setDemo(true)}>
-            ร้านตัวอย่าง
-          </button>
-        </div>
+        {sample.length > 0 && (
+          <div className="seg" role="group" aria-label="ร้านที่แสดง">
+            {froms.map(([k, label, n]) => (
+              <button key={k} type="button" aria-pressed={from === k} onClick={() => setFrom(k)}>
+                {label} {num(n)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {err && (
         <p className="err" role="alert">
           {err}
         </p>
       )}
-      {data?.demo && <p className="notice">ร้านตัวอย่างแข่งกันเอง ไม่ปนกับร้านจริง ยอดใช้เป็นตัวเลขสมมติ แต่คิดด้วยกติกาเดียวกัน</p>}
+      {from !== 'real' && sample.length > 0 && (
+        <p className="notice">ร้านตัวอย่างใช้ยอดสมมติและแข่งกันเอง ไม่ปนกับอันดับของร้านจริง แต่คิดด้วยกติกาเดียวกัน</p>
+      )}
       {!data && !err && <p className="muted">กำลังโหลด…</p>}
       {data && list.length === 0 && (
         <div className="card empty">
@@ -119,15 +122,18 @@ export function Badges({ onAuthError }: PageProps) {
                     <button type="button" aria-current={s === one ? 'true' : undefined} onClick={() => choose(s.id)}>
                       <b>{s.name}</b>
                       <Pill s={s} />
-                      <span className="muted small">คนใช้จริง {num(s.ever)} คน</span>
+                      <span className="muted small">
+                        {isSample(s) ? `ร้านตัวอย่าง ยอดสมมติ ${num(s.ever)} คน` : `คนใช้จริง ${num(s.ever)} คน`}
+                      </span>
                     </button>
                   </li>
                 ))}
               </ul>
-              <One s={one} month={month(data.month)} />
+              <One s={one} sample={isSample(one)} month={month(data.real.month)} />
             </div>
           )}
-          <Groups data={data} />
+          {from !== 'sample' && real.length > 0 && <Groups data={data.real} />}
+          {from !== 'real' && sample.length > 0 && <Groups data={data.sample} />}
         </>
       )}
     </main>
@@ -136,14 +142,14 @@ export function Badges({ onAuthError }: PageProps) {
 
 const Pill = ({ s }: { s: BadgeShop }) =>
   s.out ? (
-    <span className="pill closed">{OUT[s.out]}</span>
+    <span className="pill closed">ร้าน Private</span>
   ) : s.front ? (
     <span className="pill open">{frontOf(s)}</span>
   ) : (
     <span className="pill draft">ยังไม่มีป้าย</span>
   );
 
-function One({ s, month }: { s: BadgeShop; month: string }) {
+function One({ s, sample, month }: { s: BadgeShop; sample: boolean; month: string }) {
   const people: [string, ReactNode][] = [
     ['ทั้งหมด', `${num(s.ever)} คน`],
     [month, `${num(s.lastMonth)} คน`],
@@ -161,12 +167,12 @@ function One({ s, month }: { s: BadgeShop; month: string }) {
         <Pill s={s} />
       </div>
       <div className="desk-cols">
-        <Facts title="คนใช้จริง" rows={people} />
+        <Facts title={sample ? 'คนใช้ (ยอดสมมติ)' : 'คนใช้จริง'} rows={people} />
         <Facts title="ร้าน" rows={shop} />
       </div>
       <p className="muted small">นับเมื่อพนักงานสแกนหรือใส่รหัสร้านหรือสาขา 1 คนนับครั้งเดียวต่อร้าน</p>
       {s.out ? (
-        <p className="notice">{OUT[s.out]}ไม่ได้ป้าย และไม่ถูกนับในอันดับ</p>
+        <p className="notice">ร้าน Private ไม่ได้ป้าย และไม่ถูกนับในอันดับ</p>
       ) : (
         <div>
           <h3>ป้ายแต่ละแบบ</h3>
@@ -190,7 +196,7 @@ function One({ s, month }: { s: BadgeShop; month: string }) {
 /** Categories and areas: how many shops they have, and who won. */
 const Groups = ({ data }: { data: BadgeView }) => (
   <section className="card">
-    <h2>หมวดและย่านที่จัดอันดับ</h2>
+    <h2>หมวดและย่านที่จัดอันดับ{data.demo && ' (ร้านตัวอย่าง)'}</h2>
     <p className="muted small">
       คิดจากเดือน{month(data.month)} ต้องมีอย่างน้อย {num(data.needShops)} ร้าน {data.demo ? 'นับเฉพาะร้านตัวอย่าง' : 'ไม่นับร้านตัวอย่างและร้าน Private'}
     </p>

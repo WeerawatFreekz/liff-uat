@@ -1602,14 +1602,16 @@ function resultView(c, st, fresh = false) {
   const note = h(
     'p',
     null,
-    pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ไปดูคูปองอื่นต่อได้เลย') : t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'),
+    pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ไปดูคูปองอื่นต่อได้เลย') : t('เปิดใช้ตอนนี้ได้เลย หรือเปิดทีหลังได้ที่ "สิทธิ์ของฉัน"'),
   );
-  // Tapped before the coupon is in: wait for it here, then open the wallet.
-  const wallet = h('button', { class: 'btn', type: 'button' }, t('ดูสิทธิ์ของฉัน'));
-  wallet.onclick = () => {
-    if (done) return walletView();
-    busy(wallet, true, t('กำลังโหลด…'));
-    onDone = walletView;
+  // Straight to this coupon and its code, not to all of them; looking at it
+  // uses nothing and starts no time. Tapped before the coupon is in: wait here.
+  const openIt = () => couponAgain({ campaignId: c.id });
+  const show = h('button', { class: 'btn', type: 'button' }, t('เปิดคูปอง'));
+  show.onclick = () => {
+    if (done) return openIt();
+    busy(show, true, t('กำลังโหลด…'));
+    onDone = openIt;
   };
   const said = h('p', { class: 'muted small said', role: 'status' });
   const invite =
@@ -1637,7 +1639,7 @@ function resultView(c, st, fresh = false) {
             ),
             within ? h('p', { class: 'won-time' }, icon('alert'), h('span', null, within)) : null,
           ),
-          h('div', { class: 'won-next' }, wallet, h('div', { class: 'row' }, others, invite), said, ask),
+          h('div', { class: 'won-next' }, show, h('div', { class: 'row' }, others, invite), said, ask),
         )
       : h(
           'div',
@@ -1661,7 +1663,7 @@ function resultView(c, st, fresh = false) {
       if (s.status === 'granted') {
         done = true;
         claimedFromSearch(c, s);
-        note.textContent = t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้');
+        note.textContent = t('เปิดใช้ตอนนี้ได้เลย หรือเปิดทีหลังได้ที่ "สิทธิ์ของฉัน"');
         return onDone?.();
       }
       if (s.status && s.status !== 'queued') return resultView(c, s); // cannot happen while seats match the queue
@@ -1874,8 +1876,9 @@ function codeCard(code, display = 'all', source = 'random') {
   );
 }
 
-// The coupon in the language chosen meanwhile.
+// The customer's coupon as it is now; the wallet when it is not there.
 async function couponAgain(it) {
+  state.again = () => couponAgain(it);
   const alive = render(topbar(null), spinner());
   try {
     const now = (await api('/me/claims')).find((x) => x.campaignId === it.campaignId);
@@ -2914,10 +2917,10 @@ function nearHead(tabs, search, stops, title, alive) {
 function leadCard(c, open) {
   const quick = c.phase === 'open' && !c.claimed && !c.byBranch && !c.branchId && c.remaining > 0;
   const err = h('p', { class: 'err', role: 'alert' });
-  const btn = h('button', { class: 'btn', type: 'button' }, c.claimed ? t('ดูสิทธิ์ของฉัน') : quick ? t('รับคูปอง') : t('ดูคูปอง'));
+  const btn = h('button', { class: 'btn', type: 'button' }, c.claimed ? t('เปิดคูปอง') : quick ? t('รับคูปอง') : t('ดูคูปอง'));
   if (c.claimed) btn.classList.add('secondary');
   btn.onclick = async () => {
-    if (c.claimed) return walletView();
+    if (c.claimed) return couponAgain({ campaignId: c.id });
     if (!quick) return open();
     err.textContent = '';
     agreeTime(c, claim);

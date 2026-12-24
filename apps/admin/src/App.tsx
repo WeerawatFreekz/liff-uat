@@ -31,6 +31,7 @@ import { Overview } from './Overview';
 import { SearchAdmin } from './SearchAdmin';
 import { HomeAdmin } from './Home';
 import { JoinDesk } from './JoinDesk';
+import { Badges } from './Badges';
 import { toOffer, Trials } from './Trials';
 import { Seo } from './Seo';
 import { Screens } from './Screens';
@@ -317,6 +318,7 @@ export function App() {
         {view.name === 'places' && <PlacesPage {...page} />}
         {view.name === 'usage' && <UsagePage canClose={can(me, 'shops.edit')} {...page} />}
         {view.name === 'trials' && <Trials canEdit={can(me, 'shops.edit')} changed={countOffers} {...page} />}
+        {view.name === 'badges' && <Badges onAuthError={page.onAuthError} />}
         {view.name === 'join' && <JoinDesk reviewed={countWaiting} {...page} />}
         {view.name === 'search' && <SearchAdmin {...page} />}
         {view.name === 'coupons' && <ShopCoupons first={view.tab} {...page} />}

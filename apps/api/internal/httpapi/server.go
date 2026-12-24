@@ -230,6 +230,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/admin/search/brands/{id}", s.can(perm.SearchEdit, s.adminDeleteBrand))
 	mux.HandleFunc("PATCH /v1/admin/search/interpretations", s.can(perm.SearchEdit, s.adminMarkInterpretation))
 	mux.HandleFunc("GET /v1/admin/shops/trials", s.can(perm.ShopsView, s.adminTrials))
+	mux.HandleFunc("GET /v1/admin/shops/badges", s.can(perm.ShopsView, s.adminBadges))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.can(perm.ShopsEdit, s.adminUpdateWorkspace))
 	mux.HandleFunc("PUT /v1/admin/workspaces/{ws}/link-name", s.can(perm.ShopsEdit, s.adminSetShopLink))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/page", s.can(perm.ShopsView, s.adminShopPage))

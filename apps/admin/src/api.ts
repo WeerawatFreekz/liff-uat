@@ -772,6 +772,28 @@ export interface Trial {
   monthly: number; // claims a month at this pace
   plan: { name: string; price: number; quota: number; total: number } | null; // null = bigger than any
 }
+// Badges shops earn (Badges.tsx). In the order that decides which one shows.
+export type BadgeKind = 'top' | 'hot' | 'area' | 'love' | 'people' | 'new';
+export interface BadgeShop {
+  id: string;
+  name: string;
+  out: '' | 'sample' | 'private'; // takes no part
+  category: string;
+  ever: number; // people whose use staff confirmed, each once
+  lastMonth: number;
+  thisMonth: number;
+  days90: number;
+  back90: number; // of those, came on more than one day
+  badges: { kind: BadgeKind; got: boolean; note: string }[];
+  front: '' | BadgeKind; // the one that shows where there is room for one
+}
+export interface BadgeView {
+  at: string;
+  month: string; // 2026-11: the month the rankings are of
+  needShops: number;
+  shops: BadgeShop[];
+  groups: { kind: 'category' | 'area'; id: string; name: string; shops: number; got: string[] }[];
+}
 export type SpecialKind = 'area' | 'place' | 'brand' | 'system' | 'rude';
 export const linkKinds: [SpecialKind | 'shop', string][] = [
   ['shop', 'ร้าน'],
@@ -939,6 +961,7 @@ export const api = {
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
   trials: () => call<Trial[]>('GET', '/shops/trials'),
+  badges: () => call<BadgeView>('GET', '/shops/badges'),
   applications: () => call<Application[]>('GET', '/shops/applications'),
   applicationsWaiting: () => call<{ waiting: number; shops: number; site: number }>('GET', '/shops/applications/waiting'),
   siteApplications: (f: { status: string; role: string; q: string }) => call<SiteApplications>('GET', `/site-applications?${new URLSearchParams(f)}`),

@@ -1,7 +1,7 @@
 // The console's frame: the menu on the left (a drawer on small screens) and the page beside it.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'places' | 'join' | 'trials' | 'usage' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'roles' | 'account';
+export type Section = 'overview' | 'screens' | 'groups' | 'campaigns' | 'coupons' | 'shops' | 'places' | 'join' | 'trials' | 'badges' | 'usage' | 'home' | 'search' | 'texts' | 'seo' | 'customers' | 'login' | 'reports' | 'system' | 'users' | 'roles' | 'account';
 
 const ICON: Record<Section | 'menu' | 'out', string> = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -13,6 +13,7 @@ const ICON: Record<Section | 'menu' | 'out', string> = {
   places: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7a2.5 2.5 0 1 0 .01 0Z', // a map pin
   join: 'M4 10v10h9M4 10l2-6h12l2 6zM18 13v8M14 17h8', // a shop, and one more
   trials: 'M12 4a8 8 0 1 0 .01 0ZM12 8v4.5l3 2M9 2h6', // time running
+  badges: 'M12 3a6 6 0 1 0 .01 0ZM8.5 13.8 7 21l5-2.6L17 21l-1.5-7.2', // a rosette
   usage: 'M4 20V10M10 20V4M16 20v-6M14 9a3 3 0 1 0 .01 0ZM16.2 11.2 20 15', // bars, looked at closely
   home: 'M7 2.5h10v19H7zM7 8h10M9.5 11.5h5M9.5 14.5h5',
   search: 'M10.5 4a6.5 6.5 0 1 0 .01 0ZM15.3 15.3 20.5 20.5',
@@ -53,6 +54,7 @@ const MENU: { group: string; items: [Section, string][] }[] = [
       ['shops', 'ร้านค้า / สาขา'],
       ['join', 'ใบสมัคร'],
       ['trials', 'ช่วงใช้ฟรี'],
+      ['badges', 'ป้ายรางวัล'],
       ['usage', 'ตรวจการใช้'],
     ],
   },
@@ -96,6 +98,7 @@ export const SECTION_PERM: Partial<Record<Section, string>> = {
   places: 'shops.view',
   join: 'shops.approve',
   trials: 'shops.view',
+  badges: 'shops.view',
   usage: 'shops.view',
   home: 'home.edit',
   search: 'search.edit',

@@ -38,6 +38,7 @@ type Server struct {
 	OTPPerHour   int        // most OTP codes sent in an hour, all customers together; 0 = no limit
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	WebURL       string     // the customers' app on the web: https://app.sluxpop.com
+	LiffID       string     // of the app in LINE, for shops' links; "" = they open the web app
 	VendorURL    string     // the shops' back office: https://vendor.sluxpop.com
 	AdminToken   string     // optional: lets scripts call /v1/admin/* with a bearer token
 	AdminSealer  *adminauth.Sealer
@@ -50,6 +51,7 @@ type Server struct {
 	campaigns rowCache
 	home      homeCache
 	site      siteHomeCache
+	pages     shopPages
 	cards     shareCards
 	texts     textsCache
 	search    searchCache
@@ -86,6 +88,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/texts/{lang}", s.appTexts)
 	mux.HandleFunc("POST /v1/human", s.optionalUser(s.human))
 
+	mux.HandleFunc("GET /v1/shop-page", s.optionalUser(s.customerShopPage))
 	mux.HandleFunc("GET /v1/campaigns/{id}", s.optionalUser(s.getCampaign))
 	mux.HandleFunc("POST /v1/campaigns/{id}/claim", s.requireUser(s.act("coupon.claim", "campaign", "id", s.claim)))
 	mux.HandleFunc("GET /v1/campaigns/{id}/status", s.requireUser(s.claimStatus))
@@ -112,6 +115,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/usage", s.shopCan(perm.ShopOverview, s.vendorUsage))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/overview", s.shopCan(perm.ShopOverview, s.vendorOverview))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/account", s.shopCan(perm.ShopBilling, s.vendorAccount))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/page", s.shopCan(perm.ShopPage, s.vendorShopPage))
+	mux.HandleFunc("PUT /v1/vendor/shops/{ws}/page", s.shopCan(perm.ShopPage, s.vendorSaveShopPage))
+	mux.HandleFunc("PUT /v1/vendor/shops/{ws}/visibility", s.shopCan(perm.ShopPage, s.vendorSetVisibility))
+	mux.HandleFunc("GET /v1/vendor/shops/{ws}/logo", s.shopCan(perm.ShopPage, s.vendorLogo))
+	mux.HandleFunc("POST /v1/vendor/shops/{ws}/images", s.shopCan(perm.ShopPage, s.upload(s.vendorPicture)))
 	mux.HandleFunc("GET /v1/vendor/shops/{ws}/team", s.shopCan(perm.ShopTeam, s.vendorTeam))
 	mux.HandleFunc("POST /v1/vendor/shops/{ws}/invites", s.shopCan(perm.ShopTeam, s.vendorCreateInvite))
 	mux.HandleFunc("DELETE /v1/vendor/shops/{ws}/invites/{id}", s.shopCan(perm.ShopTeam, s.vendorRevokeInvite))
@@ -220,6 +228,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/shops/trials", s.can(perm.ShopsView, s.adminTrials))
 	mux.HandleFunc("PATCH /v1/admin/workspaces/{ws}", s.can(perm.ShopsEdit, s.adminUpdateWorkspace))
 	mux.HandleFunc("PUT /v1/admin/workspaces/{ws}/link-name", s.can(perm.ShopsEdit, s.adminSetShopLink))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/page", s.can(perm.ShopsView, s.adminShopPage))
+	mux.HandleFunc("PUT /v1/admin/workspaces/{ws}/page", s.can(perm.ShopsEdit, s.adminSaveShopPage))
+	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/logo", s.can(perm.ShopsView, s.adminLogo))
+	mux.HandleFunc("PUT /v1/admin/workspaces/{ws}/visibility", s.can(perm.ShopsEdit, s.adminSetVisibility))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/links", s.can(perm.ShopsEdit, s.adminAddShopLink))
+	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/links/{code}/close", s.can(perm.ShopsEdit, s.adminCloseShopLink))
 	mux.HandleFunc("GET /v1/admin/workspaces/{ws}/team", s.can(perm.ShopsView, s.adminShopTeam))
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/team/invites", s.can(perm.ShopsAccounts, s.adminShopInvite))
 	mux.HandleFunc("POST /v1/admin/workspaces/{ws}/team/invites/{id}/revoke", s.can(perm.ShopsAccounts, s.adminShopRevokeInvite))

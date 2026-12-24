@@ -225,13 +225,19 @@ func (s *Server) shopOptions(w http.ResponseWriter, r *http.Request) {
 
 // POST /v1/shop/photo {"data": "<base64 of the picture>"} — the shopfront.
 func (s *Server) shopPhoto(w http.ResponseWriter, r *http.Request) {
+	sess, _ := sessionFrom(r)
+	s.takePicture(w, r, "rl:shoppic:"+sess.UserID)
+}
+
+// takePicture stores a picture sent by a shop's people. limit: whose daily
+// allowance it counts against.
+func (s *Server) takePicture(w http.ResponseWriter, r *http.Request, limit string) {
 	if s.Images == nil {
 		writeErr(w, http.StatusServiceUnavailable, "uploads_off", "ยังอัปโหลดรูปไม่ได้ในตอนนี้")
 		return
 	}
-	sess, _ := sessionFrom(r)
 	ctx := r.Context()
-	if !s.allow(ctx, "rl:shoppic:"+sess.UserID, shopPicturesPerDay, 24*time.Hour) {
+	if !s.allow(ctx, limit, shopPicturesPerDay, 24*time.Hour) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "อัปโหลดรูปบ่อยเกินไป ลองใหม่พรุ่งนี้")
 		return
 	}

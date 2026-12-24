@@ -375,7 +375,7 @@ func validRedeemCode(c string) bool {
 func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		RedeemCode *string      `json:"redeemCode"`
-		I18n       translations `json:"i18n"`         // its name; nil = unchanged
+		I18n       translations `json:"i18n"`         // its name, and introduction (shoplinks.go); nil = unchanged
 		ClaimCap   *int         `json:"claimCap"`     // trial cap: a new cap; nil = unchanged
 		NoCap      bool         `json:"noCap"`        // lift the trial cap and its end: the shop has a package
 		TrialLast  *string      `json:"trialLastDay"` // the last free day, 2027-02-04; nil = unchanged
@@ -402,7 +402,7 @@ func (s *Server) adminUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		day = day.AddDate(0, 0, 1)
 		ends = &day
 	}
-	if msg := s.cleanI18n(in.I18n, maxI18nTitle, 0); msg != "" {
+	if msg := s.cleanI18n(in.I18n, maxI18nTitle, maxAboutI18n); msg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}

@@ -21,6 +21,33 @@ export interface Workspace {
   i18n: I18n;
 }
 
+// A shop's page in the app, and the links and QR signs that lead to it.
+export type LinkChannel = 'rich_menu' | 'facebook' | 'sign' | 'other';
+export interface ShopLink {
+  code: string;
+  channel: LinkChannel;
+  branchId: string; // a sign's; '' = the shop
+  note: string; // '' = one of those every shop has
+  url: string;
+  opens: number; // last 30 days
+  claims: number;
+}
+export interface ShopPageInput {
+  logoUrl: string;
+  coverUrl: string;
+  about: string;
+  i18n: I18n; // the introduction in other languages, as description
+  lineOa: string;
+}
+export interface ShopPageData extends ShopPageInput {
+  name: string;
+  photoUrl: string; // the shopfront, shown while there is no cover
+  private: boolean;
+  nameUrl: string; // '' = no named link
+  branches: { id: string; name: string }[];
+  links: ShopLink[];
+}
+
 // A level on the Homepage while it lasts (Boost.tsx); null = normal.
 export interface Boost {
   level: 1 | 2; // 1 recommended, 2 pinned
@@ -198,7 +225,7 @@ async function request<T>(method: string, path: string, body?: unknown, read?: (
 const call = request;
 
 export type ShelfKind = 'manual' | 'open_now' | 'upcoming' | 'ending_soon' | 'newest' | 'popular' | 'for_you'
-  | 'series_cards' | 'series' | 'category_cards' | 'category' | 'wallet';
+  | 'shops' | 'series_cards' | 'series' | 'category_cards' | 'category' | 'wallet';
 export type BannerTarget = 'none' | 'coupon' | 'coupons' | 'series';
 
 // Same ids as campaignCategories in the API.
@@ -944,6 +971,12 @@ export const api = {
   shopTeam: (ws: string) => call<ShopTeam>('GET', `/workspaces/${ws}/team`),
   shopInvite: (ws: string, c: TeamChange) => call<{ id: string; link: string; expiresAt: string }>('POST', `/workspaces/${ws}/team/invites`, c),
   shopRevokeInvite: (ws: string, id: string) => call<{ ok: boolean }>('POST', `/workspaces/${ws}/team/invites/${id}/revoke`, {}),
+  shopPage: (ws: string) => call<ShopPageData>('GET', `/workspaces/${ws}/page`),
+  saveShopPage: (ws: string, body: ShopPageInput) => call<{ ok: boolean }>('PUT', `/workspaces/${ws}/page`, body),
+  setShopVisibility: (ws: string, hidden: boolean) => call<{ ok: boolean }>('PUT', `/workspaces/${ws}/visibility`, { private: hidden }),
+  shopLogo: (ws: string) => call<{ data: string }>('GET', `/workspaces/${ws}/logo`),
+  addShopLink: (ws: string, body: { channel: LinkChannel; branchId: string; note: string }) => call<{ code: string }>('POST', `/workspaces/${ws}/links`, body),
+  closeShopLink: (ws: string, code: string, renew: boolean) => call<{ code: string }>('POST', `/workspaces/${ws}/links/${code}/close`, { renew }),
   shopHelp: (ws: string) => call<ShopHelp>('GET', `/workspaces/${ws}/help`),
   actAs: (ws: string, body: { role: string; branchId: string; reason: string }) => call<{ link: string; endsAt: string }>('POST', `/workspaces/${ws}/act-as`, body),
   resetBranchCode: (ws: string, id: string, body: { reason: string; note: string }) => call<{ redeemCode: string }>('POST', `/workspaces/${ws}/branches/${id}/reset-code`, body),

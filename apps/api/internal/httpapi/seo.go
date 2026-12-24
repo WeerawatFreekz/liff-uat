@@ -61,7 +61,7 @@ var seoHead = template.Must(template.New("seo").Parse(`<title>{{.Title}}</title>
 {{end}}<meta name="twitter:card" content="summary_large_image">
 `))
 
-// GET /v1/seo/head?c=<coupon> — a piece of HTML, not JSON.
+// GET /v1/seo/head?c=<coupon>, ?q=<code> or ?s=<name of a shop's link> — a piece of HTML, not JSON.
 func (s *Server) seoHeadHTML(w http.ResponseWriter, r *http.Request) {
 	v, err := s.loadSEO(r.Context())
 	if err != nil {
@@ -69,6 +69,7 @@ func (s *Server) seoHeadHTML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.couponHead(r.Context(), &v, r.URL.Query().Get("c"))
+	s.shopHead(r.Context(), &v, r.URL.Query().Get)
 	var b bytes.Buffer
 	if err := seoHead.Execute(&b, v); err != nil {
 		s.internal(w, "seo head", err)

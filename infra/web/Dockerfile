@@ -28,6 +28,8 @@ COPY apps/api/internal/apptexts/texts.json /src/apps/api/internal/apptexts/
 COPY apps/liff/src/icons.json /src/apps/liff/src/
 # ... and shows its share picture (SEO).
 COPY apps/liff/public/og.png /src/apps/liff/public/
+# ... and draws the same QR signs as the shops' back office.
+COPY apps/vendor/src/sign.ts /src/apps/vendor/src/
 RUN npm run build
 
 # Unprivileged nginx: runs as non-root on port 8080.

@@ -91,6 +91,7 @@ type homeShelf struct {
 	Categories []homeCategory `json:"categories,omitempty"` // category_cards, for apps opened before buttons
 	Buttons    []homeButton   `json:"buttons,omitempty"`    // category_cards
 	Wallet     []myClaim      `json:"wallet,omitempty"`     // wallet: the person's usable coupons, ending soonest first
+	Shops      []shopFace     `json:"shops,omitempty"`      // shops: those with coupons to claim
 
 	max      int          // for_you, wallet: filled per person up to this many
 	names    []string     // series_cards, series: which campaigns
@@ -122,6 +123,7 @@ type homeFeed struct {
 	bannerItems map[string][]homeCard
 	shelfItems  map[string][]homeCard   // shelf id: its coupons, up to listMax
 	shelfSeries map[string][]homeSeries // series_cards shelf id: its campaigns, up to listMax
+	shelfShops  map[string][]shopFace   // shops shelf id: its shops, up to listMax
 	places      []nearPlace
 }
 
@@ -140,6 +142,7 @@ func (c *homeCache) forget() {
 // Shown before the admin has made any shelf, so the page is never empty.
 var defaultShelves = []homeShelf{
 	{ID: "00000000-0000-0000-0000-000000000005", Title: "เลือกตามหมวดหมู่", Kind: "category_cards"},
+	{ID: "00000000-0000-0000-0000-000000000007", Title: "ร้านใน SLUXPOP", Kind: "shops"},
 	{ID: "00000000-0000-0000-0000-000000000006", Title: "แคมเปญ", Kind: "series_cards"},
 	{ID: "00000000-0000-0000-0000-000000000003", Title: "ยอดนิยม", Kind: "popular"},
 	{ID: "00000000-0000-0000-0000-000000000004", Title: "แนะนำสำหรับคุณ", Kind: "for_you"},
@@ -153,9 +156,10 @@ const cardSelect = `
 	FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id`
 
 // Live campaigns only: published, not closed. Drafts are hidden by RLS too.
-// Not those of a shop that takes no new claims now (trial.go).
+// Not those of a shop that takes no new claims now (trial.go), nor of a
+// private one, which is reached by its own links only (shoppage.go).
 const cardLive = ` c.status = 'open' AND c.closes_at > now()
-	AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND ` + shopFullSQL + `)`
+	AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND (w.private OR ` + shopFullSQL + `))`
 
 // The coupon's level while it lasts (migration 0028): pinned 2, recommended 1.
 // Shelves the system fills put higher levels first and keep their own order
@@ -318,7 +322,8 @@ func (s *Server) loadBanners(ctx context.Context, f *homeFeed) error {
 		FROM home_banners b LEFT JOIN campaigns c ON c.id = b.campaign_id
 		WHERE b.active
 		  AND (b.starts_at IS NULL OR b.starts_at <= now()) AND (b.ends_at IS NULL OR b.ends_at > now())
-		  AND (b.target <> 'coupon' OR (c.status = 'open' AND c.closes_at > now()))
+		  AND (b.target <> 'coupon' OR (c.status = 'open' AND c.closes_at > now()
+		       AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND w.private)))
 		ORDER BY b.sort, b.created_at LIMIT 200`)
 	if err != nil {
 		return err
@@ -412,7 +417,7 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 	}
 	trend := s.trending(ctx, now)
 	s.rankPlaces(ctx, feed, trend)
-	feed.shelfItems, feed.shelfSeries = map[string][]homeCard{}, map[string][]homeSeries{}
+	feed.shelfItems, feed.shelfSeries, feed.shelfShops = map[string][]homeCard{}, map[string][]homeSeries{}, map[string][]shopFace{}
 	// show: the first items of a shelf, the rest behind "ดูทั้งหมด".
 	show := func(d *shelfDef, all []homeCard) {
 		all = all[:min(len(all), listMax)]
@@ -450,6 +455,17 @@ func (s *Server) loadHomeFeed(ctx context.Context) (*homeFeed, error) {
 			}
 			if items := feed.series[d.names[0]]; len(items) > 0 {
 				show(&d, items)
+			}
+			continue
+		case "shops":
+			all, err := s.homeShops(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("shops: %w", err)
+			}
+			if len(all) > 0 {
+				feed.shelfShops[d.ID] = all
+				d.Shops, d.More = all[:min(len(all), d.max)], len(all) > d.max
+				feed.Shelves = append(feed.Shelves, d.homeShelf)
 			}
 			continue
 		case "category_cards":
@@ -528,6 +544,9 @@ func (sh homeShelf) in(lang string) homeShelf {
 		}
 		sh.Series = list
 	}
+	if sh.Shops != nil {
+		sh.Shops = shopsIn(sh.Shops, lang)
+	}
 	return sh
 }
 
@@ -558,6 +577,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		Items       []homeCard   `json:"items"`
 		Ranked      bool         `json:"ranked,omitempty"` // "Most popular": numbered
 		Series      []homeSeries `json:"series,omitempty"` // a shelf of campaign cards: its campaigns instead of items
+		Shops       []shopFace   `json:"shops,omitempty"`  // a shelf of shops: they, instead of items
 		Now         time.Time    `json:"now"`
 	}{Now: time.Now()}
 	lang := langOf(r)
@@ -584,6 +604,8 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 				items = s.forYou(ctx, feed, sess.UserID, claimed, "")
 			} else if list := feed.shelfSeries[id]; list != nil {
 				out.Series = homeShelf{Series: list}.in(lang).Series
+			} else if list := feed.shelfShops[id]; list != nil {
+				out.Shops = shopsIn(list, lang)
 			} else {
 				items = feed.shelfItems[id]
 			}
@@ -606,7 +628,7 @@ func (s *Server) homeList(w http.ResponseWriter, r *http.Request) {
 		in := feed.seriesInfo[out.Title]
 		out.Title, out.ImageURL, out.Description = in.i18n.title(lang, out.Title), in.i18n.image(lang, in.image), in.i18n.description(lang, in.description)
 	}
-	if len(out.Series) > 0 {
+	if len(out.Series) > 0 || len(out.Shops) > 0 {
 		out.Items = []homeCard{}
 		writeJSON(w, http.StatusOK, out)
 		return

@@ -7,8 +7,9 @@ import { Overview } from './Overview';
 import { TeamPage } from './Team';
 import { ScanPage } from './Scan';
 import { HelpPage } from './Help';
+import { ShopPagePage } from './ShopPage';
 
-type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'help' } | { name: 'join'; token: string };
+type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'help' } | { name: 'page' } | { name: 'join'; token: string };
 
 // The invitation token stays in the address's #part, which browsers never send.
 function parse(hash: string): Route {
@@ -17,6 +18,7 @@ function parse(hash: string): Route {
   if (hash === '#/team') return { name: 'team' };
   if (hash === '#/scan') return { name: 'scan' };
   if (hash === '#/help') return { name: 'help' };
+  if (hash === '#/page') return { name: 'page' };
   return { name: 'overview' };
 }
 
@@ -139,6 +141,7 @@ export function App() {
   const tabs = [
     { key: 'scan', label: 'สแกน', show: can(shop, 'shop.redeem') },
     { key: 'overview', label: 'ภาพรวม', show: can(shop, 'shop.overview') },
+    { key: 'page', label: 'หน้าร้านและ QR', show: can(shop, 'shop.page') },
     { key: 'team', label: 'ทีม', show: can(shop, 'shop.team') },
     { key: 'help', label: 'สาขาและแจ้งเตือน', show: can(shop, 'shop.overview') },
   ].filter((t) => t.show);
@@ -197,6 +200,8 @@ export function App() {
       <main className="page" key={shop.id}>
         {route.name === 'help' && can(shop, 'shop.overview') ? (
           <HelpPage shop={shop} />
+        ) : route.name === 'page' && can(shop, 'shop.page') ? (
+          <ShopPagePage shop={shop} />
         ) : route.name === 'scan' && can(shop, 'shop.redeem') ? (
           <ScanPage shop={shop} />
         ) : route.name === 'team' && can(shop, 'shop.team') ? (

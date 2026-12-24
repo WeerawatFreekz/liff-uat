@@ -32,7 +32,7 @@ type Spec struct {
 var (
 	GroupBys = []string{"", "shop", "campaign", "category", "source", "day", "branch", "province"}
 	Metrics  = []string{"views", "claims", "used", "rate"}
-	Sources  = []string{"banner", "shelf", "search", "near", "link", ""}
+	Sources  = []string{"banner", "shelf", "search", "near", "shop", "link", ""}
 	Everys   = []string{"day", "week", "month"}
 )
 

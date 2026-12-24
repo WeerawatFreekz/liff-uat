@@ -67,6 +67,7 @@ type Config struct {
 	AuthDevBypass bool
 
 	WebURL    string // the customers' app on the web
+	LiffID    string // the app in LINE; "" = shops' links open the web app
 	VendorURL string // the shops' back office
 
 	ShutdownTimeout time.Duration
@@ -82,6 +83,7 @@ func Load() (Config, error) {
 		AdminToken:        os.Getenv("ADMIN_TOKEN"),
 		AdminURL:          strings.TrimRight(getenv("ADMIN_URL", "https://admin.localhost"), "/"),
 		WebURL:            strings.TrimRight(getenv("WEB_URL", "https://app.localhost"), "/"),
+		LiffID:            os.Getenv("LIFF_ID"),
 		VendorURL:         strings.TrimRight(getenv("VENDOR_URL", "https://vendor.localhost"), "/"),
 		AdminIssuer:       getenv("ADMIN_TOTP_ISSUER", "Platform Admin"),
 		OTPProvider:       getenv("OTP_PROVIDER", "console"),

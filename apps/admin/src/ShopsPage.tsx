@@ -6,12 +6,14 @@ import { api, type I18n, type Usage, type Workspace } from './api';
 import { PlacesCard, ShopBranches, useBranches, type BranchStore } from './Branches';
 import { ActAs, BranchHelp, BranchState, ShopHistory, useShopHelp, type HelpStore } from './ShopHelp';
 import { ShopTeam } from './ShopTeam';
+import { ShopFront } from './ShopFront';
 import { LangFields } from './Translations';
 import { usedHow } from './redeemHow';
 
-type Tab = 'overview' | 'branches' | 'team' | 'history';
+type Tab = 'overview' | 'page' | 'branches' | 'team' | 'history';
 const TABS: [Tab, string][] = [
   ['overview', 'ภาพรวม'],
+  ['page', 'หน้าร้านและลิงก์'],
   ['branches', 'สาขา'],
   ['team', 'ทีมร้าน'],
   ['history', 'ประวัติ'],
@@ -261,6 +263,7 @@ function ShopPage({
             <ShopUse shop={shop} closed={closed} toBranches={() => setTab('branches')} onAuthError={onAuthError} />
           </>
         )}
+        {tab === 'page' && <ShopFront shop={shop} edit={edit} {...page} />}
         {tab === 'branches' && (
           <ShopBranches
             shop={shop}

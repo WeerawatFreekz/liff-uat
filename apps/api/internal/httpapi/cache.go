@@ -21,6 +21,7 @@ type campaignRow struct {
 	ShopName                         string
 	ShopI18n                         translations
 	ShopFull                         bool // the shop takes no new claims now (trial.go)
+	ShopPrivate                      bool // reached by the shop's own links only (shoppage.go)
 	UseMinutes                       int
 	useTimer
 }

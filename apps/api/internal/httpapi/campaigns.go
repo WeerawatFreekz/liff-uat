@@ -24,7 +24,8 @@ type campaignView struct {
 	Conditions  string    `json:"conditions"`
 	ImageURL    string    `json:"imageUrl"`
 	ShopName    string    `json:"shopName"`
-	ShareURL    string    `json:"shareUrl"` // its page on the web, whose preview is share.go
+	ShopPrivate bool      `json:"shopPrivate,omitempty"` // the app shows this shop only
+	ShareURL    string    `json:"shareUrl"`              // its page on the web, whose preview is share.go
 	Capacity    int       `json:"capacity"`
 	Remaining   int       `json:"remaining"`
 	OpensAt     time.Time `json:"opensAt"`
@@ -139,7 +140,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	lang := langOf(r)
 	c := campaignView{
 		ID: row.ID, Title: row.I18n.title(lang, row.Title), Description: row.I18n.description(lang, row.Description),
-		Conditions: row.I18n.conditions(lang, row.Conditions), ImageURL: row.I18n.image(lang, row.ImageURL), ShopName: row.ShopI18n.title(lang, row.ShopName),
+		Conditions: row.I18n.conditions(lang, row.Conditions), ImageURL: row.I18n.image(lang, row.ImageURL), ShopName: row.ShopI18n.title(lang, row.ShopName), ShopPrivate: row.ShopPrivate,
 		ShareURL: s.WebURL + "/?c=" + row.ID,
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
 		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)), UseMinutes: row.UseMinutes, useTimer: row.useTimer,
@@ -188,9 +189,10 @@ func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, e
 		SELECT id::text, title, description, conditions, image_url, capacity, granted_count, opens_at, closes_at, status, claim_mode, provinces, branch_quota, i18n, COALESCE(use_minutes, 0), COALESCE(timer_minutes, 0), timer_end,
 		       (SELECT name FROM workspaces w WHERE w.id = campaigns.workspace_id), (SELECT i18n FROM workspaces w WHERE w.id = campaigns.workspace_id),
 		       `+campaignBranchesSQL+`,
-		       (SELECT `+shopFullSQL+` FROM workspaces w WHERE w.id = campaigns.workspace_id)
+		       (SELECT `+shopFullSQL+` FROM workspaces w WHERE w.id = campaigns.workspace_id),
+		       (SELECT private FROM workspaces w WHERE w.id = campaigns.workspace_id)
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches, &r.ShopFull)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches, &r.ShopFull, &r.ShopPrivate)
 	return r, err
 }
 
@@ -272,13 +274,16 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 			s.internal(w, "claim now", err)
 			return
 		}
+		if st.Status == queue.StatusGranted {
+			s.countLinkClaim(r, id, sess.UserID)
+		}
 		writeJSON(w, http.StatusOK, st)
 		return
 	}
 
 	// Exactly as many people as there are seats get into the queue, so a
 	// place in it is a coupon; everyone after is told "full" right away.
-	n, _, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), branch, seats, func() (queue.Seed, error) {
+	n, fresh, err := s.Queue.Enqueue(ctx, id, sess.UserID, claimSource(r), branch, seats, func() (queue.Seed, error) {
 		return s.queueSeed(ctx, id)
 	})
 	if errors.Is(err, queue.ErrBranchFull) {
@@ -292,6 +297,9 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internal(w, "enqueue", err)
 		return
+	}
+	if fresh {
+		s.countLinkClaim(r, id, sess.UserID)
 	}
 	st, err := s.state(ctx, id, sess.UserID)
 	if err != nil {

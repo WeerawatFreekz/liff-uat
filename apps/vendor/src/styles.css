@@ -412,6 +412,7 @@ a {
   background: var(--soft);
 }
 .choice input {
+  flex: none;
   width: 20px;
   height: 20px;
   margin-top: 3px;
@@ -716,4 +717,162 @@ a {
   .go-work > .btn {
     flex: 1 1 100%;
   }
+}
+
+/* The shop's page, links and QR signs */
+.choices.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  margin-bottom: 8px;
+}
+.choices.two .choice {
+  background: #fff;
+}
+.choices.two .choice:has(input:checked) {
+  background: var(--soft);
+}
+.choice span > .small + .small {
+  margin-top: 4px;
+}
+.plain {
+  font-weight: 400;
+}
+.field select,
+.field textarea {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #c9cdd4;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+  background: #fff;
+}
+.field textarea {
+  resize: vertical;
+}
+.field .seg {
+  align-self: flex-start;
+}
+.field.pick {
+  max-width: 420px;
+  margin-bottom: 12px;
+}
+.sign-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.sign-view {
+  flex: 0 1 260px;
+  aspect-ratio: 1050 / 1485;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.sign-view img {
+  display: block;
+  width: 100%;
+}
+.sign-side {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sign-side p {
+  margin: 0;
+}
+.copy-line {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.copy-line .mono {
+  flex: 1;
+  min-width: 0;
+}
+.copy-line .btn {
+  flex: none;
+}
+.how summary {
+  cursor: pointer;
+  color: var(--deep);
+  padding: 10px 0;
+}
+.how ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.pic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.pic-logo,
+.pic-cover {
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.pic-logo {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+}
+.pic-cover {
+  width: min(100%, 288px);
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+.none {
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.crop {
+  border: 0;
+  border-radius: 16px;
+  padding: 18px;
+  width: min(480px, calc(100vw - 24px));
+  color: var(--ink);
+  font-weight: 400;
+}
+.crop::backdrop {
+  background: rgba(22, 24, 29, 0.55);
+}
+.crop h2 {
+  margin: 0;
+}
+.crop-stage {
+  position: relative;
+  width: 100%;
+  max-height: 56vh;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--line);
+  touch-action: none;
+  cursor: grab;
+}
+.crop-photo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  max-width: none;
+}
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.crop-zoom input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  accent-color: var(--brand);
 }

@@ -24,6 +24,7 @@ export const sourceName: Record<Source, string> = {
   shelf: 'ชั้นวางหน้าแรก',
   search: 'ค้นหา',
   near: 'ใกล้ฉัน',
+  shop: 'หน้าร้าน',
   link: 'ลิงก์ใน LINE',
   '': 'ไม่ทราบที่มา',
 };

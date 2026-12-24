@@ -128,7 +128,7 @@ export function LangFields({
 }: {
   i18n: I18n;
   setI18n: (v: I18n) => void;
-  title: LangText;
+  title?: LangText; // none = the text is all there is
   image?: { value: string; onChange: (url: string) => void; hint: string; wide?: boolean };
   text?: LangText;
   lang?: Lang; // to follow it outside, e.g. in a preview
@@ -178,8 +178,8 @@ export function LangFields({
 
   return (
     <>
-      <LangSwitch lang={lang} setLang={setLang} done={(l) => !!i18n[l]?.title} />
-      {field(title, 'title')}
+      <LangSwitch lang={lang} setLang={setLang} done={(l) => !!(title ? i18n[l]?.title : i18n[l]?.description)} />
+      {title && field(title, 'title')}
       {image &&
         (other ? (
           <ImageField

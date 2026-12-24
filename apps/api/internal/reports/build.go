@@ -63,7 +63,7 @@ type campaign struct {
 
 var sourceNames = map[string]string{
 	"banner": "แบนเนอร์หน้าแรก", "shelf": "ชั้นวางหน้าแรก", "search": "ค้นหา",
-	"near": "ใกล้ฉัน", "link": "ลิงก์ใน LINE", "": "ไม่ทราบที่มา",
+	"near": "ใกล้ฉัน", "shop": "หน้าร้าน", "link": "ลิงก์ใน LINE", "": "ไม่ทราบที่มา",
 }
 
 var categoryNames = map[string]string{

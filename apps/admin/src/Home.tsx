@@ -25,6 +25,7 @@ export const shelfKindLabel: Record<ShelfKind, string> = {
   newest: 'อัตโนมัติ: คูปองใหม่ล่าสุด',
   popular: 'อัตโนมัติ: ยอดนิยม (คนกดรับมากสุด 3 วัน)',
   for_you: 'อัตโนมัติ: แนะนำสำหรับคุณ (ตามประวัติการดู)',
+  shops: 'ร้าน: โลโก้ร้านที่เปิดคูปองอยู่ แตะเพื่อเข้าหน้าร้าน',
   series_cards: 'แคมเปญ: การ์ดแคมเปญ แตะเพื่อดูคูปองข้างใน',
   series: 'แคมเปญ: คูปองของแคมเปญเดียว',
   category_cards: 'หมวดหมู่: ให้ลูกค้าเลือกหมวด',
@@ -264,7 +265,7 @@ export function HomeAdmin({
                     <div className="muted small">
                       {shelfKindLabel[s.kind]}
                       {shelfOf(s)}
-                      {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ใบ`} · ลำดับที่ {i + 1}
+                      {s.kind !== 'category_cards' && ` · สูงสุด ${s.maxItems} ${s.kind === 'shops' ? 'ร้าน' : 'ใบ'}`} · ลำดับที่ {i + 1}
                     </div>
                     <div className="muted small">
                       {schedule(s)} ·{' '}
@@ -731,7 +732,7 @@ function ShelfForm({
           </label>
           {kind !== 'category_cards' && (
             <label className="field">
-              แสดงสูงสุด (ใบ) <span className="hint">ที่เหลืออยู่หลังปุ่ม "ดูทั้งหมด" (รวมไม่เกิน 50)</span>
+              แสดงสูงสุด ({kind === 'shops' ? 'ร้าน' : 'ใบ'}) <span className="hint">ที่เหลืออยู่หลังปุ่ม "ดูทั้งหมด" (รวมไม่เกิน 50)</span>
               <input type="number" min={1} max={50} step={1} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
             </label>
           )}
@@ -771,6 +772,10 @@ function ShelfForm({
           <p className="muted small">
             แต่ละคนเห็นคูปองที่ตัวเองรับไว้และยังใช้ได้ ใบที่ใกล้หมดอายุขึ้นก่อน คนที่ยังไม่มีคูปองจะไม่เห็นแถวนี้ ·
             ปุ่มบนการ์ดทำตาม "วิธีใช้คูปอง" ของแต่ละใบ: แสดง QR ที่ร้าน เปิดเว็บไซต์ หรือเปิดแอปของร้าน
+          </p>
+        ) : kind === 'shops' ? (
+          <p className="muted small">
+            ระบบเลือกร้านให้เอง จากร้านที่มีคูปองเปิดอยู่และไม่ได้ตั้งเป็น Private · รูปมาจากโลโก้ในหน้าร้าน ร้านที่ยังไม่ใส่แสดงเป็นตัวอักษรแรกของชื่อ
           </p>
         ) : kind === 'category_cards' ? (
           <ShelfButtons value={buttons} onChange={setButtons} series={campaignNames} coupons={couponOptions(campaigns)} />

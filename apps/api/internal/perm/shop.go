@@ -10,6 +10,7 @@ const (
 	ShopRedeem      Perm = "shop.redeem"
 	ShopBranches    Perm = "shop.branches"
 	ShopAllBranches Perm = "shop.all_branches"
+	ShopPage        Perm = "shop.page"
 	ShopTeam        Perm = "shop.team"
 	ShopBilling     Perm = "shop.billing"
 )
@@ -21,6 +22,7 @@ var ShopDefs = []Def{
 	{Key: ShopRedeem, Group: "ร้าน", Label: "ยืนยันการใช้คูปองที่หน้าร้าน"},
 	{Key: ShopBranches, Group: "ร้าน", Label: "ดูสาขาและรหัสสาขา"},
 	{Key: ShopAllBranches, Group: "ร้าน", Label: "เห็นทุกสาขา", Note: "ไม่มีสิทธิ์นี้ = เห็นเฉพาะสาขาที่ได้รับมอบหมาย"},
+	{Key: ShopPage, Group: "ร้าน", Label: "แก้หน้าร้าน ดูลิงก์และ QR", Note: "รูป คำแนะนำร้าน และเลือกว่าร้านแสดงใน SLUXPOP หรือไม่"},
 	{Key: ShopTeam, Group: "ร้าน", Label: "จัดการทีม: เชิญ เปลี่ยน Role ถอดออก"},
 	{Key: ShopBilling, Group: "ร้าน", Label: "ดูแพ็กและบิลของร้าน"},
 }

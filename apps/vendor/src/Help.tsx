@@ -12,6 +12,8 @@ const ACTIONS: Record<string, string> = {
   'shop.invite_create': 'สร้างลิงก์เชิญ',
   'shop.invite_revoke': 'ยกเลิกลิงก์เชิญ',
   'shop.member_update': 'เปลี่ยน Role หรือสาขาของพนักงาน',
+  'shop.page_save': 'แก้หน้าร้าน',
+  'shop.visibility': 'เปลี่ยน Public หรือ Private',
   'shop.permission_denied': 'ถูกปฏิเสธเพราะไม่มีสิทธิ์',
 };
 

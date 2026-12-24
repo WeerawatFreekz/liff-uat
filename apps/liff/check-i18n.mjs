@@ -18,14 +18,14 @@ const add = (where, list) => list.filter(thai).forEach((s) => need.set(s, where)
 
 const main = noComments(read('src/main.js'));
 const staff = main.slice(main.indexOf('const STAFF'), main.indexOf('const homeSeen'));
-const app = main.replace(staff, '') + noComments(read('src/human.js'));
+const app = main.replace(staff, '') + noComments(read('src/human.js')) + noComments(read('src/shoppage.js'));
 add('app', all(app, /'((?:[^'\\\n]|\\.)*)'/g));
 add('app', all(staff, /[^\w]t\('([^']*)'/g));
 // Written into a template they would never be translated.
 for (const line of app.split('\n')) if (thai(line.replace(/'(?:[^'\\]|\\.)*'/g, '').replace(/\s\/\/ .*/, ''))) need.set(line.trim(), 'app, not in quotes');
 
 for (const f of ['users', 'picture', 'human', 'middleware']) add(f, all(noComments(api(f)).replace(/\s\/\/ .*/g, ''), /"([^"\n]*)"/g).map((s) => s.replace('%d', '2')).filter((s) => !s.includes('%s'))); // %s: the SMS, sent in English from there
-for (const f of ['campaigns', 'home', 'search', 'near', 'redeem', 'provinces']) {
+for (const f of ['campaigns', 'home', 'search', 'near', 'redeem', 'provinces', 'shoppage']) {
   // Admin endpoints are in some of these files: only the customers' part.
   const s = api(f).replace(/\nfunc \([^)]*\) admin[\s\S]*?\n}\n/g, '\n');
   add(f, all(s, /writeErr\(.*"([^"]*)"\)/g));

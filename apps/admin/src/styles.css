@@ -564,3 +564,12 @@ details.team .subform img { align-self: flex-start; }
 .mini-stats > div { display: flex; flex-direction: column; background: var(--bg); border-radius: 10px; padding: 8px 14px; min-width: 96px; }
 .mini-stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* A shop's page and links (ShopFront.tsx) */
+.vis-seg { align-self: flex-start; }
+.link-line > .grow { flex-basis: 260px; }
+a.btn { text-decoration: none; }
+.link-text { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.lines .subform { margin-top: 8px; }
+.form-part, .plain-set { display: flex; flex-direction: column; gap: 14px; }
+.plain-set { border: 0; margin: 0; padding: 0; min-width: 0; }

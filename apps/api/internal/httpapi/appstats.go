@@ -27,8 +27,9 @@ type statKey struct {
 }
 
 type appStats struct {
-	mu sync.Mutex
-	m  map[statKey]int
+	mu    sync.Mutex
+	m     map[statKey]int
+	links map[linkKey]int // shoplinks.go
 }
 
 func (a *appStats) add(k statKey, n int) {
@@ -56,7 +57,7 @@ func (s *Server) count(kind, campaign, source string) {
 // LIFF app says. Anything else is "not known".
 func claimSource(r *http.Request) string {
 	switch from := r.URL.Query().Get("from"); from {
-	case "banner", "shelf", "search", "link", "near":
+	case "banner", "shelf", "search", "link", "near", "shop":
 		return from
 	}
 	return ""
@@ -77,12 +78,13 @@ func (s *Server) RunStats(ctx context.Context) {
 }
 
 func (s *Server) FlushStats() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.flushLinks(ctx)
 	m := s.stats.take()
 	if len(m) == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	keys := make([]statKey, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

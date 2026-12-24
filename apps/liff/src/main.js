@@ -15,6 +15,7 @@ import qrcode from 'qrcode-generator';
 import JsBarcode from 'jsbarcode';
 import { startHuman, withHuman } from './human.js';
 import { openPicture } from './picture.js';
+import { afterUse, doorOf, shopBody, shopButton } from './shoppage.js';
 import { typeahead } from './typeahead.js';
 import './style.css';
 import noImage from './no-image.svg';
@@ -42,7 +43,14 @@ const state = {
   fromSearch: false, // campaign opened from search results
   fromList: null, // campaign opened from a list of coupons: { banner }, { series }, { place } or { near } (the near me page), and source
   again: null, // shows the screen again, in another language
-  source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link (counted, no person)
+  source: 'link', // where the campaign on screen was opened from: banner | shelf | search | near | link | shop (counted, no person)
+  // Came by a shop's own link or QR sign: { q }, { s }, or { c } for a coupon
+  // of a private shop. While it is set the app shows that shop only.
+  door: null,
+  doorSeen: false, // the opening of that link has been counted
+  linkCode: '', // the link's code: claims at that shop are counted for it
+  channel: '', // where that link is: rich_menu | facebook | sign | other
+  fromShop: null, // campaign opened from a shop's page: { key, back }
   start: null, // the page a link opens: { near } (?near=1), { series } (?s=), { wallet } (?wallet) or { shop } (?shop), once
   shopInvite: '', // a shop's invitation (?shop=...), until the server has answered it
   near: false, // the "near me" campaign is on (the server says so)
@@ -313,6 +321,14 @@ function devIdToken() {
   return `dev:${id}`;
 }
 
+// A friend's link, a shop's link or a sign: what it leads to first, the
+// sign-in when they want it.
+function lookFirst() {
+  state.guest = false;
+  if (state.campaignId) campaignView();
+  else shopPage(state.door);
+}
+
 // login: true = signed in; false = the sign-in page is showing.
 async function login() {
   if (WEB) {
@@ -322,9 +338,7 @@ async function login() {
     } catch (e) {
       if (e.status !== 401) throw e;
       if (state.guest) {
-        // A friend's link: the coupon first, the sign-in when they want it.
-        state.guest = false;
-        campaignView();
+        lookFirst();
         return false;
       }
       return signIn();
@@ -357,6 +371,10 @@ async function login() {
   if (r.needLogin) {
     state.consented = !!r.consented;
     endSession();
+    if (state.guest) {
+      lookFirst();
+      return false;
+    }
     return signIn();
   }
   setSession(r);
@@ -588,7 +606,7 @@ function settingsMenu({ highlightNear = false } = {}) {
       h('span', { class: 'muted' }, t('ข้อมูลของฉัน')),
       h('span', { class: 'value' }, `${t('รูป ชื่อ และจังหวัด')} ›`),
     ),
-    state.near && navigator.geolocation ? nearSwitch(close, highlightNear) : null,
+    state.near && navigator.geolocation && !state.door ? nearSwitch(close, highlightNear) : null,
     offersSwitch(),
     h(
       'button',
@@ -728,12 +746,14 @@ const campaignLink = () =>
           state.source = 'link';
           state.fromHome = false;
           state.fromList = null;
+          state.fromShop = null;
           campaignView();
         },
       }
     : null;
 // From the campaign page: back where the person came from.
 const campaignBack = () => {
+  if (state.fromShop) return { label: t('‹ กลับ'), fn: () => shopPage(state.fromShop.key, state.fromShop.back) };
   if (!state.user) return { label: t('เข้าสู่ระบบ'), fn: signIn };
   if (state.fromSearch) return { label: t('‹ ผลการค้นหา'), fn: searchView };
   if (state.fromList?.near) return { label: t('‹ ใกล้ฉัน'), fn: nearBack };
@@ -1379,6 +1399,7 @@ async function campaignView() {
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(c.now) - Date.now();
+  if (c.shopPrivate && state.source === 'link') state.door ??= { c: c.id };
 
   // branch_full is not a result: they may still choose another branch.
   if (c.me?.status && c.me.status !== 'branch_full') return resultView(c, c.me);
@@ -1468,7 +1489,7 @@ async function campaignView() {
   const claim = async (picked) => {
     busy(btn, true, t('กำลังรับสิทธิ์…'));
     try {
-      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}`, { method: 'POST' }));
+      const st = await withHuman(() => api(`/campaigns/${encodeURIComponent(c.id)}/claim?from=${state.source}${picked ? `&branch=${encodeURIComponent(picked.id)}` : ''}${state.linkCode ? `&link=${state.linkCode}` : ''}`, { method: 'POST' }));
       if (st.status === 'branch_full') return branchFull(c, picked?.name);
       if (picked) st.branch ||= picked.id;
       claimedFromSearch(c, st);
@@ -1505,7 +1526,12 @@ async function campaignView() {
       h('div', null, paused ? h('span', { class: 'pill warn' }, t('หยุดรับชั่วคราว')) : pills[c.phase]),
       c.byBranch || c.phase === 'closed' ? null : seats,
       opening,
-      h('h1', { style: 'margin:0' }, c.title),
+      h(
+        'div',
+        null,
+        h('h1', { style: 'margin:0' }, c.title),
+        c.shopName ? h('button', { class: 'link shop-link', type: 'button', onclick: () => campaignShop(c.id) }, c.shopName, ' ›') : null,
+      ),
       c.phase === 'closed' ? h('p', { class: 'muted' }, t('คูปองใบนี้ปิดรับเมื่อ {date}', { date: fmtDate(c.closesAt) })) : null,
       paused ? h('p', { class: 'notice', role: 'status' }, t('หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ')) : null,
       note,
@@ -1552,8 +1578,8 @@ function resultView(c, st, fresh = false) {
   let onDone = null;
   // Back where they came from, for the next coupon. There is no button that closes
   // the app: people took it for closing this message, and LINE has its own ✕.
-  const from = state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null;
-  const others = h('button', { class: 'btn secondary', type: 'button', onclick: from?.fn ?? homeView }, t('ดูคูปองอื่น'));
+  const from = state.fromShop || state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null;
+  const others = h('button', { class: 'btn secondary', type: 'button', onclick: from?.fn ?? homeView }, state.fromShop || state.door ? t('กลับไปหน้าร้าน') : t('ดูคูปองอื่น'));
   const ask =
     granted && !state.user.province
       ? h('button', { class: 'btn secondary', type: 'button', onclick: () => provinceSheet(() => ask.remove()) }, t('บอกจังหวัดของคุณ (ไม่บังคับ)'))
@@ -1638,7 +1664,7 @@ function resultView(c, st, fresh = false) {
 // Claimed before, and not used in time: the seat went back to the coupon.
 function timedOutView(c) {
   render(
-    topbar(state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
+    topbar(state.fromShop || state.fromList || state.fromSearch || state.fromHome ? campaignBack() : null),
     h(
       'div',
       { class: 'center' },
@@ -1882,7 +1908,7 @@ async function couponView(it) {
       ago.textContent = fmtAgo(at);
       if (clock) clock.textContent = t('เวลาขณะนี้ {time}', { time: fmtClock() });
     };
-    render(
+    const alive = render(
       topbar(back),
       brief,
       h(
@@ -1897,9 +1923,15 @@ async function couponView(it) {
         used && it.code ? h('p', { class: 'muted small' }, t('รหัสคูปอง {code}', { code: groupCode(it.code, it.codeMode) })) : null,
       ),
       details,
+      used && state.door ? bottomNav(null) : null,
     );
     tick();
     every(1000, tick);
+    // What comes after is extra: without it the coupon's page is still whole.
+    if (used)
+      api(`/shop-page?c=${encodeURIComponent(it.campaignId)}`)
+        .then((r) => alive() && details.after(...afterUse(shopKit(() => shopPage(state.door ?? { c: it.campaignId }, state.door ? null : back)), r, (c) => openOther(c, { c: it.campaignId }))))
+        .catch(() => {});
     return;
   }
 
@@ -2232,6 +2264,7 @@ function openCampaign(id, source, list = null) {
   state.fromHome = source !== 'search';
   state.fromSearch = source === 'search';
   state.fromList = list;
+  state.fromShop = null;
   campaignView();
 }
 
@@ -2249,14 +2282,15 @@ function bottomNav(active, above) {
       h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, icon),
       h('span', null, label),
     );
-  const near = item('near', icon('pin'), t('ใกล้ฉัน'), openNear);
-  near.classList.add('nav-near');
-  near.hidden = !nearShown();
-  const nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), t('หน้าแรก'), homeView),
-    item('search', icon('search'), t('ค้นหา'), searchView),
-    near,
-    item('wallet', icon('ticket'), t('สิทธิ์ของฉัน'), walletView),
-  );
+  const wallet = item('wallet', icon('ticket'), t('สิทธิ์ของฉัน'), walletView);
+  let nav;
+  if (state.door) nav = h('nav', { class: 'bottomnav' }, item('shop', icon('home'), t('ร้านนี้'), () => shopPage(state.door)), wallet);
+  else {
+    const near = item('near', icon('pin'), t('ใกล้ฉัน'), openNear);
+    near.classList.add('nav-near');
+    near.hidden = !nearShown();
+    nav = h('nav', { class: 'bottomnav' }, item('home', icon('home'), t('หน้าแรก'), homeView), item('search', icon('search'), t('ค้นหา'), searchView), near, wallet);
+  }
   app.classList.toggle('has-dock', !!above);
   return [h('div', { class: 'nav-space' }), above ? h('div', { class: 'dock' }, above, nav) : nav];
 }
@@ -2550,6 +2584,7 @@ function shelfBody(s) {
   if (s.kind === 'wallet') return walletShelf(s);
   if (s.kind === 'category_cards')
     return h('div', { class: 'categories' }, s.buttons ? s.buttons.map((b) => shelfButton(b, s)) : s.categories.map((c) => categoryCard(c, s)));
+  if (s.kind === 'shops') return h('div', { class: 'shop-row' }, shopButtons(s.shops ?? [], s, homeLink()));
   if (s.kind === 'series_cards') return h('div', { class: 'shelf-track' }, s.series.map((g) => seriesCard(g, s)));
   return h(
     'div',
@@ -2565,6 +2600,103 @@ function shelfBody(s) {
       ),
     ),
   );
+}
+
+const homeLink = () => ({ label: t('‹ หน้าแรก'), fn: homeView });
+const shopButtons = (shops, shelf, back) =>
+  shops.map((s) =>
+    shopButton(shopKit(), s, () => {
+      shelfTap(shelf);
+      shopPage({ id: s.id }, back);
+    }),
+  );
+
+const openLink = (url) => (inLine() ? liff.openWindow({ url, external: false }) : window.open(url, '_blank', 'noopener'));
+// What shoppage.js builds its screens with. toShop: back to the page of the
+// shop a coupon was used at.
+const shopKit = (toShop) => ({ h, pic, framed, homeCard, fmtNum, openLink, state, leaveShop, toShop });
+
+// Out of a shop's own page, to every shop.
+function leaveShop() {
+  state.door = null;
+  homeView();
+}
+
+// Another shop's coupon, from a shop's page: the whole app is open from here.
+function openOther(c, key, back = null) {
+  state.door = null;
+  openCampaign(c.id, 'shop');
+  state.fromShop = { key, back };
+}
+
+// The shop of the coupon on screen, and back to that coupon.
+function campaignShop(id) {
+  if (state.door) return shopPage(state.door);
+  const { campaignId, source, fromHome, fromSearch, fromList, fromShop } = state;
+  const was = { campaignId, source, fromHome, fromSearch, fromList, fromShop };
+  shopPage({ c: id }, {
+    label: t('‹ กลับ'),
+    fn: () => {
+      Object.assign(state, was);
+      campaignView();
+    },
+  });
+}
+
+// A shop's page. key: how the API finds it: { q }, { s }, { c } or { id }.
+// back: where it was opened from; none when it is the way in.
+async function shopPage(key, back = null) {
+  state.again = () => shopPage(key, back);
+  state.next = null;
+  state.campaignId = null;
+  const door = key === state.door;
+  const link = door ? (state.user ? null : { label: t('เข้าสู่ระบบ'), fn: signIn }) : back ?? homeLink();
+  const nav = () => bottomNav(door ? 'shop' : null);
+  const alive = render(topbar(link), spinner(), nav());
+  const count = door && !state.doorSeen;
+  let r;
+  try {
+    r = await api(`/shop-page?${new URLSearchParams({ ...key, ...(count ? { open: 1 } : {}) })}`);
+  } catch (x) {
+    if (!alive()) return;
+    if (x.status !== 404 && x.status !== 410) return errorView(x);
+    if (door) state.door = null; // nothing behind that link: the whole app instead
+    return goneView(x);
+  }
+  if (!alive()) return;
+  state.clockOffset = Date.parse(r.now) - Date.now();
+  if (count) {
+    state.doorSeen = true;
+    state.channel = r.channel;
+    if (r.channel) state.linkCode = key.q.toUpperCase();
+    if (r.branch) state.branch = r.branch;
+  }
+  // The branch stays chosen on the way back from a coupon.
+  let branch = r.shop.branches.some((b) => b.id === state.branch && !b.paused) ? state.branch : '';
+  const show = () => {
+    const chips = app.querySelector('.chips')?.scrollLeft ?? 0;
+    const y = window.scrollY;
+    render(
+      topbar(link),
+      ...shopBody({ ...shopKit(), category: searchCategories.find(([id]) => id && id === r.shop.category)?.[1] }, r, branch, {
+        choose: (id) => {
+          branch = id;
+          state.branch = id;
+          show();
+          app.querySelector('.chip.on')?.focus({ preventScroll: true });
+        },
+        open: (c) => {
+          openCampaign(c.id, 'shop');
+          state.fromShop = { key, back };
+        },
+        openOther: (c) => openOther(c, key, back),
+      }),
+      nav(),
+    );
+    if (app.querySelector('.chips')) app.querySelector('.chips').scrollLeft = chips;
+    window.scrollTo(0, y);
+  };
+  show();
 }
 
 // A coupon in the list of a place: the branch there is chosen for them (they
@@ -3028,6 +3160,15 @@ async function listView(list) {
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(r.now) - Date.now();
+  if (r.shops) {
+    render(
+      topbar(back),
+      h('div', null, h('h1', null, t(r.title)), h('p', { class: 'muted small' }, t('{n} ร้าน', { n: fmtNum(r.shops.length) }))),
+      h('div', { class: 'shop-grid' }, shopButtons(r.shops, { id: list.shelf }, { label: t('‹ กลับ'), fn: () => listView(list) })),
+      bottomNav(null),
+    );
+    return;
+  }
   if (r.series) {
     const groups = nearShown() ? r.series : r.series.filter((g) => !g.near);
     const shelf = { id: list.shelf };
@@ -3059,6 +3200,7 @@ async function listView(list) {
 }
 
 async function homeView() {
+  if (state.door) return shopPage(state.door); // came by a shop's link: its page is the home
   state.again = homeView;
   state.fromHome = false;
   state.fromList = null;
@@ -3442,6 +3584,7 @@ function route() {
   if (state.campaignId) return campaignView();
   const to = state.start;
   state.start = null;
+  if (state.door) return shopPage(state.door);
   if (to?.shop) return openShop();
   if (to?.wallet) return walletView();
   if (to?.near) return nearAnswer() === '1' ? nearView() : (homeView(), settingsMenu({ highlightNear: true }));
@@ -3454,6 +3597,9 @@ function route() {
 async function boot() {
   showLang();
   const texts = loadTexts(); // while signing in
+  // LINE opens the page with the address in liff.state first; liff.init() puts it in place.
+  const door = () => doorOf(location.pathname) ?? doorOf(new URLSearchParams(location.search).get('liff.state'));
+  state.door = door();
   try {
     if (LIFF_ID) {
       liff = (await import('@line/liff')).default;
@@ -3464,11 +3610,12 @@ async function boot() {
       }
     }
     const link = new URLSearchParams(location.search);
+    state.door = door() ?? state.door;
     state.campaignId = link.get('c');
     state.start = { near: link.has('near'), series: link.get('s'), wallet: link.has('wallet'), shop: link.has('shop') };
     state.shopInvite = link.get('shop') || '';
     state.linkCampaign = state.campaignId;
-    state.guest = WEB && !!state.campaignId;
+    state.guest = (WEB && !!state.campaignId) || !!state.door;
     state.loginId = sessionStorage.getItem('login') || '';
     if (!state.loginId) newLoginId();
     state.config = await api('/auth/config', { retry: false }).catch(() => ({}));

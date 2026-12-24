@@ -89,7 +89,7 @@ export async function cross(url: string, replace = false) {
   else location.assign(to);
 }
 
-export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team' | 'shop.billing';
+export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team' | 'shop.billing' | 'shop.page';
 
 export interface Branch {
   id: string;
@@ -111,6 +111,33 @@ export interface Me {
   phone: string;
   shops: MyShop[];
   act?: { admin: string; roleName: string; reason: string; endsAt: string }; // an Admin acting as the shop
+}
+
+export interface ShopLink {
+  code: string;
+  channel: 'rich_menu' | 'facebook' | 'sign' | 'other';
+  branchId: string; // a sign's; "" = the shop
+  note: string; // "" = one of those every shop has
+  url: string;
+  opens: number; // last 30 days
+  claims: number;
+}
+
+export interface ShopPageInput {
+  logoUrl: string;
+  coverUrl: string;
+  about: string;
+  i18n: { en?: { description?: string }; zh?: { description?: string } }; // the introduction in other languages
+  lineOa: string;
+}
+
+export interface ShopPageData extends ShopPageInput {
+  name: string;
+  photoUrl: string; // the shopfront, shown while there is no cover
+  private: boolean;
+  nameUrl: string; // "" = no named link
+  branches: Branch[];
+  links: ShopLink[];
 }
 
 export interface HelpBranch {
@@ -273,6 +300,11 @@ export const vendor = {
   removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
   help: (ws: string) => api<{ branches: HelpBranch[]; notices: ShopNotice[]; visits: ActVisit[] }>(`${shop(ws)}/help`),
   usage: (ws: string, days: number) => api<{ days: number; branches: UsageRow[] }>(`${shop(ws)}/usage?days=${days}`),
+  page: (ws: string) => api<ShopPageData>(`${shop(ws)}/page`),
+  savePage: (ws: string, p: ShopPageInput) => api<unknown>(`${shop(ws)}/page`, { method: 'PUT', body: p }),
+  setVisibility: (ws: string, hidden: boolean) => api<unknown>(`${shop(ws)}/visibility`, { method: 'PUT', body: { private: hidden } }),
+  uploadPicture: (ws: string, data: string) => api<{ url: string }>(`${shop(ws)}/images`, { method: 'POST', body: { data } }),
+  logo: (ws: string) => api<{ data: string }>(`${shop(ws)}/logo`),
   actEnd: () => api<unknown>('/vendor/act/end', { method: 'POST' }),
   scan: (ws: string, code: string, branchId: string) => api<ScanResult>(`${shop(ws)}/scan`, { method: 'POST', body: { code, branchId } }),
   recent: (ws: string) => api<{ uses: RecentUse[]; undoMinutes: number }>(`${shop(ws)}/recent`),

@@ -38,11 +38,13 @@ export function toBase64(blob: Blob): Promise<string> {
 }
 
 export function ImageField({
+  label = 'รูป',
   value,
   onChange,
   hint,
   wide,
 }: {
+  label?: string;
   value: string;
   onChange: (url: string) => void;
   hint: string;
@@ -81,7 +83,7 @@ export function ImageField({
   return (
     <div className="field">
       <span>
-        รูป <span className="hint">{hint}</span>
+        {label} <span className="hint">{hint}</span>
       </span>
       {enabled === false && (
         <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://…" />

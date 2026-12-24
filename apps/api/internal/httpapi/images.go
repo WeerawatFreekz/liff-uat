@@ -34,8 +34,8 @@ func (s *Server) upload(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // pictureForms: who has a form with a picture in it (coupons, the first page,
-// the app's texts and SEO). Nobody else needs to fill the bucket.
-var pictureForms = []perm.Perm{perm.CampaignsEdit, perm.HomeEdit, perm.ContentEdit}
+// the app's texts and SEO, a shop's page). Nobody else needs to fill the bucket.
+var pictureForms = []perm.Perm{perm.CampaignsEdit, perm.HomeEdit, perm.ContentEdit, perm.ShopsEdit}
 
 // POST /v1/admin/images  {"data": "<base64 of the picture>"}
 //

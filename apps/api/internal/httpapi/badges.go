@@ -61,6 +61,7 @@ type badgeShop struct {
 	Back90    int        `json:"back90"`
 	Badges    []badgeRow `json:"badges"`
 	Front     string     `json:"front"` // the one that shows where there is room for one
+	Used      string     `json:"used"`  // "500+": what its badge for people says; "" = under 100
 
 	created time.Time
 	open    bool // has a coupon to claim now
@@ -88,6 +89,7 @@ type badgeView struct {
 	At       time.Time    `json:"at"`
 	Month    string       `json:"month"` // 2026-11: the month the rankings are of
 	NeedShop int          `json:"needShops"`
+	Demo     bool         `json:"demo"` // made-up shops (badges_demo.go)
 	Shops    []badgeShop  `json:"shops"`
 	Groups   []badgeGroup `json:"groups"`
 }
@@ -230,14 +232,15 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 		if s.Days90 > 0 {
 			pct = s.Back90 * 100 / s.Days90
 		}
-		note := fmt.Sprintf("ใน 90 วัน กลับมา %d จาก %d คน (%d%%)", s.Back90, s.Days90, pct)
+		note := fmt.Sprintf("ใน 90 วัน กลับมา %s จาก %s คน (%d%%)", commas(s.Back90), commas(s.Days90), pct)
 		loved := s.Days90 >= badgeLoveMin && s.Back90*100 >= s.Days90*badgeLovePct
 		if !loved {
 			note += fmt.Sprintf(" ต้องมี %d คนและกลับมา %d%%", badgeLoveMin, badgeLovePct)
 		}
 		add(badgeLove, loved, note)
 		if step := peopleStep(s.Ever); step > 0 {
-			add(badgePeople, true, "ใช้ "+peopleLabel(step)+" จากคนใช้จริง "+commas(s.Ever)+" คน")
+			s.Used = peopleLabel(step)
+			add(badgePeople, true, "ใช้ "+s.Used+" จากคนใช้จริง "+commas(s.Ever)+" คน")
 		} else {
 			add(badgePeople, false, fmt.Sprintf("มี %d คน ขาดอีก %d คนถึง 100+", s.Ever, 100-s.Ever))
 		}
@@ -260,10 +263,27 @@ var badgeCategories = [][2]string{
 	{"fashion", "หมวดแฟชั่น"}, {"travel", "หมวดท่องเที่ยว / ที่พัก"}, {"lifestyle", "หมวดไลฟ์สไตล์ / บันเทิง"},
 }
 
-func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, error) {
+func newBadgeGroup(kind, id, name string) badgeGroup {
+	return badgeGroup{Kind: kind, ID: id, Name: name, people: map[string]int{}, member: map[string]bool{}}
+}
+
+func categoryGroups() []badgeGroup {
+	out := []badgeGroup{}
+	for _, c := range badgeCategories {
+		out = append(out, newBadgeGroup("category", c[0], c[1]))
+	}
+	return out
+}
+
+// badgeMonth: last month, from its first moment up to this month's (Thai days).
+func badgeMonth(now time.Time) (from, to time.Time) {
 	y, m, _ := now.In(thaiTime).Date()
-	m1 := time.Date(y, m, 1, 0, 0, 0, 0, thaiTime)
-	m0 := m1.AddDate(0, -1, 0)
+	to = time.Date(y, m, 1, 0, 0, 0, 0, thaiTime)
+	return to.AddDate(0, -1, 0), to
+}
+
+func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, error) {
+	m0, m1 := badgeMonth(now)
 	v := badgeView{At: now, Month: m0.Format("2006-01"), NeedShop: badgeGroupMin}
 
 	rows, err := db.Query(ctx, `
@@ -285,14 +305,13 @@ func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, erro
 		return v, err
 	}
 
-	for _, c := range badgeCategories {
-		g := badgeGroup{Kind: "category", ID: c[0], Name: c[1], people: map[string]int{}, member: map[string]bool{}}
+	v.Groups = categoryGroups()
+	for _, g := range v.Groups {
 		for _, s := range v.Shops {
-			if s.Category == c[0] {
+			if s.Category == g.ID {
 				g.member[s.ID], g.people[s.ID] = true, s.LastMonth
 			}
 		}
-		v.Groups = append(v.Groups, g)
 	}
 	rows, err = db.Query(ctx, `
 		SELECT DISTINCT a.name, a.province, a.id::text, b.workspace_id::text, COALESCE(n.people, 0)
@@ -307,8 +326,7 @@ func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, erro
 	if _, err = pgx.ForEachRow(rows, []any{&area, &province, &id, &shop, &n}, func() error {
 		if id != last {
 			last = id
-			v.Groups = append(v.Groups, badgeGroup{Kind: "area", Name: "ย่าน" + strings.TrimPrefix(area, "ย่าน") + " " + province,
-				people: map[string]int{}, member: map[string]bool{}})
+			v.Groups = append(v.Groups, newBadgeGroup("area", "", "ย่าน"+strings.TrimPrefix(area, "ย่าน")+" "+province))
 		}
 		g := v.Groups[len(v.Groups)-1]
 		g.member[shop], g.people[shop] = true, n
@@ -337,8 +355,13 @@ func loadBadges(ctx context.Context, db querier, now time.Time) (badgeView, erro
 	return v, nil
 }
 
-// GET /v1/admin/shops/badges — who has which badge now, and what the others lack.
+// GET /v1/admin/shops/badges[?demo=1] — who has which badge now, and what the
+// others lack; demo: made-up shops instead.
 func (s *Server) adminBadges(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("demo") == "1" {
+		writeJSON(w, http.StatusOK, demoBadges(time.Now()))
+		return
+	}
 	v, err := loadBadges(r.Context(), s.DB, time.Now())
 	if err != nil {
 		s.internal(w, "badges", err)

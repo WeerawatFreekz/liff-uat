@@ -1,7 +1,7 @@
 // Badges shops earn from their numbers (apps/api/internal/httpapi/badges.go):
 // who has which one, and what each shop still lacks. Customers do not see
 // badges yet; this page is for judging whether the rules are sensible.
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, categories, type BadgeKind, type BadgeShop, type BadgeView } from './api';
 
 interface PageProps {
@@ -17,6 +17,7 @@ const KINDS: [BadgeKind, string][] = [
   ['new', 'ร้านใหม่'],
 ];
 const nameOf = (k: BadgeKind) => KINDS.find(([x]) => x === k)![1];
+const frontOf = (s: BadgeShop) => (s.front === 'people' ? `ใช้ ${s.used}` : s.front ? nameOf(s.front) : 'ไม่มี');
 const OUT = { sample: 'ร้านตัวอย่าง', private: 'ร้าน Private' };
 
 type Pick = '' | BadgeKind | 'none' | 'out';
@@ -27,23 +28,29 @@ const fits = (s: BadgeShop, p: Pick) => (p === '' ? true : p === 'out' ? !!s.out
 const month = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function Badges({ onAuthError }: PageProps) {
+  const [demo, setDemo] = useState(false);
   const [data, setData] = useState<BadgeView | null>(null);
   const [pick, setPick] = useState<Pick>('');
   const [q, setQ] = useState('');
   const [chosen, setChosen] = useState('');
   const [err, setErr] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      setData(await api.badges());
-      setErr('');
-    } catch (e) {
-      if (!onAuthError(e)) setErr((e as Error).message);
-    }
-  }, [onAuthError]);
   useEffect(() => {
-    load();
-  }, [load]);
+    let on = true; // switched again before this answer came
+    api.badges(demo).then(
+      (d) => {
+        if (!on) return;
+        setData(d);
+        setErr('');
+      },
+      (e) => {
+        if (on && !onAuthError(e)) setErr((e as Error).message);
+      },
+    );
+    return () => {
+      on = false;
+    };
+  }, [demo, onAuthError]);
 
   // On a phone the details are below the list: go there.
   function choose(id: string) {
@@ -65,12 +72,21 @@ export function Badges({ onAuthError }: PageProps) {
           <h1>ป้ายรางวัล</h1>
           <p className="muted small">ลูกค้ายังไม่เห็นป้าย หน้านี้ไว้ดูว่าร้านไหนจะได้อะไร และกติกาสมเหตุสมผลหรือไม่</p>
         </div>
+        <div className="seg" role="group" aria-label="ข้อมูล">
+          <button type="button" aria-pressed={!demo} onClick={() => setDemo(false)}>
+            ข้อมูลจริง
+          </button>
+          <button type="button" aria-pressed={demo} onClick={() => setDemo(true)}>
+            ตัวอย่าง
+          </button>
+        </div>
       </div>
       {err && (
         <p className="err" role="alert">
           {err}
         </p>
       )}
+      {data?.demo && <p className="notice">ร้านและตัวเลขสมมติทั้งหมด คิดด้วยกติกาเดียวกับข้อมูลจริง ไม่ถูกนับในรายงานใดๆ</p>}
       {!data && !err && <p className="muted">กำลังโหลด…</p>}
       {data && list.length === 0 && (
         <div className="card empty">
@@ -122,7 +138,7 @@ const Pill = ({ s }: { s: BadgeShop }) =>
   s.out ? (
     <span className="pill closed">{OUT[s.out]}</span>
   ) : s.front ? (
-    <span className="pill open">{nameOf(s.front)}</span>
+    <span className="pill open">{frontOf(s)}</span>
   ) : (
     <span className="pill draft">ยังไม่มีป้าย</span>
   );
@@ -136,7 +152,7 @@ function One({ s, month }: { s: BadgeShop; month: string }) {
   ];
   const shop: [string, ReactNode][] = [
     ['หมวด', (s.category && categories.find(([k]) => k === s.category)?.[1]) || 'ยังไม่ระบุ'],
-    ['ป้ายที่โชว์', s.front ? nameOf(s.front) : 'ไม่มี'],
+    ['ป้ายที่โชว์', frontOf(s)],
   ];
   return (
     <section className="card form desk-one" aria-label={s.name}>

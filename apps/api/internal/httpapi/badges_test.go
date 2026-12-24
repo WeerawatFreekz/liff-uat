@@ -107,7 +107,41 @@ func TestBadgeRanks(t *testing.T) {
 	}
 }
 
+// The made-up shops show every badge, and their numbers could be real.
+func TestDemoBadges(t *testing.T) {
+	v := demoBadges(time.Date(2026, 12, 25, 12, 0, 0, 0, thaiTime))
+	front := map[string]int{}
+	for _, s := range v.Shops {
+		front[s.Front]++
+		if s.LastMonth+s.ThisMonth > s.Ever+s.Back90 || s.Days90 > s.Ever || s.Back90 > s.Days90 || max(s.LastMonth, s.ThisMonth) > s.Days90 {
+			t.Errorf("numbers do not add up: %+v", s)
+		}
+	}
+	for _, kind := range []string{badgeTop, badgeHot, badgeArea, badgeLove, badgePeople, badgeNew, ""} {
+		if front[kind] == 0 {
+			t.Errorf("no shop shows %q", kind)
+		}
+	}
+	won, small := 0, 0
+	for _, g := range v.Groups {
+		if len(g.Got) > 0 {
+			won++
+		} else if g.Shops < badgeGroupMin {
+			small++
+		}
+	}
+	if won < 3 || small == 0 {
+		t.Errorf("groups: %d with winners, %d too small", won, small)
+	}
+}
+
 func TestBadgeRules(t *testing.T) {
+	for n, want := range map[int]string{99: "", 874: "500+", 3260: "3,000+"} {
+		l := []badgeShop{{Ever: n}}
+		if giveBadges(time.Now(), l, nil, nil); l[0].Used != want {
+			t.Errorf("%d people: %q", n, l[0].Used)
+		}
+	}
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, thaiTime)
 	give := func(s badgeShop, cs ...badgeCoupon) badgeShop {
 		s.ID = "a"

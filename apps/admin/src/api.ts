@@ -786,11 +786,13 @@ export interface BadgeShop {
   back90: number; // of those, came on more than one day
   badges: { kind: BadgeKind; got: boolean; note: string }[];
   front: '' | BadgeKind; // the one that shows where there is room for one
+  used: string; // '500+': what its badge for people says; '' = under 100
 }
 export interface BadgeView {
   at: string;
   month: string; // 2026-11: the month the rankings are of
   needShops: number;
+  demo: boolean; // made-up shops
   shops: BadgeShop[];
   groups: { kind: 'category' | 'area'; id: string; name: string; shops: number; got: string[] }[];
 }
@@ -961,7 +963,7 @@ export const api = {
   // id null = create
   savePlace: (id: string | null, body: Omit<Place, 'id'>) => call<Place>(id ? 'PATCH' : 'POST', id ? `/places/${id}` : '/places', body),
   trials: () => call<Trial[]>('GET', '/shops/trials'),
-  badges: () => call<BadgeView>('GET', '/shops/badges'),
+  badges: (demo: boolean) => call<BadgeView>('GET', `/shops/badges${demo ? '?demo=1' : ''}`),
   applications: () => call<Application[]>('GET', '/shops/applications'),
   applicationsWaiting: () => call<{ waiting: number; shops: number; site: number }>('GET', '/shops/applications/waiting'),
   siteApplications: (f: { status: string; role: string; q: string }) => call<SiteApplications>('GET', `/site-applications?${new URLSearchParams(f)}`),

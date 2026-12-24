@@ -395,6 +395,7 @@ div.banner { cursor: default; }
 .nav-item[hidden] { display: none; }
 .nav-item.on { color: var(--brand); cursor: default; }
 .nav-icon { font-size: 1.3rem; line-height: 1; }
+.nav-icon img { display: block; width: 26px; height: 26px; border-radius: 50%; }
 /* Most popular: rank on the picture */
 .shelf-card { position: relative; }
 .shelf-card .rank { position: absolute; top: 8px; left: 8px; min-width: 30px; padding: 2px 8px; border-radius: 99px; background: rgb(0 0 0 / 0.6); color: #fff; font-weight: 800; font-size: 0.82rem; text-align: center; }

@@ -47,6 +47,8 @@ const state = {
   // Came by a shop's own link or QR sign: { q }, { s }, or { c } for a coupon
   // of a private shop. While it is set the app shows that shop only.
   door: null,
+  doorPublic: false, // that shop is not a private one
+  left: null, // that shop, while they sign in to see the others
   doorSeen: false, // the opening of that link has been counted
   linkCode: '', // the link's code: claims at that shop are counted for it
   channel: '', // where that link is: rich_menu | facebook | sign | other
@@ -401,6 +403,7 @@ function signIn() {
 // Signed in: count the visit and show the page.
 function started() {
   state.guest = false;
+  state.left = null;
   state.checkHuman();
   newLoginId(); // the next sign-in gets its own
   api('/app/open', { method: 'POST' })
@@ -855,7 +858,8 @@ function phoneView(prefill = '', said = {}) {
   }
 
   // What can be looked at without signing in: the coupon, or the shop whose link they came by.
-  const back = state.campaignId && (WEB || state.door) ? campaignView : state.door ? () => shopPage(state.door) : null;
+  const shop = state.door ?? state.left;
+  const back = state.campaignId && (WEB || state.door) ? campaignView : shop ? () => shopPage((state.door = shop)) : null;
   const links = [docLink(state.config.termsUrl, t('อ่านข้อกำหนดการใช้งาน')), docLink(state.config.privacyUrl, t('อ่านนโยบายความเป็นส่วนตัว'))].filter(Boolean);
   render(
     topbar(back ? { label: t('‹ กลับ'), fn: back } : null),
@@ -2286,7 +2290,11 @@ function bottomNav(active, above) {
     );
   const wallet = item('wallet', icon('ticket'), t('สิทธิ์ของฉัน'), walletView);
   let nav;
-  if (state.door) nav = h('nav', { class: 'bottomnav' }, item('shop', icon('home'), t('ร้านนี้'), () => shopPage(state.door)), wallet);
+  if (state.door) {
+    // Out to every shop, in our own colours; a private shop does not have it.
+    const out = state.doorPublic ? item('out', h('img', { src: defaultAvatar, alt: '' }), t('สำรวจร้านอื่น'), leaveShop) : null;
+    nav = h('nav', { class: 'bottomnav' }, item('shop', icon('home'), t('ร้านนี้'), () => shopPage(state.door)), wallet, out);
+  }
   else {
     const near = item('near', icon('pin'), t('ใกล้ฉัน'), openNear);
     near.classList.add('nav-near');
@@ -2620,7 +2628,9 @@ const shopKit = (toShop) => ({ h, pic, framed, homeCard, fmtNum, openLink, state
 
 // Out of a shop's own page, to every shop.
 function leaveShop() {
+  if (!state.user) state.left = state.door; // the sign-in that comes first leads back to it
   state.door = null;
+  state.campaignId = null;
   homeView();
 }
 
@@ -2667,6 +2677,7 @@ async function shopPage(key, back = null) {
   }
   if (!alive()) return;
   state.clockOffset = Date.parse(r.now) - Date.now();
+  if (door) state.doorPublic = !r.shop.private;
   if (count) {
     state.doorSeen = true;
     state.channel = r.channel;

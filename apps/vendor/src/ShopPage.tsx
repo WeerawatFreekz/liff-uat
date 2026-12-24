@@ -85,7 +85,7 @@ function Visibility({ shop, value, onSaved }: { shop: MyShop; value: boolean; on
       <div className="choices two" role="radiogroup" aria-labelledby="vis">
         {option(false, 'Public', [
           'ขึ้นในหน้าแรก ค้นหา ใกล้ฉัน และแคมเปญของ SLUXPOP',
-          'เข้าจากลิงก์หรือ QR ของร้าน เห็นร้านนี้ก่อน ร้านอื่นคนละประเภทขึ้นหลังใช้คูปองหรือคูปองหมด',
+          'เข้าจากลิงก์หรือ QR ของร้าน เห็นร้านนี้ก่อน มีเมนู "สำรวจร้านอื่น" ไปดูร้านอื่นใน SLUXPOP',
         ])}
         {option(true, 'Private', [
           'ไม่ขึ้นใน SLUXPOP เข้าได้จากลิงก์หรือ QR ของร้านเท่านั้น',

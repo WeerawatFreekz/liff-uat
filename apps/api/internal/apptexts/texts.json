@@ -344,6 +344,7 @@
       {"th": "ลองเลือกสาขาอื่นหรือดูทุกสาขา", "en": "Try another branch or see all branches", "zh": "请选择其他分店或查看所有分店"},
       {"th": "ร้านอื่นที่น่าสนใจ", "en": "Other shops you may like", "zh": "其他推荐店铺"},
       {"th": "ร้านใน SLUXPOP", "en": "Shops on SLUXPOP", "zh": "SLUXPOP 店铺", "note": "ชื่อแถวในหน้าแรก"},
+      {"th": "สำรวจร้านอื่น", "en": "Discover", "zh": "发现", "note": "เมนูล่างขวาในหน้าร้าน ใต้โลโก้ SLUXPOP ต้องสั้น"},
       {"th": "ดูร้านทั้งหมดใน SLUXPOP", "en": "See all shops on SLUXPOP", "zh": "查看 SLUXPOP 全部店铺"},
       {"th": "เพิ่มเพื่อน LINE ของร้าน", "en": "Add the shop’s LINE account", "zh": "添加店铺 LINE 好友"},
       {"th": "รับข่าวจากร้านโดยตรง ไม่บังคับ", "en": "News straight from the shop. Optional.", "zh": "直接接收店铺消息，非必选。"},

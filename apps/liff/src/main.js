@@ -854,9 +854,11 @@ function phoneView(prefill = '', said = {}) {
     }
   }
 
+  // What can be looked at without signing in: the coupon, or the shop whose link they came by.
+  const back = state.campaignId && (WEB || state.door) ? campaignView : state.door ? () => shopPage(state.door) : null;
   const links = [docLink(state.config.termsUrl, t('อ่านข้อกำหนดการใช้งาน')), docLink(state.config.privacyUrl, t('อ่านนโยบายความเป็นส่วนตัว'))].filter(Boolean);
   render(
-    topbar(WEB && state.campaignId ? { label: t('‹ กลับ'), fn: campaignView } : null),
+    topbar(back ? { label: t('‹ กลับ'), fn: back } : null),
     h(
       'div',
       { class: 'card stack' },

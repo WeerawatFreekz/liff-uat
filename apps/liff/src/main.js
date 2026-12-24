@@ -2613,7 +2613,7 @@ function shelfBody(s) {
   if (s.kind === 'wallet') return walletShelf(s);
   if (s.kind === 'category_cards')
     return h('div', { class: 'categories' }, s.buttons ? s.buttons.map((b) => shelfButton(b, s)) : s.categories.map((c) => categoryCard(c, s)));
-  if (s.kind === 'shops') return h('div', { class: 'shop-row' }, shopButtons(s.shops ?? [], s, homeLink()));
+  if (s.kind === 'shops') return h('div', { class: `shop-row${s.shops?.length > 4 ? ' two' : ''}` }, shopButtons(s.shops ?? [], s, homeLink()));
   if (s.kind === 'series_cards') return h('div', { class: 'shelf-track' }, s.series.map((g) => seriesCard(g, s)));
   return h(
     'div',

@@ -1593,7 +1593,7 @@ function resultView(c, st, fresh = false) {
       : null;
   const note = h(
     'p',
-    { class: 'muted' },
+    null,
     pending ? t('คูปองกำลังเข้ากระเป๋า ภายในไม่กี่นาที ไปดูคูปองอื่นต่อได้เลย') : t('คูปองอยู่ในกระเป๋า "สิทธิ์ของฉัน" แล้ว เปิดคูปองเมื่อพร้อมใช้'),
   );
   // Tapped before the coupon is in: wait for it here, then open the wallet.
@@ -1606,37 +1606,35 @@ function resultView(c, st, fresh = false) {
   const said = h('p', { class: 'muted small said', role: 'status' });
   const invite =
     granted && c.phase === 'open'
-      ? h(
-          'section',
-          { class: 'card stack invite' },
-          h('div', null, h('h2', null, t('ชวนเพื่อนมารับด้วย')), h('p', { class: 'muted small' }, t('เพื่อนกดรับของตัวเองได้จากลิงก์นี้'))),
-          h('button', { class: 'btn secondary', type: 'button', onclick: () => shareCoupon(c, (s) => (said.textContent = s)) }, icon('share'), t('แชร์คูปองนี้')),
-          said,
-        )
+      ? h('button', { class: 'btn secondary', type: 'button', onclick: () => shareCoupon(c, (s) => (said.textContent = s)) }, icon('share'), t('ชวนเพื่อน'))
       : null;
   const until = fresh && c.useMinutes ? Math.min(Date.now() + (state.clockOffset || 0) + c.useMinutes * 60e3, Date.parse(c.closesAt)) : 0;
   const within = !c.useMinutes ? null : until ? t('ต้องใช้ก่อน {date}', { date: fmtDate(until) }) : t('ต้องใช้ภายใน {time} หลังกดรับ', { time: fmtWithin(c.useMinutes) });
   const where = branchName(c, st) ? t('ใช้ได้ที่ {places}', { places: t('สาขา{name}', { name: branchName(c, st) }) }) : '';
   const alive = render(
     topbar(from),
-    h(
-      'div',
-      { class: 'center' },
-      granted
-        ? h(
+    granted
+      ? h(
+          'div',
+          { class: 'won' },
+          h('div', { class: 'won-top', role: 'status' }, mascot('cheer'), h('h1', null, t('ยินดีด้วย! ได้คูปองแล้ว')), note),
+          h(
             'div',
-            { class: 'qticket', role: 'status' },
+            { class: 'won-ticket' },
             h(
               'div',
-              { class: 'qt-top' },
-              mascot('cheer'),
-              h('h1', { class: 'qt-kicker' }, t('ยินดีด้วย! ได้คูปองแล้ว')),
-              h('p', { class: 'qt-title' }, c.title),
-              where ? h('p', { class: 'qt-where' }, where) : null,
+              { class: 'won-what' },
+              pic(c.imageUrl, { small: true, decoding: 'async' }),
+              h('div', null, h('p', { class: 'won-title' }, c.title), c.shopName ? h('p', { class: 'muted' }, c.shopName) : null, where ? h('p', { class: 'muted' }, where) : null),
             ),
-            h('div', { class: 'qt-bottom stack' }, within ? h('p', { class: 'notice' }, within) : null, note, wallet, others, ask),
-          )
-        : h(
+            within ? h('p', { class: 'won-time' }, icon('alert'), h('span', null, within)) : null,
+          ),
+          h('div', { class: 'won-next' }, wallet, h('div', { class: 'row' }, others, invite), said, ask),
+        )
+      : h(
+          'div',
+          { class: 'center' },
+          h(
             'div',
             { class: 'card stack result' },
             h('div', { class: 'icon no' }, icon('cross')),
@@ -1645,8 +1643,7 @@ function resultView(c, st, fresh = false) {
             h('p', { class: 'muted small' }, t('ขออภัย สิทธิ์ถูกรับครบตามจำนวนแล้ว ลองดูคูปองอื่นที่ยังรับได้')),
             h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองอื่น')),
           ),
-      invite,
-    ),
+        ),
   );
   if (!pending) return;
   const poll = async () => {

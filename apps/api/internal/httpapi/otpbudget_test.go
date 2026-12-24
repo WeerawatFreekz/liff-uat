@@ -81,24 +81,22 @@ func TestAllowStaysOpen(t *testing.T) {
 }
 
 func TestBudgetSpans(t *testing.T) {
-	s := &Server{}
 	// 31 Dec 17:30 UTC is already 1 Jan in Thailand.
-	b := s.budgetSpans(time.Date(2026, 12, 31, 17, 30, 0, 0, time.UTC))
+	b := budgetSpans(otpLimits{}, time.Date(2026, 12, 31, 17, 30, 0, 0, time.UTC))
 	if b[1].key != "otp:all:d:20270101" || b[2].key != "otp:all:m:202701" {
 		t.Errorf("%s %s", b[1].key, b[2].key)
 	}
 }
 
 func TestWithBudget(t *testing.T) {
-	s := &Server{OTPPerHour: 100, OTPPerDay: 1000, OTPPerMonth: 20000}
-	spans := s.budgetSpans(time.Now())
+	spans := budgetSpans(otpLimits{100, 1000, 20000}, time.Now())
 	for _, c := range []struct {
 		used  []int
 		was   string
 		state string
 	}{
-		{[]int{0, 799, 100}, partOK, partOK},
-		{[]int{0, 800, 100}, partOK, partWarn},
+		{[]int{0, 699, 100}, partOK, partOK},
+		{[]int{0, 700, 100}, partOK, partWarn},
 		{[]int{100, 100, 100}, partOK, partDown},
 		{[]int{0, 10, 20000}, partOK, partDown},
 		{[]int{0, 900, 100}, partDown, partDown}, // the provider's trouble stays
@@ -110,12 +108,12 @@ func TestWithBudget(t *testing.T) {
 	if p := withBudget(systemPart{}, spans[:], []int{0, 5, 1234}); !strings.Contains(p.Text, "1,234 จากเพดาน 20,000") {
 		t.Error(p.Text)
 	}
-	if p := withBudget(systemPart{State: partOK}, (&Server{}).unlimited(), []int{9, 9, 9}); p.State != partOK || p.Text != "" {
+	if p := withBudget(systemPart{State: partOK}, unlimited(), []int{9, 9, 9}); p.State != partOK || p.Text != "" {
 		t.Errorf("no limit: %+v", p)
 	}
 }
 
-func (s *Server) unlimited() []budgetSpan { b := s.budgetSpans(time.Now()); return b[:] }
+func unlimited() []budgetSpan { b := budgetSpans(otpLimits{}, time.Now()); return b[:] }
 
 // Needs an empty Redis of its own: OTP_TEST_REDIS=127.0.0.1:6390
 func TestBudgetAtOnce(t *testing.T) {
@@ -130,9 +128,9 @@ func TestBudgetAtOnce(t *testing.T) {
 	for _, c := range []struct{ hour, day, month, want int }{
 		{0, 50, 0, 50}, {30, 50, 40, 30}, {100, 100, 7, 7}, {0, 0, 0, 200},
 	} {
-		s := &Server{Redis: rdb, Log: quiet(), OTPPerHour: c.hour, OTPPerDay: c.day, OTPPerMonth: c.month}
+		s, l := &Server{Redis: rdb, Log: quiet()}, otpLimits{c.hour, c.day, c.month}
 		keys := []string{}
-		for _, b := range s.budgetSpans(now) {
+		for _, b := range budgetSpans(l, now) {
 			keys = append(keys, b.key)
 		}
 		rdb.Del(ctx, keys...)
@@ -142,7 +140,7 @@ func TestBudgetAtOnce(t *testing.T) {
 		var wg sync.WaitGroup
 		for range 200 {
 			wg.Go(func() {
-				ok, b, err := s.takeOTP(ctx, now)
+				ok, b, err := s.takeOTP(ctx, now, l)
 				if err != nil {
 					t.Error(err)
 				}
@@ -168,10 +166,11 @@ func TestBudgetAtOnce(t *testing.T) {
 		}
 		if c.want < 200 {
 			back()
-			if ok, _, _ := s.takeOTP(ctx, now); !ok {
+			back() // the same place again gives nothing
+			if ok, _, _ := s.takeOTP(ctx, now, l); !ok {
 				t.Error("a place given back can be taken again")
 			}
-			if ok, _, _ := s.takeOTP(ctx, now); ok {
+			if ok, _, _ := s.takeOTP(ctx, now, l); ok {
 				t.Error("only one place was given back")
 			}
 		}

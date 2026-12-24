@@ -241,9 +241,10 @@ const (
 	otpTTL        = 5 * time.Minute
 	otpCooldown   = 60 * time.Second
 	otpMaxTries   = 5
-	otpDailyLimit = 5  // per phone number
-	otpPerIPHour  = 30 // per IP address: mobile networks share addresses, so not too few
-	otpPerPass    = 5  // per bot check; more codes need a new one (the page does it by itself)
+	otpDailyLimit = 5      // per phone number
+	otpSent       = "sent" // the cooldown's value once a code really went out
+	otpPerIPHour  = 30     // per IP address: mobile networks share addresses, so not too few
+	otpPerPass    = 5      // per bot check; more codes need a new one (the page does it by itself)
 
 	// A LINE account may move to another number's wallet, but not over and
 	// over: at most this many times in 24 hours.
@@ -337,6 +338,12 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		// The pages take "otp_cooldown" to the code box, so it is said only
+		// when a code really went out.
+		if v, err := s.Redis.Get(ctx, cdKey).Result(); err != nil || v != otpSent {
+			writeErr(w, http.StatusTooManyRequests, "otp_pending", "กรุณารอสักครู่แล้วลองใหม่")
+			return
+		}
 		ttl, _ := s.Redis.TTL(ctx, cdKey).Result()
 		writeJSON(w, http.StatusTooManyRequests, apiError{
 			Error: "otp_cooldown", Message: "กรุณารอสักครู่ก่อนขอรหัสใหม่",
@@ -344,16 +351,20 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// From here, whoever leaves without sending gives the minute back. A
+	// customer who has gone away must not stop it.
+	undo := context.WithoutCancel(ctx)
+	noCooldown := func() { s.Redis.Del(undo, cdKey) }
 	dayKey := otpPhoneKey("day", hash)
-	n, err := s.Redis.Incr(ctx, dayKey).Result()
+	n, err := s.countIn(ctx, dayKey, 24*time.Hour)
 	if err != nil {
+		noCooldown()
 		s.internal(w, "otp daily", err)
 		return
 	}
-	if n == 1 {
-		s.Redis.Expire(ctx, dayKey, 24*time.Hour)
-	}
+	noPhoneCount := func() { countDown.Run(undo, s.Redis, []string{dayKey}) }
 	if n > otpDailyLimit {
+		noCooldown()
 		writeErr(w, http.StatusTooManyRequests, "otp_daily_limit", "ขอรหัสเกินจำนวนที่กำหนดวันนี้ ลองใหม่พรุ่งนี้")
 		return
 	}
@@ -361,14 +372,20 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	// Not with the fixed test code: no SMS is spent.
 	giveBack := func() {}
 	if s.OTPFixedCode == "" {
-		ok, back, err := s.takeOTP(ctx, time.Now())
+		budget, err := s.otpBudget(ctx)
+		var back func()
+		if err == nil {
+			ok, back, err = s.takeOTP(ctx, time.Now(), budget.otpLimits)
+		}
 		if err != nil {
+			noCooldown()
+			noPhoneCount()
 			s.checkUnavailable(w, "otp budget", err)
 			return
 		}
 		if !ok {
-			s.Redis.Del(ctx, cdKey)
-			s.Redis.Decr(ctx, dayKey)
+			noCooldown()
+			noPhoneCount()
 			writeErr(w, http.StatusTooManyRequests, "rate_limited", "ขณะนี้มีผู้ขอรหัสจำนวนมาก กรุณาลองใหม่ภายหลัง")
 			return
 		}
@@ -385,12 +402,13 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		ref = r
 		if errors.Is(err, phone.ErrRateLimited) {
 			giveBack()
+			noCooldown()
 			s.Log.Warn("request otp", "err", err, "to", phone.Mask(e164))
 			writeErr(w, http.StatusTooManyRequests, "otp_rate_limited", "ขอรหัสบ่อยเกินไป กรุณารอ 10 นาทีแล้วลองใหม่")
 			return
 		}
 		if err != nil {
-			s.Redis.Del(ctx, cdKey)
+			noCooldown() // may have gone out: its place stays taken
 			s.Log.Error("request otp", "err", err, "to", phone.Mask(e164))
 			writeErr(w, http.StatusBadGateway, "sms_failed", "ส่ง SMS ไม่สำเร็จ ลองใหม่อีกครั้ง")
 			return
@@ -399,6 +417,9 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		code, err := phone.NewCode(s.OTPFixedCode)
 		if err != nil {
+			giveBack()
+			noCooldown()
+			noPhoneCount()
 			s.internal(w, "otp code", err)
 			return
 		}
@@ -410,7 +431,7 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		err = s.OTP.SMS.Send(ctx, e164, fmt.Sprintf(text, code))
 		s.smsResult(ctx, err)
 		if err != nil {
-			s.Redis.Del(ctx, cdKey)
+			noCooldown()
 			s.Log.Error("send sms", "err", err, "to", phone.Mask(e164))
 			writeErr(w, http.StatusBadGateway, "sms_failed", "ส่ง SMS ไม่สำเร็จ ลองใหม่อีกครั้ง")
 			return
@@ -423,7 +444,9 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	pipe.Del(ctx, otpKey)
 	pipe.HSet(ctx, otpKey, fields...)
 	pipe.Expire(ctx, otpKey, otpTTL)
+	pipe.SetXX(ctx, cdKey, otpSent, redis.KeepTTL)
 	if _, err := pipe.Exec(ctx); err != nil {
+		noCooldown()
 		s.internal(w, "otp store", err)
 		return
 	}
@@ -496,6 +519,8 @@ func (s *Server) linkWallet(ctx context.Context, in walletLink) (out walletLinke
 						return err
 					}
 					if n >= lineMoveLimit {
+						// A count without an end would refuse for good.
+						s.Redis.ExpireNX(ctx, lineMoveKey+line, 24*time.Hour)
 						return errLineMoves
 					}
 					out.MovedFrom = otherID
@@ -549,10 +574,7 @@ func (s *Server) linkWallet(ctx context.Context, in walletLink) (out walletLinke
 		return err
 	})
 	if err == nil && out.MovedFrom != "" {
-		key := lineMoveKey + line
-		if n, err := s.Redis.Incr(ctx, key).Result(); err == nil && n == 1 {
-			s.Redis.Expire(ctx, key, 24*time.Hour)
-		}
+		s.countIn(ctx, lineMoveKey+line, 24*time.Hour) //nolint:errcheck // the move is done
 	}
 	return out, err
 }
@@ -585,9 +607,13 @@ func (s *Server) loginVerify(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "otp_expired", "รหัสหมดอายุ กรุณาขอรหัสใหม่")
 		return
 	}
-	tries, err := s.Redis.HIncrBy(ctx, otpKey, "tries", 1).Result()
+	tries, err := countTry.Run(ctx, s.Redis, []string{otpKey}).Int64()
 	if err != nil { // a guess that is not counted is not checked either
 		s.checkUnavailable(w, "otp tries", err)
+		return
+	}
+	if tries < 0 {
+		writeErr(w, http.StatusBadRequest, "otp_expired", "รหัสหมดอายุ กรุณาขอรหัสใหม่")
 		return
 	}
 	if tries > otpMaxTries {

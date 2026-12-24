@@ -874,6 +874,19 @@ export interface SystemPart {
   text: string;
   todo?: string;
 }
+export interface OTPLimits {
+  hour: number;
+  day: number;
+  month: number;
+}
+export interface OTPBudget {
+  rows: { span: keyof OTPLimits; limit: number; used: number; left: number }[];
+  limits: OTPLimits;
+  alerts: number[];
+  changedBy: string; // '' = the values in .env
+  changedAt: string | null;
+}
+
 export interface SystemStatus {
   at: string;
   parts: SystemPart[];
@@ -995,6 +1008,8 @@ export const api = {
     call<{ tags: string[] }>('POST', `/workspaces/${ws}/campaigns/${id}/words`, { word, remove }),
   system: () => call<SystemStatus>('GET', '/system'),
   claimsPause: () => call<ClaimsPause>('GET', '/system/claims'),
+  otpBudget: () => call<OTPBudget>('GET', '/system/otp-budget'),
+  setOTPBudget: (limits: OTPLimits, reason: string, code: string) => call<OTPBudget>('PUT', '/system/otp-budget', { ...limits, reason, code }),
   linkDomains: () => call<LinkDomain[]>('GET', '/link-domains'),
   setLinkDomains: (domains: string[]) => call<LinkDomain[]>('PUT', '/link-domains', { domains }),
   setClaimsPause: (paused: boolean, reason: string, code: string) => call<ClaimsPause>('PUT', '/system/claims', { paused, reason, code }),

@@ -96,12 +96,9 @@ func (s *Server) allow(ctx context.Context, key string, limit int64, window time
 
 // within is allow for what must not go on unchecked: the caller gets the error.
 func (s *Server) within(ctx context.Context, key string, limit int64, window time.Duration) (bool, error) {
-	n, err := s.Redis.Incr(ctx, key).Result()
+	n, err := s.countIn(ctx, key, window)
 	if err != nil {
 		return false, err
-	}
-	if n == 1 {
-		s.Redis.Expire(ctx, key, window)
 	}
 	return n <= limit, nil
 }

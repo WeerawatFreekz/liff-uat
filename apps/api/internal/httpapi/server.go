@@ -216,6 +216,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/admin/system", s.can(perm.SystemView, s.adminSystem))
 	mux.HandleFunc("GET /v1/admin/system/claims", s.requireAdmin(s.adminPause)) // the "paused" banner, for everyone
 	mux.HandleFunc("PUT /v1/admin/system/claims", s.can(perm.SystemPause, s.adminSetPause))
+	mux.HandleFunc("GET /v1/admin/system/otp-budget", s.can(perm.SystemView, s.adminOTPBudget))
+	mux.HandleFunc("PUT /v1/admin/system/otp-budget", s.can(perm.SystemOTPBudget, s.adminSetOTPBudget))
 	mux.HandleFunc("GET /v1/admin/link-domains", s.requireAdmin(s.adminLinkDomains))
 	mux.HandleFunc("PUT /v1/admin/link-domains", s.can(perm.LinksDomains, s.adminSetLinkDomains))
 	mux.HandleFunc("GET /v1/admin/search", s.can(perm.SearchEdit, s.adminSearch))

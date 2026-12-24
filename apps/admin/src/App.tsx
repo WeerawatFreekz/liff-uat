@@ -327,7 +327,7 @@ export function App() {
         {view.name === 'customers' && <Customers me={me} {...page} />}
         {view.name === 'reports' && <Reports {...page} />}
         {view.name === 'login' && can(me, 'admins.manage') && <LoginSettings {...page} />}
-        {view.name === 'system' && <System owner={can(me, 'system.pause') && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
+        {view.name === 'system' && <System owner={can(me, 'system.pause') && !me.viaToken} budgetEditor={can(me, 'system.otp_budget') && !me.viaToken} pause={pause} setPause={setPause} {...page} />}
         {view.name === 'users' && <Users me={me} {...page} />}
         {view.name === 'roles' && <Roles me={me} {...page} />}
         {view.name === 'account' && <Account me={me} refresh={() => auth.me().then(setMe, () => undefined)} />}

@@ -31,6 +31,7 @@ const (
 	ScreensManage   Perm = "screens.manage"
 	SystemView      Perm = "system.view"
 	SystemPause     Perm = "system.pause"
+	SystemOTPBudget Perm = "system.otp_budget"
 	LinksDomains    Perm = "links.domains"
 	AdminsManage    Perm = "admins.manage"
 )
@@ -67,6 +68,7 @@ var AdminDefs = []Def{
 	{Key: ScreensManage, Group: "ระบบ", Label: "จอแสดงผล (TV)", Token: true},
 	{Key: SystemView, Group: "ระบบ", Label: "ดูสถานะระบบ", Token: true},
 	{Key: SystemPause, Group: "ระบบ", Label: "หยุดรับสิทธิ์ทั้งระบบ", SuperOnly: true},
+	{Key: SystemOTPBudget, Group: "ระบบ", Label: "ปรับเพดานงบ OTP (ค่า SMS)", Note: "ต้องใส่รหัส 6 หลักทุกครั้ง", SuperOnly: true},
 	{Key: LinksDomains, Group: "ระบบ", Label: "โดเมนที่ลิงก์ในคูปองไปได้", SuperOnly: true},
 	{Key: AdminsManage, Group: "ระบบ", Label: "ผู้ใช้งาน Role และการเข้าสู่ระบบของ Admin", SuperOnly: true},
 }

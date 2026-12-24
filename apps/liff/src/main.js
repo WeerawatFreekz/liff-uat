@@ -22,6 +22,7 @@ import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
 import { icon, ICON_NAMES } from './icons.js';
 import { mascot } from './mascot.js';
+import { provinceColour, provinceMascot } from './province.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
 const WEB = import.meta.env.VITE_WEB === '1';
@@ -2744,7 +2745,6 @@ const NEAR_ON = 'nearOn'; // their answer, in this phone: '1' yes (not asked aga
 const NEAR = '@near'; // a banner's campaign
 let nearTab = 0; // near me: 0 near you, 1 other places; kept while the page updates
 let nearScroll = [0, 0]; // how far down each tab was, for the way back from a coupon
-const NEAR_TONES = ['#9f1239', '#14532d', '#3b1a78', '#1e3a8a', '#7c2d12']; // the head's colour at each place; white text on each
 
 function distanceKm(a, b) {
   const rad = Math.PI / 180;
@@ -2811,7 +2811,7 @@ function refuseNear() {
 
 // The head of near me. It stays on screen: the tabs, and how far the place being
 // looked at is. The number counts as they scroll from one place to the next, the
-// dot walks along the line, and the colour is the place's own. The row with the
+// dot walks along the line, and the colour is that of the province's ticket. The row with the
 // profile scrolls away. stops are [{ p, el, says }]: says stands for the distance
 // where there is none to show. Without stops, title says what is the matter.
 function nearHead(tabs, search, stops, title, alive) {
@@ -2825,10 +2825,20 @@ function nearHead(tabs, search, stops, title, alive) {
     h('button', { type: 'button', 'aria-label': `${s.p.name} ${s.says || fmtKm(s.p.km)}`, onclick: () => goTo(i) }, h('i')),
   );
   const rail = stops.length > 1 ? h('nav', { class: 'near-rail', 'aria-label': t('สถานที่ใกล้คุณ') }, dots, me) : null;
-  const now = h('div', { class: 'near-now' }, km, says, stops.length ? h('div', { class: 'near-at' }, name, count) : null);
+  const faces = stops.map((s) => provinceMascot(s.p.province));
+  const province = h('span', { class: 'near-province' });
+  const lead = h('div', { class: 'near-lead' }, km, says, province);
+  const now = h('div', { class: faces.some(Boolean) ? 'near-now has-face' : 'near-now' }, faces, lead, stops.length ? h('div', { class: 'near-at' }, name, count) : null);
   const here = h('div', null, now, rail);
   const find = h('div', { class: 'near-find' }, search);
   const el = h('div', { class: 'near-head' }, topbar(null), tabs, here, find);
+  // Without a province: the colour of the app, and white on it.
+  const tint = (name) => {
+    const colour = provinceColour(name);
+    el.classList.toggle('bright', !!colour);
+    if (colour) el.style.setProperty('--tone', colour);
+    else el.style.removeProperty('--tone');
+  };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const top = () => el.offsetHeight - 50; // what is left of it once the profile is gone: style.css
   const goTo = (i) => window.scrollTo({ top: i ? stops[i].el.offsetTop - top() + 2 : 0, behavior: calm ? 'auto' : 'smooth' });
@@ -2849,10 +2859,12 @@ function nearHead(tabs, search, stops, title, alive) {
     me.style.transform = `translateX(${((i + part) * (rail?.clientWidth ?? 0)) / stops.length}px)`;
     if (at === on) return;
     on = at;
-    el.style.setProperty('--tone', NEAR_TONES[at % NEAR_TONES.length]);
+    tint(stops[at].p.province);
     name.textContent = stops[at].p.name;
     name.hidden = stops[at].says === stops[at].p.name; // said large already
     count.textContent = t('{n} คูปอง', { n: fmtNum(stops[at].p.items.length) });
+    faces.forEach((f, n) => f && (f.hidden = n !== at));
+    province.textContent = faces[at] ? t(stops[at].p.province) : '';
     dots.forEach((d, n) => (n === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
   };
   rail?.style.setProperty('--n', stops.length);
@@ -2874,10 +2886,11 @@ function nearHead(tabs, search, stops, title, alive) {
   window.addEventListener('resize', onMove);
   return {
     el,
-    show(n) {
+    tint,
+    show(n, picked) {
       here.hidden = n === 1;
       find.hidden = n === 0;
-      if (n === 1) el.style.removeProperty('--tone');
+      tint(n === 1 ? picked : '');
       on = -1;
       paint();
     },
@@ -3028,12 +3041,27 @@ async function nearView(failed = null, back = false) {
   const openPlace = (p, hot = false) => () => listView({ place: p.id, hot, source: 'near', km: rough ? Infinity : p.km });
   const home = (label) => h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, label);
   const list = h('div', { class: 'places' });
+  // Or by province, the nearest first: one tap shows its places, another shows all again.
+  let only = '';
+  let head = null;
+  const provinces = [...new Set(sorted.map((p) => p.province))].map((name) => ({ name, face: provinceMascot(name) })).filter((p) => p.face);
+  const picks = provinces.map(({ name, face }) =>
+    h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => pick(only === name ? '' : name) }, face, t(name)),
+  );
+  const pick = (name) => {
+    only = name;
+    search.value = '';
+    show();
+    window.scrollTo(0, 0);
+  };
   const show = (q = '') => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     // Looked for by name: any place, also the ones on the first tab.
-    const found = (words.length ? sorted : rest).filter((p) => words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
+    const found = (words.length || only ? sorted : rest).filter((p) => (!only || p.province === only) && words.every((w) => `${p.name} ${p.province} ${t(p.province)}`.toLowerCase().includes(w)));
     list.replaceChildren(...found.slice(0, 30).map((p) => placeRow(p, openPlace(p, true))));
     if (!found.length) list.append(h('p', { class: 'muted' }, t('ไม่พบสถานที่นี้')));
+    head?.tint(only);
+    provinces.forEach((p, i) => picks[i].setAttribute('aria-pressed', String(p.name === only)));
   };
   show();
 
@@ -3125,27 +3153,27 @@ async function nearView(failed = null, back = false) {
 
   const search = h('input', { type: 'text', 'aria-label': t('ค้นหาสถานที่'), placeholder: t('จะไปที่ไหน พิมพ์ชื่อสถานที่หรือจังหวัด') });
   search.oninput = () => {
+    only = ''; // a name is looked for everywhere
     show(search.value);
     window.scrollTo(0, 0);
   };
-  let head = null;
   const tabs = tabbed(
     [
       [t('ใกล้คุณ'), h('div', { class: 'near-main' }, ...[main].flat(), about)],
-      [t('ไปที่อื่น'), list],
+      [t('ไปที่อื่น'), h('div', { class: 'near-main' }, picks.length > 1 ? h('div', { class: 'province-row', role: 'group', 'aria-label': t('เลือกจังหวัด') }, picks) : null, list)],
     ],
     nearTab,
     (n) => {
       if (!head) return; // not on screen yet
       nearTab = n;
-      head.show(n);
+      head.show(n, only);
       window.scrollTo(0, nearScroll[n]);
     },
   );
   let shown = () => true;
   head = nearHead(tabs.bar, search, stops, title, () => shown());
   shown = render(head.el, h('h1', { class: 'sr-only' }, name), ...tabs.panels, bottomNav('near'));
-  head.show(nearTab);
+  head.show(nearTab, only);
   window.scrollTo(0, nearScroll[nearTab]);
 }
 

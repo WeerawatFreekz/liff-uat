@@ -317,27 +317,45 @@ div.banner { cursor: default; }
 .list-cover .frame { width: 100%; border-radius: var(--radius); }
 
 /* near me: the head stays, its profile row scrolls away (50px: also in nearHead) */
-.near-head { --tone: #9f1239; position: sticky; top: -50px; z-index: 5; margin: -16px -16px 0; padding: 6px 14px 8px; border-radius: 0 0 26px 26px; background: var(--tone); color: #fff; transition: background-color 0.45s ease; }
+.near-head { --tone: #9f1239; --on: #fff; --well: rgb(0 0 0 / 0.24); position: sticky; top: -50px; z-index: 5; margin: -16px -16px 0; padding: 6px 14px 8px; border-radius: 0 0 26px 26px; background: var(--tone); color: var(--on); transition: background-color 0.45s ease, color 0.45s ease; }
+/* the colour of a province's ticket is a bright one: dark on it, like the lines of the ticket */
+.near-head.bright { --on: #411a30; --well: rgb(65 26 48 / 0.14); }
 .near-head .topbar { height: 44px; margin-bottom: 6px; }
-.near-head .gear, .near-head .link { color: #fff; min-width: 44px; min-height: 44px; }
+.near-head .gear, .near-head .link { color: inherit; min-width: 44px; min-height: 44px; }
 .near-head .gear { margin-right: -8px; font-size: 1.35rem; }
 .near-head .ic-patch { fill: #fff; opacity: 0.28; }
-.near-head :focus-visible { outline: 3px solid #fff; outline-offset: -3px; border-radius: 11px; }
-.near-head .text-tabs { gap: 4px; margin: 0 0 14px; padding: 4px; border: 0; border-radius: 14px; background: rgb(0 0 0 / 0.24); }
-.near-head .text-tab { min-height: 44px; margin: 0; padding: 4px 8px; border: 0; border-radius: 11px; color: #fff; font-weight: 700; }
+.near-head :focus-visible { outline: 3px solid var(--on); outline-offset: -3px; border-radius: 11px; }
+.near-head .text-tabs { gap: 4px; margin: 0 0 14px; padding: 4px; border: 0; border-radius: 14px; background: var(--well); }
+.near-head .text-tab { min-height: 44px; margin: 0; padding: 4px 8px; border: 0; border-radius: 11px; color: inherit; font-weight: 700; }
 .near-head .text-tab[aria-selected='true'] { background: #fff; color: var(--ink); }
-.near-head .text-tab[aria-selected='true']:focus-visible { outline-color: var(--tone); }
+.near-head .text-tab[aria-selected='true']:focus-visible { outline-color: var(--ink); }
 .near-now { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; min-height: 74px; padding: 0 6px 6px; }
 .near-km { font-size: 4.1rem; line-height: 0.95; font-weight: 800; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .near-km small { font-size: 1.15rem; font-weight: 700; letter-spacing: 0; margin-left: 6px; }
 .near-says { align-self: center; min-width: 0; font-size: 1.6rem; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
+.near-lead { align-self: center; min-width: 0; }
+.near-province:empty { display: none; }
+/* with the ticket of the province beside it */
+.near-now.has-face { align-items: center; gap: 10px; min-height: 90px; }
+.near-now .province-pic { flex: none; width: 84px; height: 84px; margin: -4px 0 -2px -4px; }
+.has-face .near-lead { flex: none; max-width: 58%; }
+.has-face .near-km { font-size: 3.1rem; }
+.has-face .near-km small { font-size: 1rem; margin-left: 4px; }
+.has-face .near-says { font-size: 1.3rem; }
+.near-province { display: block; max-width: 128px; margin-top: 3px; font-size: 0.88rem; line-height: 1.2; font-weight: 700; }
+.has-face .near-at { margin-left: auto; }
+.has-face .near-at span { white-space: nowrap; }
+.province-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; overscroll-behavior-x: contain; }
+.province-row button { flex: none; min-width: 88px; max-width: 124px; padding: 6px 4px 8px; border: 2px solid transparent; border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.82rem; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.province-row .province-pic { display: block; width: 64px; height: 64px; margin: 0 auto 2px; }
+.province-row [aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); }
 .near-at { min-width: 0; text-align: right; font-size: 0.88rem; }
 .near-at strong { font-size: 1.12rem; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .near-rail { position: relative; display: flex; margin: 2px -2px 0; }
-.near-rail::before { content: ''; position: absolute; top: 21px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 2px; background: rgb(255 255 255 / 0.38); }
+.near-rail::before { content: ''; position: absolute; top: 21px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 2px; background: var(--on); opacity: 0.38; }
 .near-rail button { position: relative; flex: 1; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
-.near-rail i { position: absolute; top: 22px; left: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #fff; }
-.near-rail .me { position: absolute; top: 22px; left: calc(50% / var(--n)); width: 24px; height: 24px; margin: -12px; box-sizing: border-box; border: 6px solid #fff; border-radius: 50%; background: var(--tone); transition: background-color 0.45s ease; pointer-events: none; }
+.near-rail i { position: absolute; top: 22px; left: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--on); }
+.near-rail .me { position: absolute; top: 22px; left: calc(50% / var(--n)); width: 24px; height: 24px; margin: -12px; box-sizing: border-box; border: 6px solid var(--on); border-radius: 50%; background: var(--tone); transition: background-color 0.45s ease; pointer-events: none; }
 .near-find { padding-bottom: 8px; }
 .near-find input { display: block; width: 100%; height: 54px; padding: 0 16px; border: 0; border-radius: 14px; background: #fff; color: var(--ink); font: inherit; font-size: 1rem; }
 .near-find input::placeholder { color: var(--muted); opacity: 1; }
@@ -363,7 +381,7 @@ div.banner { cursor: default; }
 .lead-foot .few { color: var(--brand-deep); }
 .lead-foot .btn { position: relative; z-index: 1; flex: none; width: auto; min-height: 50px; padding: 10px 22px; }
 .lead-text .err { margin: 8px 0 0; }
-@media (max-width: 350px) { .near-km { font-size: 3.4rem; } .near-says { font-size: 1.35rem; } }
+@media (max-width: 350px) { .near-km { font-size: 3.4rem; } .near-says { font-size: 1.35rem; } .near-now .province-pic { width: 68px; height: 68px; } .has-face .near-km { font-size: 2.5rem; } .has-face .near-says { font-size: 1.1rem; } }
 @media (prefers-reduced-motion: reduce) { .near-head, .near-rail .me { transition: none; } }
 .places { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .places > p { padding: 16px; }

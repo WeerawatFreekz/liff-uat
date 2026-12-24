@@ -178,6 +178,24 @@ func TestDemoBadgesDB(t *testing.T) {
 				t.Errorf("real shops: %+v", s)
 			}
 		}
+		// What the app gets has every kind too, with what its words need.
+		set, err := loadBadgeSet(f.ctx, f.app, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := map[string]bool{}
+		for _, tags := range set.shops {
+			for _, x := range tags {
+				kinds[x.Kind] = true
+				ranked := x.Kind == badgeTop || x.Kind == badgeArea
+				if ranked != (len(x.Names) > 0 && x.Month != "") || (x.Kind == badgePeople || x.Kind == badgeLove) != (x.N > 0) {
+					t.Errorf("tag: %+v", x)
+				}
+			}
+		}
+		if len(kinds) != 6 || len(set.hot) != 2 {
+			t.Errorf("kinds %v, hot %v", kinds, set.hot)
+		}
 	}
 
 	if _, err := DemoBadges(f.ctx, f.app, time.Now(), true); err != nil {

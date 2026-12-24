@@ -1,7 +1,7 @@
 package httpapi
 
-// Badges a shop earns from its numbers; none can be bought. Admin looks at the
-// result here first: customers do not see badges yet.
+// Badges a shop earns from its numbers; none can be bought. Admin sees
+// who has which and why; customers see them on coupons and shops (badges_app.go).
 //
 // People = real uses only, each person once per shop (0056_badges.sql). Sample
 // and Private shops get no badge and are not counted in a ranking.
@@ -63,6 +63,7 @@ type badgeShop struct {
 	Front     string     `json:"front"` // the one that shows where there is room for one
 	Used      string     `json:"used"`  // "500+": what its badge for people says; "" = under 100
 
+	tags    []badgeTag // those it has, for customers
 	created time.Time
 	open    bool // has a coupon to claim now
 }
@@ -75,12 +76,13 @@ type badgeGroup struct {
 	Shops int      `json:"shops"`
 	Got   []string `json:"got"` // the shops that got the badge
 
+	short  string         // for customers: the category's key, an area's own name
 	people map[string]int // by shop, last month
 	member map[string]bool
 }
 
 type badgeCoupon struct {
-	shop, title      string
+	id, shop, title  string
 	opens            time.Time
 	lastDay, before7 int
 }
@@ -92,6 +94,8 @@ type badgeView struct {
 	Demo     bool         `json:"demo"` // the sample shops among themselves
 	Shops    []badgeShop  `json:"shops"`
 	Groups   []badgeGroup `json:"groups"`
+
+	hot map[string]bool // coupons taken much faster than usual
 }
 
 // peopleStep: the number on the badge; 0 = none yet.
@@ -184,7 +188,7 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 
 	for i := range shops {
 		s := &shops[i]
-		s.Badges, s.Front = []badgeRow{}, ""
+		s.Badges, s.Front, s.tags = []badgeRow{}, "", nil
 		if s.Out != "" {
 			continue
 		}
@@ -193,10 +197,14 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 			if got && s.Front == "" {
 				s.Front = kind
 			}
+			if got {
+				s.tags = append(s.tags, badgeTag{Kind: kind})
+			}
 		}
+		tag := func() *badgeTag { return &s.tags[len(s.tags)-1] } // the one just given
 		// Ranked places: its category, then its areas.
 		rank := func(kind, badge, none string) {
-			won, notes := []string{}, []string{}
+			won, notes, names := []string{}, []string{}, []string{}
 			for j, g := range groups {
 				if g.Kind != kind || !g.member[s.ID] {
 					continue
@@ -204,6 +212,7 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 				switch place := places[j][s.ID]; {
 				case place > 0:
 					won = append(won, fmt.Sprintf("อันดับ %d ของ%s จาก %d ร้าน", place, g.Name, g.Shops))
+					names = append(names, g.short)
 				case g.Shops < badgeGroupMin:
 					notes = append(notes, fmt.Sprintf("%s มี %d ร้าน ต้องมี %d ร้านจึงจัดอันดับ", g.Name, g.Shops, badgeGroupMin))
 				case g.people[s.ID] < badgeRankMin:
@@ -215,6 +224,7 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 			switch {
 			case len(won) > 0:
 				add(badge, true, strings.Join(won, ", "))
+				tag().Names = names
 			case len(notes) > 0:
 				add(badge, false, strings.Join(notes, ", "))
 			default:
@@ -238,9 +248,13 @@ func giveBadges(now time.Time, shops []badgeShop, groups []badgeGroup, coupons [
 			note += fmt.Sprintf(" ต้องมี %d คนและกลับมา %d%%", badgeLoveMin, badgeLovePct)
 		}
 		add(badgeLove, loved, note)
+		if loved {
+			tag().N = pct
+		}
 		if step := peopleStep(s.Ever); step > 0 {
 			s.Used = peopleLabel(step)
 			add(badgePeople, true, "ใช้ "+s.Used+" จากคนใช้จริง "+commas(s.Ever)+" คน")
+			tag().N = step
 		} else {
 			add(badgePeople, false, fmt.Sprintf("มี %d คน ขาดอีก %d คนถึง 100+", s.Ever, 100-s.Ever))
 		}
@@ -263,14 +277,14 @@ var badgeCategories = [][2]string{
 	{"fashion", "หมวดแฟชั่น"}, {"travel", "หมวดท่องเที่ยว / ที่พัก"}, {"lifestyle", "หมวดไลฟ์สไตล์ / บันเทิง"},
 }
 
-func newBadgeGroup(kind, id, name string) badgeGroup {
-	return badgeGroup{Kind: kind, ID: id, Name: name, people: map[string]int{}, member: map[string]bool{}}
+func newBadgeGroup(kind, id, name, short string) badgeGroup {
+	return badgeGroup{Kind: kind, ID: id, Name: name, short: short, people: map[string]int{}, member: map[string]bool{}}
 }
 
 func categoryGroups() []badgeGroup {
 	out := []badgeGroup{}
 	for _, c := range badgeCategories {
-		out = append(out, newBadgeGroup("category", c[0], c[1]))
+		out = append(out, newBadgeGroup("category", c[0], c[1], c[0]))
 	}
 	return out
 }
@@ -328,7 +342,8 @@ func loadBadges(ctx context.Context, db querier, now time.Time, sample bool) (ba
 	if _, err = pgx.ForEachRow(rows, []any{&area, &province, &id, &shop, &n}, func() error {
 		if id != last {
 			last = id
-			v.Groups = append(v.Groups, newBadgeGroup("area", "", "ย่าน"+strings.TrimPrefix(area, "ย่าน")+" "+province))
+			short := strings.TrimPrefix(area, "ย่าน")
+			v.Groups = append(v.Groups, newBadgeGroup("area", "", "ย่าน"+short+" "+province, short))
 		}
 		g := v.Groups[len(v.Groups)-1]
 		g.member[shop], g.people[shop] = true, n
@@ -338,7 +353,7 @@ func loadBadges(ctx context.Context, db querier, now time.Time, sample bool) (ba
 	}
 
 	rows, err = db.Query(ctx, `
-		SELECT c.workspace_id::text, c.title, c.opens_at, n.last_day, n.week_before
+		SELECT c.id::text, c.workspace_id::text, c.title, c.opens_at, n.last_day, n.week_before
 		FROM badge_claims($1) n JOIN campaigns c ON c.id = n.campaign_id
 		WHERE c.status = 'open' AND c.closes_at > $1 ORDER BY n.last_day DESC, c.title`, now)
 	if err != nil {
@@ -346,12 +361,18 @@ func loadBadges(ctx context.Context, db querier, now time.Time, sample bool) (ba
 	}
 	coupons, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (badgeCoupon, error) {
 		var c badgeCoupon
-		return c, r.Scan(&c.shop, &c.title, &c.opens, &c.lastDay, &c.before7)
+		return c, r.Scan(&c.id, &c.shop, &c.title, &c.opens, &c.lastDay, &c.before7)
 	})
 	if err != nil {
 		return v, err
 	}
 	giveBadges(now, v.Shops, v.Groups, coupons)
+	v.hot = map[string]bool{}
+	for _, c := range coupons {
+		if c.isHot(now) {
+			v.hot[c.id] = true
+		}
+	}
 	// An area with no shop that takes part says nothing.
 	v.Groups = slices.DeleteFunc(v.Groups, func(g badgeGroup) bool { return g.Kind == "area" && g.Shops == 0 })
 	return v, nil

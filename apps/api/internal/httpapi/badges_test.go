@@ -145,3 +145,29 @@ func TestBadgeRules(t *testing.T) {
 		t.Errorf("front %q, %+v", s.Front, s.Badges)
 	}
 }
+
+// Customers get the badges in order, with "hot" on that coupon only.
+func TestBadgeTags(t *testing.T) {
+	now := time.Now()
+	shops := []badgeShop{{ID: "a", Ever: 640, Days90: 60, Back90: 21, created: now.AddDate(-1, 0, 0)}}
+	giveBadges(now, shops, nil, []badgeCoupon{{id: "c1", shop: "a", opens: now.AddDate(0, 0, -9), lastDay: 50}})
+	set := &badgeSet{shops: map[string][]badgeTag{"a": shops[0].tags}, hot: map[string]bool{"c1": true}}
+	kinds := func(tags []badgeTag) (out string) {
+		for _, x := range tags {
+			out += fmt.Sprint(x.Kind, x.N, " ")
+		}
+		return out
+	}
+	for want, got := range map[string][]badgeTag{
+		"hot0 love35 people500 ": set.shop("a"),
+		"hot0 love0 people500 ":  slim(set.coupon("a", "c1")),
+		"love35 people500 ":      set.coupon("a", "c2"),
+	} {
+		if kinds(got) != want {
+			t.Errorf("%q, want %q", kinds(got), want)
+		}
+	}
+	if len(set.shop("a")) != 3 || (*badgeSet)(nil).coupon("a", "c1") != nil || set.coupon("b", "c1") != nil {
+		t.Error("the shop's own list was changed, or a badge from nowhere")
+	}
+}

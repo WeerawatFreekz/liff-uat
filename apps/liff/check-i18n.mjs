@@ -18,7 +18,7 @@ const add = (where, list) => list.filter(thai).forEach((s) => need.set(s, where)
 
 const main = noComments(read('src/main.js'));
 const staff = main.slice(main.indexOf('const STAFF'), main.indexOf('const homeSeen'));
-const app = main.replace(staff, '') + noComments(read('src/human.js')) + noComments(read('src/shoppage.js'));
+const app = main.replace(staff, '') + noComments(read('src/human.js')) + noComments(read('src/shoppage.js')) + noComments(read('src/badges.js'));
 add('app', all(app, /'((?:[^'\\\n]|\\.)*)'/g));
 add('app', all(staff, /[^\w]t\('([^']*)'/g));
 // Written into a template they would never be translated.

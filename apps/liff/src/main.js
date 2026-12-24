@@ -20,6 +20,7 @@ import { typeahead } from './typeahead.js';
 import './style.css';
 import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
+import { badgeOne, badgeStrip } from './badges.js';
 import { icon, ICON_NAMES } from './icons.js';
 import { mascot } from './mascot.js';
 import { provinceColours, provinceMascot } from './province.js';
@@ -188,6 +189,7 @@ const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner',
 const fmtDate = (s) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s));
 const fmtNum = (n) => Number(n).toLocaleString(locale());
+const fmtMonth = (m) => new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(`${m}-15T12:00:00`));
 const serverNow = () => Date.now() + state.clockOffset;
 
 // How long a coupon can be used after claiming, in the unit it was set in.
@@ -1538,7 +1540,12 @@ async function campaignView() {
         'div',
         null,
         h('h1', { style: 'margin:0' }, c.title),
-        c.shopName ? h('button', { class: 'link shop-link', type: 'button', onclick: () => campaignShop(c.id) }, c.shopName, ' ›') : null,
+        h(
+          'div',
+          { class: 'shop-line' },
+          c.shopName ? h('button', { class: 'link shop-link', type: 'button', onclick: () => campaignShop(c.id) }, c.shopName, ' ›') : null,
+          badgeStrip(badgeKit, c.badges),
+        ),
       ),
       c.phase === 'closed' ? h('p', { class: 'muted' }, t('คูปองใบนี้ปิดรับเมื่อ {date}', { date: fmtDate(c.closesAt) })) : null,
       paused ? h('p', { class: 'notice', role: 'status' }, t('หยุดรับคูปองชั่วคราว กรุณาลองใหม่ภายหลัง คูปองที่รับไว้แล้วยังใช้ได้ตามปกติ')) : null,
@@ -2361,8 +2368,12 @@ function bannerCarousel(banners) {
   return h('div', { class: 'stack', style: 'gap:8px' }, track, dots);
 }
 
+// What badges.js draws with.
+const badgeKit = { h, sheet, fmtNum, fmtMonth, categoryName: (id) => searchCategories.find(([x]) => x && x === id)?.[1] };
+
 // Seats per branch: the total would mislead, so the card gives no number.
-const cardSeats = (c) => (c.byBranch ? t('เลือกสาขา') : t('เหลือ {n}', { n: fmtNum(c.remaining) }));
+// Nor one above 999, which leaves its line to the badge.
+const cardSeats = (c) => (c.byBranch ? t('เลือกสาขา') : t('เหลือ {n}', { n: c.remaining > 999 ? '999+' : fmtNum(c.remaining) }));
 
 const shelfTap = (shelf) => !isDefaultShelf(shelf.id) && homeTap('shelf', shelf.id);
 
@@ -2391,7 +2402,7 @@ function homeCard(c, open, rank = 0, where = '') {
     h(
       'div',
       { class: 'body' },
-      h('div', null, badge),
+      h('div', { class: 'state' }, badge, badgeOne(badgeKit, c.badges)),
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
       c.usedHere ? h('div', { class: 'small used-here' }, t('ใช้แล้ว {n} คนใน 7 วัน', { n: fmtNum(c.usedHere) })) : null,
@@ -2632,7 +2643,7 @@ const shopButtons = (shops, shelf, back) =>
 const openLink = (url) => (inLine() ? liff.openWindow({ url, external: false }) : window.open(url, '_blank', 'noopener'));
 // What shoppage.js builds its screens with. toShop: back to the page of the
 // shop a coupon was used at.
-const shopKit = (toShop) => ({ h, pic, framed, homeCard, fmtNum, openLink, state, leaveShop, toShop });
+const shopKit = (toShop) => ({ h, pic, framed, homeCard, fmtNum, openLink, state, leaveShop, toShop, badgeKit });
 
 // Out of a shop's own page, to every shop.
 function leaveShop() {
@@ -2936,7 +2947,7 @@ function leadCard(c, open) {
       'div',
       { class: 'lead-text' },
       h('h3', null, h('button', { class: 'lead-open', type: 'button', onclick: open }, c.title)),
-      h('p', { class: 'lead-shop' }, h('span', null, c.shopName), h('b', { 'aria-hidden': 'true' }, t('รายละเอียด'), ' ›')),
+      h('p', { class: 'lead-shop' }, h('span', null, c.shopName), badgeOne(badgeKit, c.badges?.toSorted?.((a, b) => (b.kind === 'area') - (a.kind === 'area')) ?? c.badges), h('b', { 'aria-hidden': 'true' }, t('รายละเอียด'), ' ›')),
       h(
         'div',
         { class: 'lead-foot' },
@@ -3382,7 +3393,7 @@ function resultCard(c, q, searchId = '') {
     h(
       'div',
       { class: 'body' },
-      h('div', null, badge),
+      h('div', { class: 'state' }, badge, badgeOne(badgeKit, c.badges)),
       h('div', { class: 'title' }, c.title),
       h('div', { class: 'muted small one' }, c.shopName),
       h('div', { class: 'muted small' }, when),

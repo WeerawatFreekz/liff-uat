@@ -29,21 +29,22 @@ const homeTTL = 15 * time.Second
 var thaiTime = time.FixedZone("ICT", 7*3600)
 
 type homeCard struct {
-	ID         string    `json:"id"`
-	Title      string    `json:"title"`
-	ImageURL   string    `json:"imageUrl"`
-	ShopName   string    `json:"shopName"`
-	Capacity   int       `json:"capacity"`
-	Remaining  int       `json:"remaining"`
-	OpensAt    time.Time `json:"opensAt"`
-	ClosesAt   time.Time `json:"closesAt"`
-	Phase      string    `json:"phase"` // upcoming | open | full | closed
-	Claimed    bool      `json:"claimed"`
-	UsedHere   int       `json:"usedHere,omitempty"` // behind a place, hot first: people who used it there in 7 days, from hotShown up
-	Category   string    `json:"category"`
-	ByBranch   bool      `json:"byBranch"`             // seats per branch: the total says nothing to the customer
-	BranchID   string    `json:"branchId,omitempty"`   // in a place's list: the branch there, chosen for them
-	UseMinutes int       `json:"useMinutes,omitempty"` // to use it after claiming
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	ImageURL   string     `json:"imageUrl"`
+	ShopName   string     `json:"shopName"`
+	Capacity   int        `json:"capacity"`
+	Remaining  int        `json:"remaining"`
+	OpensAt    time.Time  `json:"opensAt"`
+	ClosesAt   time.Time  `json:"closesAt"`
+	Phase      string     `json:"phase"` // upcoming | open | full | closed
+	Claimed    bool       `json:"claimed"`
+	UsedHere   int        `json:"usedHere,omitempty"` // behind a place, hot first: people who used it there in 7 days, from hotShown up
+	Category   string     `json:"category"`
+	ByBranch   bool       `json:"byBranch"`             // seats per branch: the total says nothing to the customer
+	BranchID   string     `json:"branchId,omitempty"`   // in a place's list: the branch there, chosen for them
+	UseMinutes int        `json:"useMinutes,omitempty"` // to use it after claiming
+	Badges     []badgeTag `json:"badges,omitempty"`     // of its shop, the one to show first (badges_app.go)
 	shopID     string
 	series     string
 	i18n       translations
@@ -196,7 +197,7 @@ var shelfQueries = map[string]string{
 		ORDER BY c.closes_at LIMIT $1`,
 }
 
-func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
+func scanCard(now time.Time, badges *badgeSet) func(pgx.CollectableRow) (homeCard, error) {
 	return func(r pgx.CollectableRow) (homeCard, error) {
 		var c homeCard
 		var granted int
@@ -205,6 +206,7 @@ func scanCard(now time.Time) func(pgx.CollectableRow) (homeCard, error) {
 			&c.Category, &c.shopID, &c.ByBranch, &c.series, &c.i18n, &c.shopI18n, &c.UseMinutes)
 		c.Remaining = max(c.Capacity-granted, 0)
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, status, c.Remaining == 0)
+		c.Badges = slim(badges.coupon(c.shopID, c.ID))
 		return c, err
 	}
 }
@@ -275,7 +277,7 @@ func (s *Server) homeCards(ctx context.Context, now time.Time, query string, arg
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, scanCard(now))
+	return pgx.CollectRows(rows, scanCard(now, s.badges()))
 }
 
 // loadSeries fills the campaigns' coupons, pictures and texts.

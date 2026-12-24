@@ -44,6 +44,8 @@ type campaignView struct {
 	UseMinutes int `json:"useMinutes"`
 	useTimer
 
+	Badges []badgeTag `json:"badges,omitempty"` // of the shop, and why it has them
+
 	Me *queue.State `json:"me,omitempty"`
 }
 
@@ -144,6 +146,7 @@ func (s *Server) getCampaign(w http.ResponseWriter, r *http.Request) {
 		ShareURL: s.WebURL + "/?c=" + row.ID,
 		Capacity: row.Capacity, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, ClaimMode: row.ClaimMode, Provinces: row.Provinces,
 		ByBranch: row.ByBranch, Branches: make([]viewBranch, len(row.Branches)), UseMinutes: row.UseMinutes, useTimer: row.useTimer,
+		Badges: s.badges().coupon(row.ShopID, row.ID),
 	}
 	for i, b := range row.Branches {
 		c.Branches[i] = viewBranch{ID: b.ID, Name: b.I18n.title(lang, b.Name), Place: b.PlaceI18n.title(lang, b.Place)}
@@ -190,9 +193,9 @@ func (s *Server) loadCampaignRow(ctx context.Context, id string) (campaignRow, e
 		       (SELECT name FROM workspaces w WHERE w.id = campaigns.workspace_id), (SELECT i18n FROM workspaces w WHERE w.id = campaigns.workspace_id),
 		       `+campaignBranchesSQL+`,
 		       (SELECT `+shopFullSQL+` FROM workspaces w WHERE w.id = campaigns.workspace_id),
-		       (SELECT private FROM workspaces w WHERE w.id = campaigns.workspace_id)
+		       (SELECT private FROM workspaces w WHERE w.id = campaigns.workspace_id), workspace_id::text
 		FROM campaigns WHERE id = $1`, id,
-	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches, &r.ShopFull, &r.ShopPrivate)
+	).Scan(&r.ID, &r.Title, &r.Description, &r.Conditions, &r.ImageURL, &r.Capacity, &r.Granted, &r.OpensAt, &r.ClosesAt, &r.Status, &r.ClaimMode, &r.Provinces, &r.ByBranch, &r.I18n, &r.UseMinutes, &r.TimerMinutes, &r.TimerEnd, &r.ShopName, &r.ShopI18n, &r.Branches, &r.ShopFull, &r.ShopPrivate, &r.ShopID)
 	return r, err
 }
 

@@ -26,10 +26,11 @@ const (
 )
 
 type shopFace struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	LogoURL  string `json:"logoUrl"`
-	CoverURL string `json:"coverUrl"` // else its shopfront
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	LogoURL  string     `json:"logoUrl"`
+	CoverURL string     `json:"coverUrl"`         // else its shopfront
+	Badges   []badgeTag `json:"badges,omitempty"` // on its page: with the reasons; in a list: kinds only
 	i18n     translations
 }
 
@@ -151,12 +152,14 @@ func (s *Server) loadShopPage(ctx context.Context, id string) (shopPage, error) 
 	}
 	// Coupons taken off the lists of the app are left out here too; the full
 	// ones stay, last.
+	badges := s.badges()
+	p.Badges = badges.shop(id)
 	rows, err = s.DB.Query(ctx, cardSelect+` WHERE c.workspace_id = $1 AND c.status = 'open' AND c.closes_at > now() AND c.show_on_home
 		ORDER BY c.granted_count >= c.capacity, c.opens_at > now(),`+boostDesc+`, c.closes_at LIMIT 200`, id)
 	if err != nil {
 		return p, err
 	}
-	cards, err := pgx.CollectRows(rows, scanCard(now))
+	cards, err := pgx.CollectRows(rows, scanCard(now, badges))
 	if err != nil {
 		return p, err
 	}
@@ -225,6 +228,7 @@ func (f *homeFeed) otherShops(p shopPage, claimed map[string]bool) []homeCard {
 
 // homeShops: the shops with something to claim, newest coupon first.
 func (s *Server) homeShops(ctx context.Context) ([]shopFace, error) {
+	badges := s.badges()
 	rows, err := s.DB.Query(ctx, `
 		SELECT w.id::text, w.name, w.logo_url, COALESCE(NULLIF(w.cover_url, ''), w.photo_url), w.i18n
 		FROM campaigns c JOIN workspaces w ON w.id = c.workspace_id
@@ -235,7 +239,9 @@ func (s *Server) homeShops(ctx context.Context) ([]shopFace, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (shopFace, error) {
 		var f shopFace
-		return f, r.Scan(&f.ID, &f.Name, &f.LogoURL, &f.CoverURL, &f.i18n)
+		err := r.Scan(&f.ID, &f.Name, &f.LogoURL, &f.CoverURL, &f.i18n)
+		f.Badges = slim(badges.shop(f.ID))
+		return f, err
 	})
 }
 

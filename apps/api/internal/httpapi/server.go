@@ -52,6 +52,7 @@ type Server struct {
 
 	campaigns rowCache
 	home      homeCache
+	badgesNow badgeCache
 	site      siteHomeCache
 	pages     shopPages
 	cards     shareCards

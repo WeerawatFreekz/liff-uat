@@ -1,6 +1,7 @@
 // A shop's own page: its picture, words, coupons and branches. Opened by the
 // shop's links and QR signs (/q/<code>, /s/<name>), and from inside the app.
 // Rules: docs/shop-links-rules.md. main.js gives what it needs in kit.
+import { badgeOne, badgeWall } from './badges.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 
@@ -19,7 +20,7 @@ export function shopLogo({ h, pic }, shop, size = '') {
 }
 
 export const shopButton = (kit, shop, open) =>
-  kit.h('button', { type: 'button', onclick: open }, shopLogo(kit, shop), kit.h('span', null, shop.name));
+  kit.h('button', { type: 'button', onclick: open }, shopLogo(kit, shop), kit.h('span', null, shop.name), badgeOne(kit.badgeKit, shop.badges));
 
 // Coupons of other shops, one each, for a public shop. Someone who came by
 // the shop's link gets the way to the rest of the app here.
@@ -89,6 +90,7 @@ export function shopBody(kit, r, branch, { choose, open, openOther }) {
       shop.coverUrl ? framed(shop.coverUrl, 'wide', { alt: '', decoding: 'async' }) : h('div', { class: 'shop-nocover' }),
       h('div', { class: 'shop-id' }, shopLogo(kit, shop, 'big'), h('div', null, h('h1', null, shop.name), facts ? h('p', { class: 'muted small' }, facts) : null)),
       shop.about ? h('p', { class: 'shop-about' }, shop.about) : null,
+      badgeWall(kit.badgeKit, shop.badges),
     ),
     r.branchClosed ? h('p', { class: 'notice', role: 'status' }, t('สาขานี้ปิดชั่วคราว เลือกสาขาอื่น')) : null,
     live

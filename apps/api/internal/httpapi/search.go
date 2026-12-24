@@ -240,13 +240,13 @@ func (s *Server) searchCampaigns(w http.ResponseWriter, r *http.Request) {
 	if query.Hint != nil {
 		out.Category = query.Hint.Category
 	}
-	now, lang := time.Now(), langOf(r)
+	now, lang, badges := time.Now(), langOf(r), s.badges()
 	card := func(h search.Hit) homeCard {
 		d := h.Doc
 		t, _ := d.I18n.(docI18n)
 		c := homeCard{i18n: t.coupon, shopI18n: t.shop, ID: d.ID, Title: d.Title, ImageURL: d.ImageURL, ShopName: d.Shop, Capacity: d.Capacity,
 			Remaining: d.Remaining, OpensAt: d.OpensAt, ClosesAt: d.ClosesAt, Category: d.Category, ByBranch: d.ByBranch,
-			Claimed: personal.Claimed[d.ID]}
+			Claimed: personal.Claimed[d.ID], Badges: slim(badges.coupon(d.ShopID, d.ID))}
 		c.Phase = phaseOf(now, c.OpensAt, c.ClosesAt, "open", c.Remaining == 0)
 		return c.in(lang)
 	}

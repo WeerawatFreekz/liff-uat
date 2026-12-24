@@ -184,7 +184,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	if names := cfg.ExamplePasswords(); len(names) > 0 && cfg.Env == "production" {
+	if names := cfg.ExamplePasswords(); len(names) > 0 && cfg.Strict() {
 		log.Error("settings still hold the example password, which is public: change them", "names", names)
 	}
 
@@ -234,6 +234,8 @@ func run(log *slog.Logger) error {
 		Queue:        &queue.Queue{R: rdb},
 		OTPFixedCode: cfg.OTPFixedCode,
 		OTPPerHour:   cfg.OTPPerHour,
+		OTPPerDay:    cfg.OTPPerDay,
+		OTPPerMonth:  cfg.OTPPerMonth,
 		Turnstile: &httpapi.Turnstile{
 			SiteKey:  cfg.TurnstileSiteKey,
 			Secret:   cfg.TurnstileSecret,

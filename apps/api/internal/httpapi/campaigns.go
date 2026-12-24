@@ -218,7 +218,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	ctx := r.Context()
-	if !s.isHuman(ctx, sess.UserID) { // one Redis read; Cloudflare was asked earlier
+	if human, err := s.isHuman(ctx, sess.UserID); err != nil { // one Redis read; Cloudflare was asked earlier
+		s.checkUnavailable(w, "claim human check", err)
+		return
+	} else if !human {
 		writeHumanRequired(w)
 		return
 	}

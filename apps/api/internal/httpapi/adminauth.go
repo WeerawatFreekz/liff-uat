@@ -87,15 +87,23 @@ func clientIP(r *http.Request) string {
 }
 
 // allow counts one hit against key and reports whether it is within limit.
+// Without an answer from Redis it is: a hiccup should not lock everyone out, and
+// the account lock still applies. Where that costs money, use within.
 func (s *Server) allow(ctx context.Context, key string, limit int64, window time.Duration) bool {
+	ok, err := s.within(ctx, key, limit, window)
+	return ok || err != nil
+}
+
+// within is allow for what must not go on unchecked: the caller gets the error.
+func (s *Server) within(ctx context.Context, key string, limit int64, window time.Duration) (bool, error) {
 	n, err := s.Redis.Incr(ctx, key).Result()
 	if err != nil {
-		return true // a Redis hiccup should not lock everyone out; the account lock still applies
+		return false, err
 	}
 	if n == 1 {
 		s.Redis.Expire(ctx, key, window)
 	}
-	return n <= limit
+	return n <= limit, nil
 }
 
 func (s *Server) audit(ctx context.Context, r *http.Request, adminID, actor, action, target string, detail map[string]any) {

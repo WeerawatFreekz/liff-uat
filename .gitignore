@@ -1,9 +1,10 @@
 node_modules/
 dist/
+# every .env and copy of one (.env.uat, .env.bak.*), but not the example
 .env
-.env.local
-.env.loadtest
-.env.*.local
+.env.*
+!.env.example
+*.env.bak*
 *.log
 .DS_Store
 *.tsbuildinfo

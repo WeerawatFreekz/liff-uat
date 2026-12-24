@@ -33,6 +33,8 @@ type Config struct {
 	OTPProvider  string
 	OTPFixedCode string // test only, console provider: every OTP is this code
 	OTPPerHour   int    // most codes sent in an hour, all customers together; 0 = no limit
+	OTPPerDay    int    // the same for a day and a month, Thai time
+	OTPPerMonth  int
 
 	SMSKey, SMSSecret, SMSSender string // ThaiBulkSMS credentials (backend .env only)
 	BoostKey, BoostSender        string // BoostSMS API key and sender name (backend .env only)
@@ -123,20 +125,31 @@ func Load() (Config, error) {
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
-	perHour, err := strconv.Atoi(getenv("OTP_PER_HOUR", "2000"))
-	if err != nil || perHour < 0 {
-		return c, fmt.Errorf("OTP_PER_HOUR must be a number, 0 = no limit")
+	// A name nobody knows must not switch the checks below off.
+	switch c.Env {
+	case "development", "uat", "production":
+	default:
+		return c, fmt.Errorf("APP_ENV must be development, uat or production, not %q", c.Env)
 	}
-	c.OTPPerHour = perHour
+	for _, v := range []struct {
+		name, def string
+		to        *int
+	}{{"OTP_PER_HOUR", "2000", &c.OTPPerHour}, {"OTP_PER_DAY", "2000", &c.OTPPerDay}, {"OTP_PER_MONTH", "20000", &c.OTPPerMonth}} {
+		n, err := strconv.Atoi(getenv(v.name, v.def))
+		if err != nil || n < 0 {
+			return c, fmt.Errorf("%s must be a number, 0 = no limit", v.name)
+		}
+		*v.to = n
+	}
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("DATA_KEY"))
 	if err != nil || len(key) != 32 {
 		return c, fmt.Errorf("DATA_KEY must be 32 random bytes, base64 encoded (openssl rand -base64 32)")
 	}
 	c.DataKey = key
 
-	// Test shortcuts must never reach production.
-	if c.Env == "production" && (c.AuthDevBypass || c.OTPFixedCode != "") {
-		return c, fmt.Errorf("AUTH_DEV_BYPASS and OTP_FIXED_CODE are not allowed when APP_ENV=production")
+	// Test shortcuts are for a developer's own machine only.
+	if c.Strict() && (c.AuthDevBypass || c.OTPFixedCode != "") {
+		return c, fmt.Errorf("AUTH_DEV_BYPASS and OTP_FIXED_CODE are only allowed when APP_ENV=development")
 	}
 	if c.ResendKey != "" && c.ReportFrom == "" {
 		return c, fmt.Errorf("RESEND_API_KEY is set: also set REPORT_FROM, an address on a domain verified at Resend")
@@ -144,14 +157,14 @@ func Load() (Config, error) {
 	if (c.TurnstileSecret == "") != (c.TurnstileSiteKey == "") {
 		return c, fmt.Errorf("set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY, or neither")
 	}
-	// Cloudflare's dummy test keys pass every request: never in production.
-	if c.Env == "production" && strings.Contains(c.TurnstileSecret, "0000000000000000000000000000000") {
-		return c, fmt.Errorf("TURNSTILE_SECRET_KEY is a Cloudflare test key; use the widget's real secret in production")
+	// Cloudflare's dummy test keys pass every request: development only.
+	if c.Strict() && strings.Contains(c.TurnstileSecret, "0000000000000000000000000000000") {
+		return c, fmt.Errorf("TURNSTILE_SECRET_KEY is a Cloudflare test key; it is only allowed when APP_ENV=development")
 	}
 	switch c.OTPProvider {
 	case "console":
-		if c.Env == "production" {
-			return c, fmt.Errorf("OTP_PROVIDER=console only logs codes; pick a real provider for production")
+		if c.Strict() {
+			return c, fmt.Errorf("OTP_PROVIDER=console only logs codes; it is only allowed when APP_ENV=development")
 		}
 	case "thaibulksms-otp", "thaibulksms-sms":
 		if c.SMSKey == "" || c.SMSSecret == "" {
@@ -180,6 +193,10 @@ func Load() (Config, error) {
 	}
 	return c, nil
 }
+
+// Strict: people from outside can reach it. UAT gets the same checks as
+// production.
+func (c Config) Strict() bool { return c.Env != "development" }
 
 // ExamplePasswords names the settings that still hold a password from an old
 // .env.example, which is public. Names only, never the values.

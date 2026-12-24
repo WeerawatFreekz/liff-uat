@@ -106,15 +106,14 @@ func turnstileHost(list, host string) bool {
 
 const humanKey = "human:"
 
-func (s *Server) isHuman(ctx context.Context, userID string) bool {
+// isHuman: an error means Redis could not be asked. The caller then refuses for
+// now (checkUnavailable): not knowing is not a pass.
+func (s *Server) isHuman(ctx context.Context, userID string) (bool, error) {
 	if !s.Turnstile.Enabled() {
-		return true
+		return true, nil
 	}
 	n, err := s.Redis.Exists(ctx, humanKey+userID).Result()
-	if err != nil {
-		return true // a Redis hiccup should not block real people; the queue needs Redis anyway
-	}
-	return n == 1
+	return n == 1, err
 }
 
 func writeHumanRequired(w http.ResponseWriter) {

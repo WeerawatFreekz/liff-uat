@@ -283,21 +283,34 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	// Bots must not be able to spend our SMS credit.
-	if !s.isHuman(ctx, "l:"+login) {
+	if human, err := s.isHuman(ctx, "l:"+login); err != nil {
+		s.checkUnavailable(w, "otp human check", err)
+		return
+	} else if !human {
 		writeHumanRequired(w)
 		return
 	}
 	// Per address too; not with the fixed test code (no SMS is spent, and the
 	// load test signs everyone in from one address).
-	if s.OTPFixedCode == "" && !s.allow(ctx, "rl:otp:ip:"+clientIP(r), otpPerIPHour, time.Hour) {
-		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
-		return
+	if s.OTPFixedCode == "" {
+		if ok, err := s.within(ctx, "rl:otp:ip:"+clientIP(r), otpPerIPHour, time.Hour); err != nil {
+			s.checkUnavailable(w, "otp address limit", err)
+			return
+		} else if !ok {
+			writeErr(w, http.StatusTooManyRequests, "rate_limited", "ลองบ่อยเกินไป กรุณารอสักครู่")
+			return
+		}
 	}
 	// One solved check must not pay for codes to any number of phones.
-	if s.Turnstile.Enabled() && !s.allow(ctx, otpPassKey+login, otpPerPass, humanPassTTL) {
-		s.Redis.Del(ctx, humanKey+"l:"+login, otpPassKey+login)
-		writeHumanRequired(w)
-		return
+	if s.Turnstile.Enabled() {
+		if ok, err := s.within(ctx, otpPassKey+login, otpPerPass, humanPassTTL); err != nil {
+			s.checkUnavailable(w, "otp per check", err)
+			return
+		} else if !ok {
+			s.Redis.Del(ctx, humanKey+"l:"+login, otpPassKey+login)
+			writeHumanRequired(w)
+			return
+		}
 	}
 	e164, err := phone.Normalize(in.Phone)
 	if err != nil {
@@ -345,13 +358,21 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The last stop for the SMS bill, whatever got past the limits above.
-	if s.OTPFixedCode == "" && s.OTPPerHour > 0 &&
-		!s.allow(ctx, "rl:otp:all:"+time.Now().UTC().Format("2006010215"), int64(s.OTPPerHour), time.Hour) {
-		s.Redis.Del(ctx, cdKey)
-		s.Redis.Decr(ctx, dayKey)
-		s.Log.ErrorContext(ctx, "otp hourly limit reached: no more codes this hour", "limit", s.OTPPerHour)
-		writeErr(w, http.StatusTooManyRequests, "rate_limited", "ขณะนี้มีผู้ขอรหัสจำนวนมาก กรุณาลองใหม่ภายหลัง")
-		return
+	// Not with the fixed test code: no SMS is spent.
+	giveBack := func() {}
+	if s.OTPFixedCode == "" {
+		ok, back, err := s.takeOTP(ctx, time.Now())
+		if err != nil {
+			s.checkUnavailable(w, "otp budget", err)
+			return
+		}
+		if !ok {
+			s.Redis.Del(ctx, cdKey)
+			s.Redis.Decr(ctx, dayKey)
+			writeErr(w, http.StatusTooManyRequests, "rate_limited", "ขณะนี้มีผู้ขอรหัสจำนวนมาก กรุณาลองใหม่ภายหลัง")
+			return
+		}
+		giveBack = back
 	}
 
 	// Either ThaiBulkSMS OTP Manager makes and checks the PIN (we keep its
@@ -363,6 +384,7 @@ func (s *Server) loginOTP(w http.ResponseWriter, r *http.Request) {
 		s.smsResult(ctx, err)
 		ref = r
 		if errors.Is(err, phone.ErrRateLimited) {
+			giveBack()
 			s.Log.Warn("request otp", "err", err, "to", phone.Mask(e164))
 			writeErr(w, http.StatusTooManyRequests, "otp_rate_limited", "ขอรหัสบ่อยเกินไป กรุณารอ 10 นาทีแล้วลองใหม่")
 			return
@@ -563,7 +585,11 @@ func (s *Server) loginVerify(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "otp_expired", "รหัสหมดอายุ กรุณาขอรหัสใหม่")
 		return
 	}
-	tries, _ := s.Redis.HIncrBy(ctx, otpKey, "tries", 1).Result()
+	tries, err := s.Redis.HIncrBy(ctx, otpKey, "tries", 1).Result()
+	if err != nil { // a guess that is not counted is not checked either
+		s.checkUnavailable(w, "otp tries", err)
+		return
+	}
 	if tries > otpMaxTries {
 		s.Redis.Del(ctx, otpKey)
 		writeErr(w, http.StatusTooManyRequests, "otp_too_many_tries", "กรอกผิดหลายครั้งเกินไป กรุณาขอรหัสใหม่")

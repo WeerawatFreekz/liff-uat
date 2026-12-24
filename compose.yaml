@@ -62,6 +62,8 @@ services:
       ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-Platform Admin}
       OTP_PROVIDER: ${OTP_PROVIDER:-console}
       OTP_PER_HOUR: ${OTP_PER_HOUR:-2000}    # most codes sent in an hour, everyone together; 0 = no limit
+      OTP_PER_DAY: ${OTP_PER_DAY:-2000}      # the same for a day and a month (Thai time)
+      OTP_PER_MONTH: ${OTP_PER_MONTH:-20000}
       THAIBULKSMS_KEY: ${THAIBULKSMS_KEY:-}
       THAIBULKSMS_SECRET: ${THAIBULKSMS_SECRET:-}
       THAIBULKSMS_SENDER: ${THAIBULKSMS_SENDER:-}

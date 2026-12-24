@@ -317,7 +317,7 @@ func (s *Server) checkSMS(ctx context.Context) systemPart {
 	if n, err := s.Redis.Get(ctx, smsDayKey(time.Now())).Int(); err == nil && n > 0 {
 		p.Text += fmt.Sprintf(" · วันนี้ส่ง %d ข้อความ", n)
 	}
-	return p
+	return s.budgetPart(ctx, p, time.Now())
 }
 
 func smsPart(name string, fails int, last, now time.Time) systemPart {

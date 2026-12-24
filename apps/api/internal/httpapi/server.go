@@ -35,7 +35,9 @@ type Server struct {
 	Queue *queue.Queue
 
 	OTPFixedCode string
-	OTPPerHour   int        // most OTP codes sent in an hour, all customers together; 0 = no limit
+	OTPPerHour   int // most OTP codes sent in an hour, all customers together; 0 = no limit
+	OTPPerDay    int // the same for a day and a month, Thai time (otpbudget.go)
+	OTPPerMonth  int
 	Turnstile    *Turnstile // bot check; nil or no secret = off
 	WebURL       string     // the customers' app on the web: https://app.sluxpop.com
 	LiffID       string     // of the app in LINE, for shops' links; "" = they open the web app

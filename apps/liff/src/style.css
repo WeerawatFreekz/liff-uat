@@ -211,9 +211,15 @@ input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
   display: grid; place-items: center; transform: rotate(-12deg);
   animation: stamp-in 0.35s ease-out, stamp-glow 2.4s ease-in-out 0.35s infinite;
 }
+/* the coupon with a face beside it; the stamp stays: staff look for it */
+.stamp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.stamp-row .mascot { width: 104px; height: 104px; margin: 0; }
+.stamp-row .stamp { margin: 0; }
+.app:has(.stamp-row) { overflow-x: clip; } /* the stamp lands from larger than the screen */
 .stamp span { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.04em; }
 .stamp.late { border-color: var(--muted); color: var(--muted); animation: stamp-in 0.35s ease-out; }
 .stamp.late span { font-size: 1.7rem; text-align: center; line-height: 1.2; }
+@media (max-width: 359px) { .stamp-row { gap: 4px 10px; } .stamp-row .mascot { width: 84px; height: 84px; } .stamp-row .stamp { width: 136px; height: 136px; } .stamp-row .stamp span { font-size: 1.7rem; } .stamp-row .stamp.late span { font-size: 1.4rem; } }
 .use-within { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0; }
 .use-within svg { width: 18px; height: 18px; flex: none; }
 .card > .use-within:not(:has(.use-left)) { justify-content: flex-start; font-weight: 700; }
@@ -451,7 +457,10 @@ button.menu-row { cursor: pointer; }
 .icon .ic { width: 44px; height: 44px; }
 .icon.ok .ic-patch, .pill .ic-patch { fill: var(--ok); }
 .icon.no .ic-patch { fill: var(--danger); }
-.empty-icon { font-size: 2.4rem; color: var(--muted); line-height: 1; }
+/* the coupon with a face (mascot.js) */
+.mascot { display: block; width: 128px; height: 128px; margin: 0 auto; }
+.empty .mascot { margin-bottom: 8px; }
+.empty .btn { margin-top: 16px; }
 .nav-item.on .ic-patch { opacity: 0.45; }
 .gear { color: var(--ink); }
 /* near me: where a coupon is */
@@ -482,9 +491,8 @@ button.menu-row { cursor: pointer; }
   background: linear-gradient(135deg, #f01f6b 0%, #f4434a 55%, #f7712b 100%); color: #fff;
   border-radius: 20px 20px 0 0; padding: 26px 20px 28px; text-align: center;
 }
-.qt-tick { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--brand); box-shadow: 0 0 0 8px rgb(255 255 255 / 0.25); animation: won 0.5s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
-.qt-tick svg { width: 34px; height: 34px; stroke-width: 3; }
-.qt-kicker { font-weight: 800; font-size: 1.4rem; line-height: 1.3; margin: 16px 0 8px; }
+.qt-top .mascot { animation: won 0.5s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+.qt-kicker { font-weight: 800; font-size: 1.4rem; line-height: 1.3; margin: 8px 0; }
 .qt-title { font-weight: 600; line-height: 1.35; }
 .qt-where { font-size: 0.9rem; opacity: 0.85; margin-top: 2px; }
 .qt-bottom { position: relative; background: var(--surface); border-radius: 0 0 20px 20px; padding: 24px 20px 20px; text-align: center; }
@@ -502,7 +510,7 @@ button.menu-row { cursor: pointer; }
 @keyframes won { from { transform: scale(0.4); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .qticket, .qt-tick { animation: none; }
+  .qticket, .qt-top .mascot { animation: none; }
 }
 /* a coupon's details / conditions */
 .text-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }

@@ -21,6 +21,7 @@ import './style.css';
 import noImage from './no-image.svg';
 import defaultAvatar from './avatar-default.webp';
 import { icon, ICON_NAMES } from './icons.js';
+import { mascot } from './mascot.js';
 import { LANGS, lang, loadTexts, locale, setLang, showLang, t } from './i18n.js';
 
 const WEB = import.meta.env.VITE_WEB === '1';
@@ -772,7 +773,7 @@ function errorView(e) {
       h(
         'div',
         { class: 'stack' },
-        h('div', { class: 'icon no' }, icon('alert')),
+        e?.status === 0 ? mascot('offline') : h('div', { class: 'icon no' }, icon('alert')),
         h('h2', null, t('เกิดข้อผิดพลาด')),
         h('p', { class: 'muted' }, e?.message || String(e)),
         h('button', { class: 'btn secondary', type: 'button', onclick: () => location.reload() }, t('ลองใหม่')),
@@ -791,7 +792,7 @@ function goneView(e) {
       h(
         'div',
         { class: 'stack' },
-        h('div', { class: 'icon no' }, icon('alert')),
+        mascot('search'),
         h('h2', null, e.message),
         h('button', { class: 'btn', type: 'button', onclick: () => homeView() }, t('ดูคูปองที่ยังรับได้')),
       ),
@@ -1628,7 +1629,7 @@ function resultView(c, st, fresh = false) {
             h(
               'div',
               { class: 'qt-top' },
-              h('div', { class: 'qt-tick', 'aria-hidden': 'true' }, icon('check')),
+              mascot('cheer'),
               h('h1', { class: 'qt-kicker' }, t('ยินดีด้วย! ได้คูปองแล้ว')),
               h('p', { class: 'qt-title' }, c.title),
               where ? h('p', { class: 'qt-where' }, where) : null,
@@ -1686,7 +1687,7 @@ function timedOutView(c) {
     ),
   );
 }
-const lateStamp = (text) => h('div', { class: 'stamp late' }, h('span', null, text));
+const lateStamp = (text) => h('div', { class: 'stamp-row' }, mascot('late'), h('div', { class: 'stamp late' }, h('span', null, text)));
 
 // A coupon with a time that starts at "ใช้คูปองนี้" (set per coupon in the
 // console). Until then its code is not here; when the time ends it is used by
@@ -1745,7 +1746,16 @@ async function walletView() {
           pillOf(it),
         );
       })
-    : [h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('ticket')), h('p', null, t('ยังไม่มีสิทธิ์')), h('p', { class: 'small' }, t('สิทธิ์ที่รับได้จะแสดงที่นี่')))];
+    : [
+        h(
+          'div',
+          { class: 'empty' },
+          mascot('chase'),
+          h('p', null, t('ยังไม่มีสิทธิ์')),
+          h('p', { class: 'small' }, t('สิทธิ์ที่รับได้จะแสดงที่นี่')),
+          h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, t('ดูคูปองทั้งหมด')),
+        ),
+      ];
 
   render(topbar(campaignLink()), h('h1', null, t('สิทธิ์ของฉัน')), ...list, bottomNav('wallet'));
 }
@@ -1920,7 +1930,7 @@ async function couponView(it) {
       h(
         'section',
         { class: 'card stack', style: 'text-align:center' },
-        used ? h('div', { class: 'stamp' }, h('span', null, t('ใช้แล้ว'))) : lateStamp(it.timedOut ? t('หมดเวลา') : t('หมดอายุ')),
+        used ? h('div', { class: 'stamp-row' }, mascot('used'), h('div', { class: 'stamp' }, h('span', null, t('ใช้แล้ว')))) : lateStamp(it.timedOut ? t('หมดเวลา') : t('หมดอายุ')),
         used && lang() !== 'th' ? h('p', { lang: 'th' }, h('strong', null, STAFF.used)) : null,
         h('p', null, h('strong', null, used ? t('ใช้เมื่อ {date}', date) : it.timedOut ? t('หมดเวลาเมื่อ {date}', date) : t('สิทธิ์นี้หมดอายุเมื่อ {date}', date))),
         ago,
@@ -3055,7 +3065,7 @@ async function nearView(failed = null, back = false) {
     main = h(
       'div',
       { class: 'empty' },
-      h('div', { class: 'empty-icon' }, icon('pin')),
+      mascot('search'),
       h('p', null, near ? t('เครื่องนี้หาตำแหน่งไม่ได้') : t('ยังไม่มีคูปองใกล้ฉันตอนนี้')),
       home(t('ดูคูปองทั้งหมด')),
     );
@@ -3163,7 +3173,7 @@ async function listView(list) {
       h(
         'div',
         { class: 'empty' },
-        h('div', { class: 'empty-icon' }, icon('gift')),
+        mascot('late'),
         h('p', null, t('คูปองชุดนี้ปิดรับแล้ว')),
         h('button', { class: 'btn secondary', type: 'button', onclick: homeView }, t('ดูคูปองอื่น')),
       ),
@@ -3268,7 +3278,7 @@ async function homeView() {
       ? h(
           'div',
           { class: 'empty' },
-          h('div', { class: 'empty-icon' }, icon('gift')),
+          mascot('chase'),
           h('p', null, t('ยังไม่มีคูปองตอนนี้')),
           h('p', { class: 'small' }, t('แวะมาดูใหม่เร็วๆ นี้')),
         )
@@ -3521,7 +3531,7 @@ function searchView() {
         h(
           'div',
           { class: 'empty' },
-          h('div', { class: 'empty-icon' }, icon('search')),
+          mascot('search'),
           h(
             'p',
             null,
@@ -3532,10 +3542,9 @@ function searchView() {
                 ? t('ไม่พบคูปองสำหรับ “{q}”', { q })
                 : t('ไม่พบคูปองในหมวดนี้'),
           ),
-          h('p', { class: 'small' }, t('ลองคำอื่น หรือดูคูปองยอดนิยมด้านล่าง')),
+          r.items.length ? h('p', { class: 'small' }, t('ลองคำอื่น หรือดูคูปองยอดนิยมด้านล่าง')) : null,
         ),
-        r.items.length ? h('h2', null, t('คูปองยอดนิยม')) : null,
-        grid(r.items),
+        ...(r.items.length ? [h('h2', null, t('คูปองยอดนิยม')), grid(r.items)] : []),
       );
       return;
     }
@@ -3547,7 +3556,7 @@ function searchView() {
     if (r.items.length) parts.push(grid(r.items));
     else if (related.length && !missing.length)
       parts.push(h('div', { class: 'empty compact' }, h('p', null, q ? t('ไม่พบคูปองที่ตรงกับ “{q}”', { q }) : t('ไม่พบคูปองในหมวดนี้'))));
-    else if (!related.length) parts.push(h('div', { class: 'empty' }, h('p', null, t('ยังไม่มีคูปองในหมวดนี้'))));
+    else if (!related.length) parts.push(h('div', { class: 'empty' }, mascot('search'), h('p', null, t('ยังไม่มีคูปองในหมวดนี้'))));
     if (related.length)
       parts.push(h('h2', { class: 'related-head' }, missing.length ? t('ร้านแนวเดียวกัน') : t('ที่ใกล้เคียง')), grid(related));
     body.replaceChildren(...parts);

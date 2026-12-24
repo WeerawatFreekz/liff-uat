@@ -205,27 +205,25 @@ input.code { text-align: center; font-size: 1.6rem; letter-spacing: 0.4em; font-
 [hidden] { display: none !important; }
 .staff { border: 2px dashed var(--brand); }
 input.redeem { text-align: center; font-size: 1.3rem; letter-spacing: 0.12em; }
+/* what became of the coupon: the mascot, and under it a rubber stamp staff can read from afar */
+.stamp-row { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 10px; }
+.stamp-row .mascot { width: 176px; height: 164px; margin: 0; }
 .stamp {
-  width: 168px; height: 168px; margin: 8px auto 4px; border-radius: 50%;
+  min-width: 216px; max-width: 100%; padding: 5px 26px; border-radius: 14px;
   border: 6px double var(--danger); color: var(--danger);
-  display: grid; place-items: center; transform: rotate(-12deg);
+  text-align: center; transform: rotate(-3deg);
   animation: stamp-in 0.35s ease-out, stamp-glow 2.4s ease-in-out 0.35s infinite;
 }
-/* the coupon with a face beside it; the stamp stays: staff look for it */
-.stamp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
-.stamp-row .mascot { width: 104px; height: 104px; margin: 0; }
-.stamp-row .stamp { margin: 0; }
 .app:has(.stamp-row) { overflow-x: clip; } /* the stamp lands from larger than the screen */
-.stamp span { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.04em; }
+.stamp span { font-size: 2.3rem; font-weight: 800; line-height: 1.35; letter-spacing: 0.04em; }
 .stamp.late { border-color: var(--muted); color: var(--muted); animation: stamp-in 0.35s ease-out; }
-.stamp.late span { font-size: 1.7rem; text-align: center; line-height: 1.2; }
-@media (max-width: 359px) { .stamp-row { gap: 4px 10px; } .stamp-row .mascot { width: 84px; height: 84px; } .stamp-row .stamp { width: 136px; height: 136px; } .stamp-row .stamp span { font-size: 1.7rem; } .stamp-row .stamp.late span { font-size: 1.4rem; } }
+.stamp.late span { font-size: 2.1rem; }
 .use-within { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0; }
 .use-within svg { width: 18px; height: 18px; flex: none; }
 .card > .use-within:not(:has(.use-left)) { justify-content: flex-start; font-weight: 700; }
 .use-left { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .use-left.soon { color: var(--danger); }
-@keyframes stamp-in { from { transform: rotate(-12deg) scale(1.8); opacity: 0; } }
+@keyframes stamp-in { from { transform: rotate(-3deg) scale(1.8); opacity: 0; } }
 @keyframes stamp-glow { 50% { box-shadow: 0 0 0 10px var(--danger-soft); } }
 .clock { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 

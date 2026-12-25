@@ -170,26 +170,7 @@ func rebuildPool(ctx context.Context, tx pgx.Tx, cid, wsID, mode, prefix string,
 	}
 	switch mode {
 	case "random":
-		if err := randomPoolOK(length, capacity); err != nil {
-			return err
-		}
-		// Collisions are skipped by ON CONFLICT; top up until every seat has a code.
-		for range 10 {
-			var have int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM coupon_codes WHERE campaign_id = $1`, cid).Scan(&have); err != nil {
-				return err
-			}
-			if have >= capacity {
-				return nil
-			}
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO coupon_codes (campaign_id, workspace_id, code)
-				SELECT $1, $2, $3 || new_coupon_code($4) FROM generate_series(1, $5)
-				ON CONFLICT (campaign_id, code) DO NOTHING`, cid, wsID, prefix, length, capacity-have); err != nil {
-				return err
-			}
-		}
-		return errors.New("could not generate enough unique codes")
+		return fillPool(ctx, tx, cid, wsID, prefix, length, capacity)
 	case "import":
 		// The same code in another campaign of this shop would let two people
 		// hold one code at the till.
@@ -212,6 +193,29 @@ func rebuildPool(ctx context.Context, tx pgx.Tx, cid, wsID, mode, prefix string,
 		return err
 	}
 	return nil // shared: no pool
+}
+
+// fillPool makes random codes until every seat has one; those there stay.
+func fillPool(ctx context.Context, tx pgx.Tx, cid, wsID, prefix string, length, capacity int) error {
+	if err := randomPoolOK(length, capacity); err != nil {
+		return err
+	}
+	for range 10 { // collisions are skipped by ON CONFLICT
+		var have int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM coupon_codes WHERE campaign_id = $1`, cid).Scan(&have); err != nil {
+			return err
+		}
+		if have >= capacity {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO coupon_codes (campaign_id, workspace_id, code)
+			SELECT $1, $2, $3 || new_coupon_code($4) FROM generate_series(1, $5)
+			ON CONFLICT (campaign_id, code) DO NOTHING`, cid, wsID, prefix, length, capacity-have); err != nil {
+			return err
+		}
+	}
+	return errors.New("could not generate enough unique codes")
 }
 
 // readJSONMax is readJSON with a larger body limit (code imports).

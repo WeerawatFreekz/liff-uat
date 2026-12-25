@@ -732,7 +732,8 @@ export interface Application {
   stations: string[]; // ids
   lat: number | null;
   lng: number | null;
-  photoUrl: string;
+  photoUrl: string; // its shopfront or logo
+  coverUrl: string; // '' = none
   hours: string;
   contactName: string;
   lineOa: string;

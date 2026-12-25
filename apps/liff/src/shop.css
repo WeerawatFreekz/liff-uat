@@ -23,7 +23,33 @@
 .shop-last .check input { width: 22px; height: 22px; margin: 0; }
 .shop-last .check + .err { margin-top: 0; }
 .shop-form .field > .err { font-weight: 400; }
-.shop-tips { margin: 0; padding-left: 20px; font-weight: 400; font-size: 0.88rem; color: var(--muted); }
+/* one question at a time */
+.shop-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.shop-steps i { height: 5px; border-radius: 9px; background: var(--line); }
+.shop-steps i.on { background: var(--brand); }
+.shop-chips { display: flex; flex-wrap: wrap; gap: 8px; outline: none; }
+.shop-chip { font: inherit; font-weight: 400; min-height: 48px; padding: 6px 16px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 99px; cursor: pointer; }
+.shop-chip[aria-pressed='true'] { border-color: var(--brand-deep); background: var(--brand-soft); font-weight: 700; }
+.shop-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shop-pair input { width: 100%; min-width: 0; font: inherit; font-weight: 400; min-height: 52px; padding: 8px 12px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
+/* its pictures */
+.shop-form h2 .hint { margin-left: 8px; }
+.shop-round { width: 128px; border-radius: 50%; }
+.shop-guide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+.shop-guide figure { margin: 0; font-weight: 400; font-size: 0.88rem; }
+.shop-guide svg { display: block; width: 100%; border-radius: var(--radius-sm); border: 2px solid var(--ok); }
+.shop-guide .no svg { border-color: var(--danger); }
+.shop-guide.circle svg { width: 84px; border-radius: 50%; }
+.shop-guide b { display: block; color: var(--ok); }
+.shop-guide .no b { color: var(--danger); }
+.shop-preview { overflow: hidden; border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
+.shop-preview .plain { height: 72px; background: linear-gradient(120deg, var(--brand), var(--brand-deep)); }
+.shop-preview .who { display: flex; align-items: flex-end; gap: 12px; padding: 0 14px 14px; }
+.shop-preview .who > :first-child { flex: none; width: 68px; margin-top: -26px; border: 3px solid var(--surface); border-radius: 50%; position: relative; }
+.shop-preview .letter { height: 68px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-deep); font-size: 1.5rem; }
+.shop-preview .who > div:last-child { min-width: 0; padding-top: 10px; }
+.shop-preview strong { overflow-wrap: anywhere; }
+.shop-preview p { margin: 0; }
 /* where it is: stations by the pin */
 .shop-stations, .shop-kind { display: grid; gap: 8px; }
 .shop-stations label, .shop-kind label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-weight: 600; cursor: pointer; }
@@ -39,6 +65,7 @@
 .shop-photo { border-radius: var(--radius-sm); }
 /* cutting it to a square (crop.js) */
 .crop-stage { position: relative; flex: none; align-self: center; width: min(100%, 52vh); aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-sm); background: var(--line); touch-action: none; cursor: grab; }
+.crop-stage.wide { width: 100%; aspect-ratio: 16 / 9; }
 .crop-stage:active { cursor: grabbing; }
 .crop-stage:focus-visible { outline: 3px solid var(--brand-deep); outline-offset: 2px; }
 .crop-photo { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; }

@@ -203,6 +203,7 @@ services:
         APP: liff
         VITE_LIFF_ID: ${VITE_LIFF_ID:-}
         VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # the application form
+        VITE_VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}   # an approved shop goes there
     image: platform/liff:latest
     networks: [edge]
     deploy:
@@ -220,6 +221,7 @@ services:
         APP: liff
         VITE_WEB: "1"
         VITE_SITE_URL: https://${SITE_DOMAIN:-sluxpop.localhost}   # the application form
+        VITE_VENDOR_URL: https://${VENDOR_DOMAIN:-vendor.localhost}   # an approved shop goes there
     image: platform/web:latest
     networks: [edge]
     deploy:

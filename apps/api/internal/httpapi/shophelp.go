@@ -334,7 +334,7 @@ func (s *Server) adminPauseBranch(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := platform.WithWorkspace(ctx, s.DB, ws, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `UPDATE branches SET paused_at = CASE WHEN $3 THEN COALESCE(paused_at, now()) END,
-			paused_note = CASE WHEN $3 THEN $4 ELSE '' END
+			paused_note = CASE WHEN $3 THEN $4 ELSE '' END, paused_by_shop = false
 			WHERE id::text = $1 AND workspace_id::text = $2 RETURNING name`, id, ws, in.Paused, in.Note).Scan(&name)
 	})
 	switch {
@@ -543,6 +543,14 @@ var actionLabels = map[string]string{
 	"shop.invite_create":     "สร้างลิงก์เชิญ",
 	"shop.invite_revoke":     "ยกเลิกลิงก์เชิญ",
 	"shop.member_update":     "เปลี่ยน Role หรือสาขาของพนักงาน",
+	"shop.branch_open":       "เปิดสาขาใหม่",
+	"shop.branch_update":     "แก้ข้อมูลสาขา",
+	"shop.branch_pause":      "ปิดสาขาชั่วคราว",
+	"shop.branch_resume":     "เปิดสาขาอีกครั้ง",
+	"shop.coupon_create":     "สร้างคูปอง",
+	"shop.coupon_update":     "แก้คูปอง",
+	"shop.coupon_stop":       "หยุดแจกคูปอง",
+	"shop.coupon_resume":     "แจกคูปองต่อ",
 	"shop.permission_denied": "ถูกปฏิเสธเพราะไม่มีสิทธิ์",
 }
 

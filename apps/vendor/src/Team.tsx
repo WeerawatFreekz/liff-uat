@@ -252,7 +252,7 @@ function MemberEditor({
   );
 }
 
-function InviteForm({
+export function InviteForm({
   shop,
   roles,
   branches,

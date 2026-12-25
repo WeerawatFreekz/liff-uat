@@ -89,7 +89,17 @@ export async function cross(url: string, replace = false) {
   else location.assign(to);
 }
 
-export type Perm = 'shop.overview' | 'shop.coupons' | 'shop.redeem' | 'shop.branches' | 'shop.all_branches' | 'shop.team' | 'shop.billing' | 'shop.page';
+export type Perm =
+  | 'shop.overview'
+  | 'shop.coupons'
+  | 'shop.coupons_edit'
+  | 'shop.redeem'
+  | 'shop.branches'
+  | 'shop.branches_edit'
+  | 'shop.all_branches'
+  | 'shop.team'
+  | 'shop.billing'
+  | 'shop.page';
 
 export interface Branch {
   id: string;
@@ -264,6 +274,96 @@ export interface RecentUse {
   canUndo: boolean;
 }
 
+export interface OwnBranch {
+  id: string;
+  name: string;
+  place: string; // the mall or market; "" = on its own
+  province: string;
+  district: string;
+  floor: string;
+  hours: string; // "" = the shop's
+  code: string;
+  paused: boolean;
+  pausedNote: string;
+  byShop: boolean; // closed by the shop, which may open it again
+  coupons: number; // being given out there now
+}
+
+export interface NewBranch {
+  name: string;
+  placeId: string; // "" = an address
+  mall: string; // the name of one not in the list
+  floor: string;
+  province: string;
+  district: string;
+  lat: number | null;
+  lng: number | null;
+  hours: string;
+}
+
+export interface Mall {
+  id: string;
+  name: string;
+  province: string;
+}
+
+export type Words = { title?: string; description?: string; conditions?: string; imageUrl?: string };
+
+export interface Coupon {
+  id: string;
+  title: string;
+  description: string;
+  conditions: string;
+  imageUrl: string;
+  i18n: Partial<Record<'en' | 'zh', Words>>;
+  capacity: number;
+  granted: number;
+  redeemed: number;
+  opensAt: string;
+  closesAt: string;
+  state: 'on' | 'soon' | 'full' | 'stopped' | 'held' | 'ended'; // held: stopped by SLUXPOP
+  started: boolean; // a customer has one: the offer is fixed
+  seatsFixed: boolean; // SLUXPOP adds seats to it
+  everyBranch: boolean;
+  branchNames: string[];
+  answers: unknown; // CouponSteps' answers; null = made by SLUXPOP
+}
+
+export interface CouponList {
+  coupons: Coupon[];
+  branches: Branch[]; // open ones
+  name: string;
+  category: string;
+  full: boolean; // the shop takes no new claims for now
+  upload: boolean;
+}
+
+export interface CouponInput {
+  title: string;
+  description: string;
+  conditions: string;
+  imageUrl: string;
+  i18n: Coupon['i18n'];
+  capacity: number;
+  opensAt: string;
+  closesAt: string;
+  useMinutes: number;
+  useBy: 'staff' | 'self' | 'web';
+  timerMinutes: number;
+  useUrl: string;
+  branchIds: string[]; // empty = every branch, and those opened later
+  answers: unknown;
+}
+
+export interface CouponChange {
+  title?: string;
+  titles?: Partial<Record<'en' | 'zh', string>>;
+  imageUrl?: string;
+  addSeats?: number;
+  closesAt?: string;
+  stopped?: boolean;
+}
+
 export interface InviteView {
   shop: string;
   roleName: string;
@@ -299,6 +399,20 @@ export const vendor = {
     api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'PATCH', body: { role, branchIds } }),
   removeMember: (ws: string, user: string) => api<unknown>(`${shop(ws)}/members/${encodeURIComponent(user)}`, { method: 'DELETE' }),
   help: (ws: string) => api<{ branches: HelpBranch[]; notices: ShopNotice[]; visits: ActVisit[] }>(`${shop(ws)}/help`),
+  branches: (ws: string) => api<{ hours: string; branches: OwnBranch[] }>(`${shop(ws)}/branches`),
+  malls: (ws: string) => api<{ places: Mall[] }>(`${shop(ws)}/branches/options`),
+  provinces: () => api<{ name: string; provinces: string[] }[]>('/provinces'),
+  districts: (province: string) =>
+    api<{ unit: string; districts: { name: string }[] }>(`/apply/options?province=${encodeURIComponent(province)}`),
+  openBranch: (ws: string, b: NewBranch) => api<OwnBranch>(`${shop(ws)}/branches`, { method: 'POST', body: b }),
+  changeBranch: (ws: string, id: string, b: { name?: string; hours?: string; paused?: boolean }) =>
+    api<OwnBranch>(`${shop(ws)}/branches/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+  coupons: (ws: string) => api<CouponList>(`${shop(ws)}/coupons`),
+  saveCoupon: (ws: string, id: string, c: CouponInput) =>
+    api<Coupon>(`${shop(ws)}/coupons${id ? `/${encodeURIComponent(id)}` : ''}`, { method: id ? 'PUT' : 'POST', body: c }),
+  changeCoupon: (ws: string, id: string, c: CouponChange) =>
+    api<Coupon>(`${shop(ws)}/coupons/${encodeURIComponent(id)}`, { method: 'PATCH', body: c }),
+  uploadCouponPicture: (ws: string, data: string) => api<{ url: string }>(`${shop(ws)}/coupons/images`, { method: 'POST', body: { data } }),
   usage: (ws: string, days: number) => api<{ days: number; branches: UsageRow[] }>(`${shop(ws)}/usage?days=${days}`),
   page: (ws: string) => api<ShopPageData>(`${shop(ws)}/page`),
   savePage: (ws: string, p: ShopPageInput) => api<unknown>(`${shop(ws)}/page`, { method: 'PUT', body: p }),

@@ -129,6 +129,7 @@ export function shopBody(kit, r, branch, { choose, open, openOther }) {
                   { class: 'where' },
                   h('strong', null, b.name),
                   b.place && b.place !== b.name && b.place !== shop.name ? h('span', { class: 'muted small' }, b.place) : null,
+                  b.hours && !b.paused ? h('span', { class: 'muted small', lang: 'th' }, b.hours) : null,
                   b.paused ? h('span', { class: 'small paused' }, t('ปิดชั่วคราว')) : null,
                 ),
                 map(b)

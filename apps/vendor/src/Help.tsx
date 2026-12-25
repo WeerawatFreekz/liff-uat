@@ -13,6 +13,14 @@ const ACTIONS: Record<string, string> = {
   'shop.invite_revoke': 'ยกเลิกลิงก์เชิญ',
   'shop.member_update': 'เปลี่ยน Role หรือสาขาของพนักงาน',
   'shop.page_save': 'แก้หน้าร้าน',
+  'shop.branch_open': 'เปิดสาขาใหม่',
+  'shop.branch_update': 'แก้ข้อมูลสาขา',
+  'shop.branch_pause': 'ปิดสาขาชั่วคราว',
+  'shop.branch_resume': 'เปิดสาขาอีกครั้ง',
+  'shop.coupon_create': 'สร้างคูปอง',
+  'shop.coupon_update': 'แก้คูปอง',
+  'shop.coupon_stop': 'หยุดแจกคูปอง',
+  'shop.coupon_resume': 'แจกคูปองต่อ',
   'shop.visibility': 'เปลี่ยน Public หรือ Private',
   'shop.permission_denied': 'ถูกปฏิเสธเพราะไม่มีสิทธิ์',
 };
@@ -42,9 +50,9 @@ export function HelpPage({ shop }: { shop: MyShop }) {
   const seesCodes = can(shop, 'shop.branches');
   return (
     <>
-      <h1>สาขาและแจ้งจาก SLUXPOP</h1>
+      <h1>{seesCodes ? 'แจ้งจาก SLUXPOP' : 'สาขาและแจ้งจาก SLUXPOP'}</h1>
 
-      {data.branches.length > 0 && (
+      {!seesCodes && data.branches.length > 0 && (
         <>
           <h2>สาขา</h2>
           <ul className="list">
@@ -56,18 +64,10 @@ export function HelpPage({ shop }: { shop: MyShop }) {
                 </div>
                 <div className="branch-side">
                   {b.paused ? <span className="tag warn">ปิดชั่วคราว</span> : <span className="tag">เปิดอยู่</span>}
-                  {seesCodes && b.code && (
-                    <span className="code-chip" aria-label={`รหัสยืนยันของ${b.name}`}>
-                      {b.code}
-                    </span>
-                  )}
                 </div>
               </li>
             ))}
           </ul>
-          {seesCodes && (
-            <p className="muted small">รหัสยืนยันของสาขา ให้พนักงานกรอกบนมือถือลูกค้า อย่าบอกลูกค้า ถ้ารหัสหลุด ติดต่อทีมงาน SLUXPOP ให้เปลี่ยนทันที</p>
-          )}
         </>
       )}
 

@@ -339,9 +339,12 @@ func (s *Server) adminSaveBranch(w http.ResponseWriter, r *http.Request) {
 			return badInput{"รหัสนี้เป็นรหัสกลางของร้านอยู่แล้ว ใช้รหัสอื่น"}
 		}
 		if b.ID == "" {
-			return tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code, i18n)
+			if err := tx.QueryRow(ctx, `INSERT INTO branches (workspace_id, place_id, name, redeem_code, i18n)
 				VALUES ($1, $2, $3, $4, COALESCE($5::jsonb, '{}')) RETURNING id::text, i18n`,
-				b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode, in.I18n).Scan(&b.ID, &b.I18n)
+				b.WorkspaceID, b.PlaceID, b.Name, b.RedeemCode, in.I18n).Scan(&b.ID, &b.I18n); err != nil {
+				return err
+			}
+			return joinCoupons(ctx, tx, b.WorkspaceID, b.ID)
 		}
 		if err := tx.QueryRow(ctx, `UPDATE branches SET place_id = $3, name = $4, redeem_code = $5, i18n = COALESCE($6::jsonb, i18n)
 			WHERE id = $1 AND workspace_id = $2 RETURNING id::text, i18n`,

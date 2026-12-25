@@ -281,6 +281,10 @@ func TestShopFlow(t *testing.T) {
 		{"QueueBranches", (*shopFlow).queuedBranches},
 		{"QueueSeatsCut", (*shopFlow).queueSeatsCut},
 		{"ReleasedCode", (*shopFlow).releasedCode},
+		{"VendorBranches", (*shopFlow).vendorBranches},
+		{"VendorCoupons", (*shopFlow).vendorCoupons},
+		{"LateFull", (*shopFlow).lateFull},
+		{"ShopPictures", (*shopFlow).shopPictures},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(db.fixture(t), t) })
 	}

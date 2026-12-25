@@ -117,7 +117,7 @@ func (q *Queue) ClaimNow(ctx context.Context, db *pgxpool.Pool, cid, userID, sou
 		pipe.Set(ctx, k.done(), st.Processed, 0)
 	}
 	if st.Full {
-		pipe.Set(ctx, k.full(), "1", 0)
+		pipe.Eval(ctx, markFull, []string{k.full(), k.seats()}, capacity)
 	}
 	for _, key := range k.all() {
 		pipe.ExpireAt(ctx, key, expire)

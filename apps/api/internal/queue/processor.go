@@ -250,7 +250,7 @@ func (p *Processor) decide(ctx context.Context, cid string, msgs []redis.XMessag
 		pipe.SAdd(ctx, k.branchFull(), f...)
 	}
 	if granted >= capacity {
-		pipe.Set(ctx, k.full(), "1", 0)
+		pipe.Eval(ctx, markFull, []string{k.full(), k.seats()}, capacity)
 	}
 	pipe.Eval(ctx, `local c = tonumber(redis.call('GET', KEYS[1]) or '0')
 		if tonumber(ARGV[1]) > c then redis.call('SET', KEYS[1], ARGV[1]) end

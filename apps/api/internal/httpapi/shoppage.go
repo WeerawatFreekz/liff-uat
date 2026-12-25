@@ -42,6 +42,7 @@ type shopBranch struct {
 	Lat      *float64 `json:"lat"` // null: nobody has said where
 	Lng      *float64 `json:"lng"`
 	Paused   bool     `json:"paused"`
+	Hours    string   `json:"hours"` // its own, or the shop's; "" = not said
 	i18n     translations
 	placeTr  translations
 }
@@ -139,14 +140,14 @@ func (s *Server) loadShopPage(ctx context.Context, id string) (shopPage, error) 
 		return p, err
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT b.id::text, b.name, p.name, p.province, p.lat, p.lng, b.paused_at IS NOT NULL, b.i18n, p.i18n
-		FROM branches b JOIN places p ON p.id = b.place_id WHERE b.workspace_id = $1 ORDER BY b.name`, id)
+		SELECT b.id::text, b.name, p.name, p.province, p.lat, p.lng, b.paused_at IS NOT NULL, COALESCE(NULLIF(b.hours, ''), w.hours), b.i18n, p.i18n
+		FROM branches b JOIN places p ON p.id = b.place_id JOIN workspaces w ON w.id = b.workspace_id WHERE b.workspace_id = $1 ORDER BY b.name`, id)
 	if err != nil {
 		return p, err
 	}
 	if p.Branches, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (shopBranch, error) {
 		var b shopBranch
-		return b, r.Scan(&b.ID, &b.Name, &b.Place, &b.Province, &b.Lat, &b.Lng, &b.Paused, &b.i18n, &b.placeTr)
+		return b, r.Scan(&b.ID, &b.Name, &b.Place, &b.Province, &b.Lat, &b.Lng, &b.Paused, &b.Hours, &b.i18n, &b.placeTr)
 	}); err != nil {
 		return p, err
 	}

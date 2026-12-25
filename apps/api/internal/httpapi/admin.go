@@ -371,6 +371,7 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 			  opens_at     = COALESCE($7, opens_at),
 			  closes_at    = COALESCE($8, closes_at),
 			  status       = COALESCE($9, status),
+			  shop_stopped = shop_stopped AND $9::text IS NULL,
 			  use_minutes  = CASE WHEN $10::int IS NULL THEN use_minutes ELSE NULLIF($10::int, 0) END,
 			  code_mode    = COALESCE($11, code_mode),
 			  code_prefix  = COALESCE($12, code_prefix),
@@ -401,6 +402,9 @@ func (s *Server) adminUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		if in.Branches != nil {
 			if err := setBranches(ctx, tx, wsID, id, *in.Branches, perBranch); err != nil {
 				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE campaigns SET every_branch = false WHERE id = $1`, id); err != nil {
+				return err // the branches named are the ones it works at
 			}
 		} else if in.Provinces != nil {
 			if err := syncProvinces(ctx, tx, wsID); err != nil { // branches decide, if there are any

@@ -46,7 +46,8 @@ type shopDetails struct {
 	Stations    []string `json:"stations"` // ids of those it says it is near
 	Lat         *float64 `json:"lat"`
 	Lng         *float64 `json:"lng"`
-	PhotoURL    string   `json:"photoUrl"`
+	PhotoURL    string   `json:"photoUrl"` // the shopfront or the logo, square
+	CoverURL    string   `json:"coverUrl"` // wide, on top of the shop's page; "" = none
 	Hours       string   `json:"hours"`
 	ContactName string   `json:"contactName"`
 	LineOA      string   `json:"lineOa"` // "@padaeng"; "" = none
@@ -99,8 +100,8 @@ func (d *shopDetails) clean(photos bool) string {
 	case d.LineOA != "" && !lineOARe.MatchString(d.LineOA):
 		return "LINE OA ต้องเป็น ID เช่น @padaeng"
 	case photos && d.PhotoURL == "":
-		return "กรุณาใส่รูปหน้าร้านหรืออาคาร"
-	case !photos && d.PhotoURL != "":
+		return "กรุณาใส่รูปหน้าร้านหรือโลโก้"
+	case !photos && (d.PhotoURL != "" || d.CoverURL != ""):
 		return "ยังอัปโหลดรูปไม่ได้ในตอนนี้"
 	case d.Province != "" && !isProvince(d.Province):
 		return badProvince
@@ -310,7 +311,7 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 		bad(msg)
 		return
 	}
-	if d.PhotoURL != "" && !s.Images.Owns(d.PhotoURL) {
+	if d.PhotoURL != "" && !s.Images.Owns(d.PhotoURL) || d.CoverURL != "" && !s.Images.Owns(d.CoverURL) {
 		bad("กรุณาอัปโหลดรูปใหม่")
 		return
 	}
@@ -345,15 +346,15 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 	}
 	args := []any{sess.UserID, d.ShopName, d.Category, d.InPlace, d.PlaceID, d.PlaceOther, d.Floor, d.AreaID, d.AreaOther,
 		d.Province, d.Lat, d.Lng, d.PhotoURL, d.Hours, d.LineOA, contact, shopTermsVersion,
-		d.District, d.Tambon, d.Stations, d.NearPlace}
+		d.District, d.Tambon, d.Stations, d.NearPlace, d.CoverURL}
 	var id string
 	if r.PathValue("id") == "" {
 		err = s.useInvite(ctx, in.InviteID, sess.UserID, func(tx pgx.Tx) (string, error) {
 			err := tx.QueryRow(ctx, `
 			INSERT INTO shop_applications (user_id, shop_name, category, in_place, place_id, place_other, floor, area_id, area_other,
 				province, lat, lng, photo_url, hours, line_oa, contact_name_enc, terms_version,
-				district, tambon, stations, near_place)
-			VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, $6, $7, NULLIF($8, '')::uuid, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+				district, tambon, stations, near_place, cover_url)
+			VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, $6, $7, NULLIF($8, '')::uuid, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 			RETURNING id::text`, args...).Scan(&id)
 			return id, err
 		})
@@ -362,9 +363,9 @@ func (s *Server) sendApplication(w http.ResponseWriter, r *http.Request) {
 			UPDATE shop_applications SET shop_name = $2, category = $3, in_place = $4, place_id = NULLIF($5, '')::uuid, place_other = $6,
 				floor = $7, area_id = NULLIF($8, '')::uuid, area_other = $9, province = $10, lat = $11, lng = $12, photo_url = $13, hours = $14,
 				line_oa = $15, contact_name_enc = $16, terms_version = $17, terms_at = now(),
-				district = $18, tambon = $19, stations = $20, near_place = $21,
+				district = $18, tambon = $19, stations = $20, near_place = $21, cover_url = $22,
 				status = 'pending', rev = rev + 1, submitted_at = now()
-			WHERE id = $22 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
+			WHERE id = $23 AND user_id = $1 AND status = 'changes' RETURNING id::text`, append(args, r.PathValue("id"))...).Scan(&id)
 	}
 	switch {
 	case errors.Is(err, errInviteGone):

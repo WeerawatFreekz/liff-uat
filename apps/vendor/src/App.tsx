@@ -8,8 +8,17 @@ import { TeamPage } from './Team';
 import { ScanPage } from './Scan';
 import { HelpPage } from './Help';
 import { ShopPagePage } from './ShopPage';
+import { BranchesPage } from './Branches';
+import { NewBranchPage } from './NewBranch';
+import { CouponsPage } from './Coupons';
+import { CouponSteps } from './CouponSteps';
 
-type Route = { name: 'overview' } | { name: 'team' } | { name: 'scan' } | { name: 'help' } | { name: 'page' } | { name: 'join'; token: string };
+type Route =
+  | { name: 'overview' | 'team' | 'scan' | 'help' | 'page' | 'coupons' | 'coupon-steps' | 'branches' | 'branch-new' }
+  | { name: 'join'; token: string };
+
+// Pages under a tab of another name.
+const PART_OF: Record<string, string> = { 'coupon-steps': 'coupons', 'branch-new': 'branches' };
 
 // The invitation token stays in the address's #part, which browsers never send.
 function parse(hash: string): Route {
@@ -19,6 +28,10 @@ function parse(hash: string): Route {
   if (hash === '#/scan') return { name: 'scan' };
   if (hash === '#/help') return { name: 'help' };
   if (hash === '#/page') return { name: 'page' };
+  if (hash === '#/coupons') return { name: 'coupons' };
+  if (hash === '#/coupons/new') return { name: 'coupon-steps' };
+  if (hash === '#/branches') return { name: 'branches' };
+  if (hash === '#/branches/new') return { name: 'branch-new' };
   return { name: 'overview' };
 }
 
@@ -119,7 +132,7 @@ export function App() {
   const endAct = async () => {
     await vendor.actEnd().catch(() => undefined);
     forgetAct();
-    setActOver('ร้านเห็นว่าทีมงานเข้ามาเพราะอะไรและทำอะไรบ้างที่หน้า "สาขาและแจ้งเตือน"');
+    setActOver('ร้านเห็นว่าทีมงานเข้ามาเพราะอะไรและทำอะไรบ้างที่หน้า "แจ้งเตือน"');
   };
 
   if (route.name === 'join')
@@ -141,9 +154,11 @@ export function App() {
   const tabs = [
     { key: 'scan', label: 'สแกน', show: can(shop, 'shop.redeem') },
     { key: 'overview', label: 'ภาพรวม', show: can(shop, 'shop.overview') },
+    { key: 'coupons', label: 'คูปอง', show: can(shop, 'shop.coupons') },
+    { key: 'branches', label: 'สาขา', show: can(shop, 'shop.branches') },
     { key: 'page', label: 'หน้าร้านและ QR', show: can(shop, 'shop.page') },
     { key: 'team', label: 'ทีม', show: can(shop, 'shop.team') },
-    { key: 'help', label: 'สาขาและแจ้งเตือน', show: can(shop, 'shop.overview') },
+    { key: 'help', label: can(shop, 'shop.branches') ? 'แจ้งเตือน' : 'สาขาและแจ้งเตือน', show: can(shop, 'shop.overview') },
   ].filter((t) => t.show);
 
   return (
@@ -181,7 +196,7 @@ export function App() {
       </header>
       <nav className="tabs" aria-label="เมนู">
         {tabs.map((t) => (
-          <a key={t.key} href={t.key === 'overview' ? '#/' : `#/${t.key}`} aria-current={route.name === t.key ? 'page' : undefined}>
+          <a key={t.key} href={t.key === 'overview' ? '#/' : `#/${t.key}`} aria-current={(PART_OF[route.name] ?? route.name) === t.key ? 'page' : undefined}>
             {t.label}
           </a>
         ))}
@@ -202,6 +217,14 @@ export function App() {
           <HelpPage shop={shop} />
         ) : route.name === 'page' && can(shop, 'shop.page') ? (
           <ShopPagePage shop={shop} />
+        ) : route.name === 'coupons' && can(shop, 'shop.coupons') ? (
+          <CouponsPage shop={shop} />
+        ) : route.name === 'coupon-steps' && can(shop, 'shop.coupons_edit') && shop.allBranches ? (
+          <CouponSteps shop={shop} />
+        ) : route.name === 'branches' && can(shop, 'shop.branches') ? (
+          <BranchesPage shop={shop} />
+        ) : route.name === 'branch-new' && can(shop, 'shop.branches_edit') && shop.allBranches ? (
+          <NewBranchPage shop={shop} onOpened={load} />
         ) : route.name === 'scan' && can(shop, 'shop.redeem') ? (
           <ScanPage shop={shop} />
         ) : route.name === 'team' && can(shop, 'shop.team') ? (

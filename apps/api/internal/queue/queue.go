@@ -43,12 +43,13 @@ var (
 type keys struct{ cid string }
 
 func (k keys) stream() string { return "q:{" + k.cid + "}:stream" }
-func (k keys) seq() string    { return "q:{" + k.cid + "}:seq" }  // last queue number handed out
-func (k keys) req() string    { return "q:{" + k.cid + "}:req" }  // userID -> queue number
-func (k keys) status() string { return "q:{" + k.cid + "}:st" }   // userID -> status
-func (k keys) full() string   { return "q:{" + k.cid + "}:full" } // set when no more seats
-func (k keys) done() string   { return "q:{" + k.cid + "}:done" } // highest queue number processed
-func (k keys) lock() string   { return "q:{" + k.cid + "}:lock" } // one worker per campaign
+func (k keys) seq() string    { return "q:{" + k.cid + "}:seq" }   // last queue number handed out
+func (k keys) req() string    { return "q:{" + k.cid + "}:req" }   // userID -> queue number
+func (k keys) status() string { return "q:{" + k.cid + "}:st" }    // userID -> status
+func (k keys) full() string   { return "q:{" + k.cid + "}:full" }  // set when no more seats
+func (k keys) seats() string  { return "q:{" + k.cid + "}:seats" } // seats after some were added; see Reopen
+func (k keys) done() string   { return "q:{" + k.cid + "}:done" }  // highest queue number processed
+func (k keys) lock() string   { return "q:{" + k.cid + "}:lock" }  // one worker per campaign
 
 // Campaigns with seats per branch only.
 func (k keys) branch() string     { return "q:{" + k.cid + "}:br" }     // userID -> branch chosen
@@ -62,7 +63,7 @@ func (k keys) branchBack() string { return "q:{" + k.cid + "}:brback" } // branc
 
 // all: what a finished campaign leaves behind.
 func (k keys) all() []string {
-	return []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done(), k.branch(), k.branchFull(), k.branchSeq(), k.back(), k.branchBack()}
+	return []string{k.stream(), k.seq(), k.req(), k.status(), k.full(), k.done(), k.branch(), k.branchFull(), k.branchSeq(), k.back(), k.branchBack(), k.seats()}
 }
 
 const activeSet = "q:active" // campaigns that may have unprocessed requests
@@ -196,6 +197,36 @@ func (q *Queue) State(ctx context.Context, campaignID, userID string) (State, er
 func (q *Queue) IsFull(ctx context.Context, campaignID string) (bool, error) {
 	n, err := q.R.Exists(ctx, keys{campaignID}.full()).Result()
 	return n == 1, err
+}
+
+// markFull closes the door, unless seats were added since this result was
+// worked out: whoever counted against fewer seats than Reopen says must not
+// close it again.
+// KEYS: full, seats. ARGV: the seats counted against.
+const markFull = `
+if tonumber(ARGV[1]) >= tonumber(redis.call('GET', KEYS[2]) or '0') then redis.call('SET', KEYS[1], '1') end
+return 1`
+
+// MarkFull: every one of these seats is taken.
+func (q *Queue) MarkFull(ctx context.Context, campaignID string, seats int) error {
+	k := keys{campaignID}
+	return q.R.Eval(ctx, markFull, []string{k.full(), k.seats()}, seats).Err()
+}
+
+// Reopen: seats were added to a campaign, or it closes later. Call it once
+// Postgres has them. Its queue is kept until keepAfterClose after the new end.
+func (q *Queue) Reopen(ctx context.Context, campaignID string, seats int, closes time.Time) error {
+	k := keys{campaignID}
+	pipe := q.R.TxPipeline()
+	pipe.Eval(ctx, `
+if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('SET', KEYS[2], ARGV[1]) end
+return 1`, []string{k.seq(), k.seats()}, seats)
+	pipe.Del(ctx, k.full())
+	for _, key := range k.all() {
+		pipe.ExpireAt(ctx, key, closes.Add(keepAfterClose))
+	}
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 // lock / unlock ------------------------------------------------------------------

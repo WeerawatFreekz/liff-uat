@@ -298,13 +298,22 @@ function Desk({
         {a.rev > 1 && <span className="muted small">ส่งครั้งที่ {a.rev}</span>}
       </div>
       <div className="desk-cols">
-        {a.photoUrl ? (
-          <a href={a.photoUrl} target="_blank" rel="noreferrer">
-            <img className="desk-photo" src={a.photoUrl} alt={`รูปหน้าร้าน ${a.shopName}`} />
-          </a>
-        ) : (
-          <p className="muted small desk-photo none">ไม่มีรูปหน้าร้าน</p>
-        )}
+        <div>
+          {a.photoUrl ? (
+            <a href={a.photoUrl} target="_blank" rel="noreferrer">
+              <img className="desk-photo" src={a.photoUrl} alt={`รูปหน้าร้านหรือโลโก้ ${a.shopName}`} />
+            </a>
+          ) : (
+            <p className="muted small desk-photo none">ไม่มีรูปหน้าร้านหรือโลโก้</p>
+          )}
+          {a.coverUrl && (
+            <p style={{ marginTop: 12 }}>
+              <a href={a.coverUrl} target="_blank" rel="noreferrer">
+                <img className="desk-photo" src={a.coverUrl} alt={`รูปปก ${a.shopName}`} />
+              </a>
+            </p>
+          )}
+        </div>
         <dl className="desk-facts">
           {facts.map(([k, v]) => (
             <div key={k}>

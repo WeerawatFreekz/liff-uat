@@ -40,7 +40,7 @@ const applicationSQL = `SELECT a.id::text, a.shop_name, a.link_name, a.category,
 	COALESCE(a.area_id::text, ''), a.area_other, a.province, a.lat, a.lng, a.photo_url, a.hours, a.line_oa, a.contact_name_enc,
 	a.status, a.rev, a.note, a.submitted_at, COALESCE(p.name, ''), COALESCE(ar.name, ''),
 	a.user_id::text, COALESCE(a.workspace_id::text, ''), a.reviewed_by, a.reviewed_at, u.phone_enc,
-	a.district, a.tambon, a.stations, a.near_place
+	a.district, a.tambon, a.stations, a.near_place, a.cover_url
 	FROM shop_applications a JOIN users u ON u.id = a.user_id
 	LEFT JOIN places p ON p.id = a.place_id LEFT JOIN areas ar ON ar.id = COALESCE(a.area_id, p.area_id) `
 
@@ -56,7 +56,7 @@ func (s *Server) loadApplications(ctx context.Context, db querier, where string,
 			&a.AreaID, &a.AreaOther, &a.Province, &a.Lat, &a.Lng, &a.PhotoURL, &a.Hours, &a.LineOA, &name,
 			&a.Status, &a.Rev, &a.Note, &a.SubmittedAt, &a.PlaceName, &a.AreaName,
 			&a.CustomerID, &a.ShopID, &a.ReviewedBy, &a.ReviewedAt, &tel,
-			&a.District, &a.Tambon, &a.Stations, &a.NearPlace)
+			&a.District, &a.Tambon, &a.Stations, &a.NearPlace, &a.CoverURL)
 		a.Where = a.whereabouts().label()
 		if a.InPlace {
 			a.Where = or(a.PlaceName, a.PlaceOther)
@@ -347,9 +347,9 @@ func (s *Server) openShop(ctx context.Context, tx pgx.Tx, id string, in approval
 
 	// Its code in the console is its link name, when no shop has that code.
 	err = tx.QueryRow(ctx, `
-		INSERT INTO workspaces (slug, name, category, hours, line_oa, photo_url, claim_cap, trial_started_at, trial_ends_at)
-		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7, $8, now(), $9 RETURNING id::text`,
-		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL, trial.Cap, trialEnd(time.Now(), trial.Days)).Scan(&shop)
+		INSERT INTO workspaces (slug, name, category, hours, line_oa, logo_url, cover_url, claim_cap, trial_started_at, trial_ends_at)
+		SELECT CASE WHEN $1::text = '' OR EXISTS (SELECT 1 FROM workspaces WHERE slug = $1) THEN $2 ELSE $1 END, $3, $4, $5, $6, $7, $8, $9, now(), $10 RETURNING id::text`,
+		in.LinkName, "shop-"+strings.ToLower(randomCode(8)), a.ShopName, a.Category, a.Hours, a.LineOA, a.PhotoURL, a.CoverURL, trial.Cap, trialEnd(time.Now(), trial.Days)).Scan(&shop)
 	if err != nil {
 		return "", err
 	}

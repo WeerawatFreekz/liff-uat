@@ -11,6 +11,7 @@ export function Login({ joining, account, onDone }: { joining?: boolean; account
   const [agree, setAgree] = useState(false);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false); // the bot check, before the SMS: may take up to 25 s
   const [error, setError] = useState('');
   const [wait, setWait] = useState(0);
   const [config, setConfig] = useState<AuthConfig | null>(null);
@@ -37,7 +38,11 @@ export function Login({ joining, account, onDone }: { joining?: boolean; account
     setBusy(true);
     setError('');
     try {
-      const r = await withHuman(() => vendor.sendCode(phone));
+      setChecking(true);
+      const r = await withHuman(() => {
+        setChecking(false);
+        return vendor.sendCode(phone);
+      });
       setWait(r.resendIn);
       setCode('');
       setStep('code');
@@ -49,6 +54,7 @@ export function Login({ joining, account, onDone }: { joining?: boolean; account
       }
       setError(err.message);
     } finally {
+      setChecking(false);
       setBusy(false);
     }
   };
@@ -125,8 +131,9 @@ export function Login({ joining, account, onDone }: { joining?: boolean; account
             </p>
           )}
           <button className="btn" disabled={busy}>
-            {busy ? 'กำลังส่ง…' : 'ส่งรหัสทาง SMS'}
+            {checking ? 'กำลังตรวจว่าไม่ใช่บอท…' : busy ? 'กำลังส่ง…' : 'ส่งรหัสทาง SMS'}
           </button>
+          {checking && <p className="muted small">ปกติไม่กี่วินาที ถ้าไม่ผ่านใน 25 วินาที ระบบจะบอกสาเหตุ</p>}
         </form>
       ) : (
         <form className="card form" onSubmit={verify}>

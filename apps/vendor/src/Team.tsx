@@ -273,7 +273,13 @@ export function InviteForm({
   const [link, setLink] = useState<{ url: string; qr: string; expires: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const isPhone = /^[+\d][\d\s-]{8,}$/.test(note.trim());
+
   const make = async () => {
+    if (role !== OWNER && branches.length > 0 && picked.length === 0) {
+      setError('เลือกสาขาที่คนนี้ดูแลก่อน อย่างน้อย 1 สาขา หรือเลือก Owner Admin ถ้าให้ดูแลทั้งร้าน');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -317,9 +323,11 @@ export function InviteForm({
   return (
     <section className="card form">
       <h2>เชิญคนเข้าทีม</h2>
+      <p className="muted small">ไม่ต้องใส่เบอร์ ระบบจะให้ลิงก์ไปส่งต่อ แล้วเขาเข้าด้วยเบอร์ของเขาเอง</p>
       <label className="field">
         <span>ชื่อเรียก (ไม่บังคับ)</span>
         <input maxLength={60} placeholder="เช่น น้องเมย์ สาขาลาดพร้าว" value={note} onChange={(e) => setNote(e.target.value)} />
+        {isPhone && <small className="muted">ช่องนี้เป็นแค่ชื่อไว้จำ ระบบไม่ส่งอะไรไปที่เบอร์นี้</small>}
       </label>
       <RolePicker roles={roles} branches={branches} role={role} setRole={setRole} picked={picked} setPicked={setPicked} />
       {error && (
@@ -328,11 +336,7 @@ export function InviteForm({
         </p>
       )}
       <div className="row">
-        <button
-          className="btn"
-          disabled={busy || (role !== OWNER && branches.length > 0 && picked.length === 0)}
-          onClick={() => void make()}
-        >
+        <button className="btn" disabled={busy} onClick={() => void make()}>
           {busy ? 'กำลังสร้าง…' : 'สร้างลิงก์เชิญ'}
         </button>
         <button className="btn ghost" onClick={onClose}>
